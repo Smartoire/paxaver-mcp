@@ -7,6 +7,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
+import Ajv from 'ajv';
 import app from '../src/index.js';
 import { request } from './request.js';
 import { FULL_TOKEN, EVENT_COORDINATOR_TOKEN, CHILD_TOKEN, TEST_ENV, mockBackend } from './jwt-auth.js';
@@ -415,6 +416,55 @@ describe('tool → backend contract', () => {
     // The backend stores toppings as plain strings (CSV imports) or
     // {name, costCents} objects (item API); both shapes pass through.
     expect(json.result.structuredContent.items[0]?.toppings).toEqual(['Cheese', { name: 'Bacon', costCents: 150 }]);
+  });
+
+  it('get_lunch_menu degrades a non-object combo to null so the result matches its outputSchema (#4573)', async () => {
+    const combo = { mainItemId: 'item-main', sideItemIds: ['item-side'], comboPriceCents: 800 };
+    const menuBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        const url = new URL(req.url);
+        if (url.pathname === '/api/schools/test-school/menu/daily') {
+          return Response.json({
+            data: {
+              items: [
+                // A real combo passes through; isCombo arrives as the SQLite 0/1.
+                {
+                  id: 'dm-1',
+                  menuItemId: 'item-combo',
+                  name: 'Combo meal',
+                  restaurantName: 'Cafe',
+                  priceCents: 900,
+                  isCombo: 1,
+                  combo,
+                },
+                // Rows created without combo data store '[]' in the backend
+                // column; JSON.parse yields an array the schema cannot take.
+                { id: 'dm-2', menuItemId: 'item-empty', name: 'Empty combo', isCombo: 1, combo: [] },
+                { id: 'dm-3', menuItemId: 'item-none', name: 'No combo', isCombo: 0, combo: null },
+              ],
+              orderingWindow: { minLeadDays: 1, minDate: '2026-10-01', maxDate: null, orderingPaused: false },
+            },
+          });
+        }
+        return recordingBackend.fetch(req);
+      },
+    };
+    const env = { ...TEST_ENV, PAXAVER_API_CA: menuBackend, PAXAVER_API_US: menuBackend };
+    const res = await postTool('get_lunch_menu', { date: '2026-10-01' }, env);
+    const json = (await res.json()) as {
+      result: { structuredContent: { items: Array<Record<string, unknown>> } };
+    };
+    const items = json.result.structuredContent.items;
+    expect(items[0]?.combo).toEqual(combo);
+    expect(items[0]?.isCombo).toBe(true);
+    expect(items[1]?.combo).toBeNull();
+    expect(items[2]?.combo).toBeNull();
+
+    const outputSchema = ALL_TOOLS.find((t) => t.name === 'get_lunch_menu')?.outputSchema;
+    expect(outputSchema).toBeDefined();
+    const validate = new Ajv({ allErrors: true }).compile(outputSchema!);
+    expect(validate(json.result.structuredContent), JSON.stringify(validate.errors)).toBe(true);
   });
 
   it('create_lunch_order_draft maps selected_choices to selectedChoices', async () => {

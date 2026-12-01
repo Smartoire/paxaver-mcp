@@ -23,7 +23,7 @@ import { ALL_TOOLS } from '../schemas.js';
 import type { ApiCallResult } from '../api/client.js';
 import type { DispatchContext, RpcId } from './shared.js';
 import { InvalidParamsError } from './shared.js';
-import { coerceBooleans } from './coerce.js';
+import { coerceOutput } from './coerce.js';
 import { handleTool, requiredArgsFor } from './tools.js';
 import { applyElicitedArgs, buildInputRequired, confirmPaidRegistration, missingRequiredArgs } from './elicitation.js';
 import type { ElicitationContext } from './elicitation.js';
@@ -307,9 +307,10 @@ export async function dispatchTool(
     }
 
     // Extract the backend's `data` envelope if present, then match the
-    // declared outputSchema (0/1 flags become booleans).
+    // declared outputSchema (0/1 flags become booleans; values matching no
+    // declared type of a nullable union become null).
     const raw = (result.data as { data?: unknown })?.data ?? result.data;
-    const data = coerceBooleans(raw, ALL_TOOLS.find((t) => t.name === name)?.outputSchema);
+    const data = coerceOutput(raw, ALL_TOOLS.find((t) => t.name === name)?.outputSchema);
 
     // Wallet-only is enforced backend-side, but a backend that does not
     // yet honor the flag can still return a split-checkout shape. Never
