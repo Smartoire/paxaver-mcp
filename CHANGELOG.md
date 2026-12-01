@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Tool results now match their declared `outputSchema` when the backend
+  returns a value of the wrong JSON type for a nullable field. A field
+  declared `[..., 'null']` that arrives as a non-conforming value — for
+  example `combo: []` on `get_lunch_menu` items created without combo data —
+  now returns `null` instead of failing client-side schema validation.
+
 ## [2.7.8] — 2026-11-25
 
 ### Security
