@@ -7,13 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.9] — 2026-12-03
+
+### Changed
+
+- Dependency updates (#42–#46): `jose` 6.2.15 → 6.2.18, `asn1js`
+  4.0.0 → 4.1.0 and `@peculiar/asn1-schema` 3.0.0 → 3.1.0; development
+  dependencies `@cloudflare/workers-types` 5.20261118.1 →
+  5.20261125.1 and `typescript-eslint` 8.73.0 → 8.74.0. The Worker
+  runtime is not changed.
+
 ### Fixed
 
 - Tool results now match their declared `outputSchema` when the backend
   returns a value of the wrong JSON type for a nullable field. A field
   declared `[..., 'null']` that arrives as a non-conforming value — for
   example `combo: []` on `get_lunch_menu` items created without combo data —
-  now returns `null` instead of failing client-side schema validation.
+  now returns `null` instead of failing client-side schema validation (#47).
 
 ## [2.7.8] — 2026-11-25
 
