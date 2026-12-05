@@ -2218,6 +2218,57 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     },
   },
 
+  // --- Fundraising ---
+  {
+    name: 'list_fundraising_campaigns',
+    title: 'List Fundraising Campaigns',
+    description:
+      "Returns the active fundraising campaigns for the user's active school: name, description, goal, amount raised so far, percent of goal, and start/end dates. Only campaigns that are still running are listed - a campaign past its end date or switched off does not appear. percent is null when the campaign has no goal and can pass 100 when donations exceed the goal; raised counts tagged wallet donations only. This is a read-only progress view - donations are made in the Paxaver app. Optionally scope to another of the user's schools with school_slug.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        school_slug: { type: 'string', description: 'School slug (defaults to the active school)' },
+      },
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        campaigns: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string', description: 'Campaign ID' },
+              name: { type: 'string', description: 'Campaign name' },
+              description: { type: ['string', 'null'], description: 'Campaign description' },
+              goalCents: {
+                type: ['integer', 'null'],
+                description: 'Fundraising goal in cents; null when the campaign has no goal',
+              },
+              raisedCents: { type: 'integer', description: 'Tagged wallet donations received, in cents' },
+              percent: {
+                type: ['integer', 'null'],
+                description:
+                  'Percent of goal raised - null when the campaign has no goal, can exceed 100 when donations pass the goal',
+              },
+              startDate: { type: ['string', 'null'], description: 'Campaign start date, YYYY-MM-DD' },
+              endDate: { type: ['string', 'null'], description: 'Campaign end date, YYYY-MM-DD' },
+            },
+          },
+          description: 'Active fundraising campaigns at the school, newest first',
+        },
+      },
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'List Fundraising Campaigns',
+    },
+  },
+
   // --- Admin: restaurants ---
   {
     name: 'list_school_restaurants',

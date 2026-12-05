@@ -150,6 +150,7 @@ describe('tool → backend contract', () => {
       list_program_registrations: true,
       cancel_program_registration: false,
       admit_program_registration: false,
+      list_fundraising_campaigns: true,
       list_school_restaurants: undefined,
       create_school_restaurant: false,
       list_restaurant_menu_items: undefined,
@@ -1386,6 +1387,92 @@ describe('tool → backend contract', () => {
     expect(`${admit?.method} ${admit?.path}`).toBe('POST /api/programs/registrations/reg-2/admit');
     expect(admit?.query.get('schoolSlug')).toBe('test-school');
     expect(admit?.idempotencyKey).toMatch(/^mcp-admit_program_registration-[0-9a-f]{64}$/);
+  });
+
+  it('list_fundraising_campaigns hits /api/fundraising with the school query', async () => {
+    const c = await callTool('list_fundraising_campaigns', {});
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/fundraising');
+    expect(c?.query.get('schoolSlug')).toBe('test-school');
+  });
+
+  it('list_fundraising_campaigns allowlists fields and computes percent like the backend progress route', async () => {
+    const campaignBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        if (new URL(req.url).pathname === '/api/fundraising') {
+          return Response.json({
+            data: [
+              {
+                id: 'camp-1',
+                schoolSlug: 'test-school',
+                name: 'Spring Gala',
+                description: 'Annual gala',
+                goalCents: 50000,
+                markupPercent: 10,
+                raisedCents: 12500,
+                startDate: '2026-03-01',
+                endDate: '2026-05-31',
+                isActive: 1,
+                createdAt: '2026-02-01T00:00:00Z',
+              },
+              {
+                id: 'camp-2',
+                schoolSlug: 'test-school',
+                name: 'No goal drive',
+                description: null,
+                goalCents: null,
+                markupPercent: 0,
+                raisedCents: 4200,
+                startDate: null,
+                endDate: null,
+                isActive: 1,
+                createdAt: '2026-02-02T00:00:00Z',
+              },
+              {
+                id: 'camp-3',
+                schoolSlug: 'test-school',
+                name: 'Over goal',
+                description: null,
+                goalCents: 10000,
+                markupPercent: 0,
+                raisedCents: 15000,
+                startDate: null,
+                endDate: null,
+                isActive: 1,
+                createdAt: '2026-02-03T00:00:00Z',
+              },
+            ],
+          });
+        }
+        return recordingBackend.fetch(req);
+      },
+    };
+    const env = { ...TEST_ENV, PAXAVER_API_CA: campaignBackend, PAXAVER_API_US: campaignBackend };
+    const res = await postTool('list_fundraising_campaigns', {}, env);
+    const json = (await res.json()) as {
+      result: { structuredContent: { campaigns: Record<string, unknown>[] } };
+    };
+    const rows = json.result.structuredContent.campaigns;
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toEqual({
+      id: 'camp-1',
+      name: 'Spring Gala',
+      description: 'Annual gala',
+      goalCents: 50000,
+      raisedCents: 12500,
+      percent: 25,
+      startDate: '2026-03-01',
+      endDate: '2026-05-31',
+    });
+    // percent is null without a goal and can pass 100 — same rule as the
+    // backend /api/fundraising/:id/progress route.
+    expect(rows[1]?.percent).toBeNull();
+    expect(rows[1]?.goalCents).toBeNull();
+    expect(rows[2]?.percent).toBe(150);
+    const serialized = JSON.stringify(json.result.structuredContent);
+    expect(serialized).not.toContain('markupPercent');
+    expect(serialized).not.toContain('isActive');
+    expect(serialized).not.toContain('createdAt');
   });
 
   it('pac_cordinator-only program tools are forbidden for an event coordinator', async () => {
