@@ -497,3 +497,219 @@ describe('paid registration confirmation (#3805)', () => {
     expect(backendCalls.some((c) => c.includes('/api/events/'))).toBe(false);
   });
 });
+
+describe('paid program registration confirmation (#4634)', () => {
+  // p-paid costs 2500 cents and p-paid-2 costs 4000; p-free costs nothing.
+  const programBackend = {
+    async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+      const req = typeof request === 'string' ? new Request(request, init) : request;
+      const url = new URL(req.url);
+      if (req.method === 'GET' && url.pathname === '/api/programs') {
+        backendCalls.push(`${req.method} ${url.pathname}`);
+        return Response.json({
+          data: [
+            { id: 'p-free', name: 'Free Program', priceCents: 0 },
+            { id: 'p-paid', name: 'Paid Program', priceCents: 2500 },
+            { id: 'p-paid-2', name: 'Other Paid Program', priceCents: 4000 },
+          ],
+        });
+      }
+      return mockBackend.fetch(req);
+    },
+  };
+  const ENV = { ...TEST_ENV, PAXAVER_API_CA: programBackend, PAXAVER_API_US: programBackend };
+  const registered = () => backendCalls.filter((c) => c === 'POST /api/programs/registrations').length;
+
+  type InputRequired = {
+    result?: {
+      resultType?: string;
+      requestState?: string;
+      inputRequests?: Record<string, { params: { mode: string; message: string; requestedSchema: unknown } }>;
+    };
+  };
+
+  const programArgs = { program_id: 'p-paid', student_id: 'student-1' };
+
+  async function askConfirmation(args: Record<string, unknown>): Promise<string> {
+    const res = await callTool('register_for_program', args, FULL_TOKEN, { _meta: ELICIT_META }, ENV);
+    const json = (await res.json()) as InputRequired;
+    expect(json.result?.resultType).toBe('input_required');
+    return json.result?.requestState ?? '';
+  }
+
+  it('a free program registers with no confirmation', async () => {
+    const res = await callTool(
+      'register_for_program',
+      { program_id: 'p-free', student_id: 'student-1' },
+      FULL_TOKEN,
+      {},
+      ENV,
+    );
+    expect(res.status).toBe(200);
+    expect((await res.json()) as { result?: unknown }).toHaveProperty('result');
+    expect(registered()).toBe(1);
+  });
+
+  it('a card payment registers without the wallet confirmation or the fee read', async () => {
+    const res = await callTool('register_for_program', { ...programArgs, payment_method: 'card' }, FULL_TOKEN, {}, ENV);
+    expect(res.status).toBe(200);
+    expect((await res.json()) as { result?: unknown }).toHaveProperty('result');
+    expect(registered()).toBe(1);
+    expect(backendCalls).not.toContain('GET /api/programs');
+  });
+
+  it('an explicit wallet payment_method still asks for confirmation', async () => {
+    const res = await callTool(
+      'register_for_program',
+      { ...programArgs, payment_method: 'wallet' },
+      FULL_TOKEN,
+      { _meta: ELICIT_META },
+      ENV,
+    );
+    const json = (await res.json()) as InputRequired;
+    expect(json.result?.resultType).toBe('input_required');
+    expect(registered()).toBe(0);
+  });
+
+  it('a priced program without form elicitation fails closed, no charge', async () => {
+    const res = await callTool('register_for_program', programArgs, FULL_TOKEN, {}, ENV);
+    const err = await rpcError(res);
+    expect(err.code).toBe(-32602);
+    expect(err.message).toContain('Paxaver app');
+    expect(registered()).toBe(0);
+  });
+
+  it('a priced program asks for confirmation of the fee, no charge yet', async () => {
+    const res = await callTool('register_for_program', programArgs, FULL_TOKEN, { _meta: ELICIT_META }, ENV);
+    const json = (await res.json()) as InputRequired;
+    expect(json.result?.resultType).toBe('input_required');
+    const req = json.result?.inputRequests?.confirm_charge;
+    expect(req?.params.mode).toBe('form');
+    expect(req?.params.message).toContain('25.00');
+    expect(req?.params.message).toContain('Paid Program');
+    expect(req?.params.requestedSchema).toMatchObject({ required: ['confirm'] });
+    expect(registered()).toBe(0);
+  });
+
+  it('an accepted confirmation registers once', async () => {
+    const requestState = await askConfirmation(programArgs);
+    const calls: unknown[] = [];
+    const recording = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        if (req.method === 'POST') calls.push(await req.clone().json());
+        return programBackend.fetch(req);
+      },
+    };
+    const res = await callTool(
+      'register_for_program',
+      programArgs,
+      FULL_TOKEN,
+      {
+        _meta: ELICIT_META,
+        requestState,
+        inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
+      },
+      { ...ENV, PAXAVER_API_CA: recording, PAXAVER_API_US: recording },
+    );
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { result?: { resultType?: string } }).result?.resultType).toBe('complete');
+    expect(registered()).toBe(1);
+    expect(calls).toEqual([expect.objectContaining({ programId: 'p-paid', studentId: 'student-1' })]);
+  });
+
+  it.each([
+    ['a declined confirmation', { confirm_charge: { action: 'decline' } }],
+    ['an accept without confirm: true', { confirm_charge: { action: 'accept', content: { confirm: false } } }],
+    ['a retry with no response', undefined],
+  ])('%s does not charge', async (_label, inputResponses) => {
+    const requestState = await askConfirmation(programArgs);
+    const res = await callTool(
+      'register_for_program',
+      programArgs,
+      FULL_TOKEN,
+      { _meta: ELICIT_META, requestState, inputResponses },
+      ENV,
+    );
+    expect((await rpcError(res)).code).toBe(-32602);
+    expect(registered()).toBe(0);
+  });
+
+  it('a confirmation for another program does not charge', async () => {
+    const requestState = await askConfirmation(programArgs);
+    const res = await callTool(
+      'register_for_program',
+      { program_id: 'p-paid-2', student_id: 'student-1' },
+      FULL_TOKEN,
+      {
+        _meta: ELICIT_META,
+        requestState,
+        inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
+      },
+      ENV,
+    );
+    expect((await rpcError(res)).code).toBe(-32602);
+    expect(registered()).toBe(0);
+  });
+
+  it('a confirmation does not survive a fee change', async () => {
+    const requestState = await askConfirmation(programArgs);
+    const repriced = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        const url = new URL(req.url);
+        if (req.method === 'GET' && url.pathname === '/api/programs') {
+          backendCalls.push(`${req.method} ${url.pathname}`);
+          return Response.json({
+            data: [
+              { id: 'p-free', name: 'Free Program', priceCents: 0 },
+              { id: 'p-paid', name: 'Paid Program', priceCents: 9999 },
+            ],
+          });
+        }
+        return mockBackend.fetch(req);
+      },
+    };
+    const res = await callTool(
+      'register_for_program',
+      programArgs,
+      FULL_TOKEN,
+      {
+        _meta: ELICIT_META,
+        requestState,
+        inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
+      },
+      { ...ENV, PAXAVER_API_CA: repriced, PAXAVER_API_US: repriced },
+    );
+    expect((await rpcError(res)).code).toBe(-32602);
+    expect(registered()).toBe(0);
+  });
+
+  it('a forged confirmation state does not charge', async () => {
+    const res = await callTool(
+      'register_for_program',
+      programArgs,
+      FULL_TOKEN,
+      {
+        _meta: ELICIT_META,
+        requestState: 'forged.payload.signature',
+        inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
+      },
+      ENV,
+    );
+    expect((await rpcError(res)).code).toBe(-32602);
+    expect(registered()).toBe(0);
+  });
+
+  it('a program whose fee cannot be read fails closed', async () => {
+    const res = await callTool(
+      'register_for_program',
+      { program_id: 'p-unknown', student_id: 'student-1' },
+      FULL_TOKEN,
+      { _meta: ELICIT_META },
+      ENV,
+    );
+    expect((await rpcError(res)).code).toBe(-32602);
+    expect(registered()).toBe(0);
+  });
+});

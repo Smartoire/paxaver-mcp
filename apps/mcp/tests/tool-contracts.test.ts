@@ -44,6 +44,11 @@ const recordingBackend = {
     if (req.method === 'GET' && /^\/api\/events\/[^/]+\/detail$/.test(url.pathname)) {
       return Response.json({ data: { id: 'e1', name: 'Free event', ticketPriceCents: 0 } });
     }
+    // register_for_program reads the fee from the program list before it
+    // registers (#4634); p1 is free, so no charge confirmation is needed.
+    if (req.method === 'GET' && url.pathname === '/api/programs') {
+      return Response.json({ data: [{ id: 'p1', name: 'Free program', priceCents: 0 }] });
+    }
     return mockBackend.fetch(req);
   },
 };

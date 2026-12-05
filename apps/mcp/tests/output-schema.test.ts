@@ -70,7 +70,10 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
       },
     ],
   ],
-  [/^\/api\/programs$/, [{ id: 'program-1', name: 'Fixture program', type: 'club' }]],
+  // register_for_program reads the fee before it registers (#4634); the
+  // fixture id matches the 'fixture-1' string sampleArgs generates, and a
+  // free program needs no charge confirmation.
+  [/^\/api\/programs$/, [{ id: 'fixture-1', name: 'Fixture program', programType: 'enrichment', priceCents: 0 }]],
   [
     /^\/api\/programs\/registrations$/,
     [

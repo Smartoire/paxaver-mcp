@@ -230,10 +230,66 @@ async function gatePaidRegistration(
   return confirmPaidRegistration(
     id,
     {
-      eventId: String(args.event_id),
-      eventName: typeof event?.name === 'string' ? event.name : 'this event',
+      tool: 'register_for_event',
+      itemId: String(args.event_id),
+      itemName: typeof event?.name === 'string' ? event.name : 'this event',
+      unit: 'ticket',
       quantity,
       totalCents: quantity * price,
+    },
+    ctx,
+    env,
+    elicitation,
+  );
+}
+
+/**
+ * Paid-program gate (#4634): the same server-side charge confirmation as
+ * register_for_event (#3805). A priced program paid from the wallet —
+ * the backend default when payment_method is unset — needs the user's
+ * confirmed fee before the charging POST. 'card' opens a checkout link
+ * instead of debiting the wallet, and free programs pass through. The
+ * fee comes from the school program list (the same active set the
+ * registration route accepts); a program whose fee cannot be read
+ * fails closed. Returns a Response to send instead of registering, or
+ * null to go on with the registration.
+ */
+async function gatePaidProgramRegistration(
+  id: RpcId,
+  args: Record<string, unknown>,
+  ctx: AppVariables,
+  env: Env,
+  elicitation: ElicitationContext,
+): Promise<Response | null> {
+  if (args.payment_method === 'card') return null;
+  const list = await handleTool({ env, ctx, name: 'list_school_programs', args });
+  if (!list?.ok) {
+    const err = apiErrorToMcp(list?.status ?? 500);
+    return toolError(id, err.code, err.message);
+  }
+  const data = (list.data as { data?: unknown })?.data ?? list.data;
+  const inner = Array.isArray(data) ? data : (data as { programs?: unknown })?.programs;
+  const rows = Array.isArray(inner) ? inner : [];
+  const program = rows.find(
+    (row): row is Record<string, unknown> =>
+      typeof row === 'object' && row !== null && (row as Record<string, unknown>).id === args.program_id,
+  );
+  const price = program?.priceCents;
+  if (price === 0) return null;
+  if (typeof price !== 'number' || !Number.isInteger(price) || price < 0) {
+    throw new InvalidParamsError(
+      'The program fee could not be read, so the charge cannot be confirmed. Register in the Paxaver app.',
+    );
+  }
+  return confirmPaidRegistration(
+    id,
+    {
+      tool: 'register_for_program',
+      itemId: String(args.program_id),
+      itemName: typeof program?.name === 'string' ? program.name : 'this program',
+      unit: 'registration',
+      quantity: 1,
+      totalCents: price,
     },
     ctx,
     env,
@@ -280,6 +336,10 @@ export async function dispatchTool(
 
     if (name === 'register_for_event') {
       const gate = await gatePaidRegistration(id, args, ctx, env, elicitation);
+      if (gate) return gate;
+    }
+    if (name === 'register_for_program') {
+      const gate = await gatePaidProgramRegistration(id, args, ctx, env, elicitation);
       if (gate) return gate;
     }
 
