@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Program registration payments (#4634): `register_for_program` accepts
+  `payment_method` (`wallet` or `card`) for priced programs and returns
+  `paymentStatus`, `paymentMethod` and `paymentUrl` — a card payment
+  yields a Stripe Checkout link to share with the user while the
+  registration stays `pending`. `list_program_registrations` rows now
+  carry `paymentStatus`, `paymentMethod` and `paidAt` (`null` on
+  registrations from before program payments). The tool no longer claims
+  no wallet charge happens: priced programs debit the wallet by default,
+  so the tool is classified FINANCIAL, annotated `destructiveHint: true`,
+  and an insufficient-balance rejection returns the regional top-up page
+  like the other wallet-charging tools.
+
 ## [2.7.9] — 2026-12-03
 
 ### Changed

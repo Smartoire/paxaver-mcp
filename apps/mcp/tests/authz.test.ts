@@ -87,6 +87,9 @@ describe('Authorization policy', () => {
   it('financial tools are classified FINANCIAL + require confirmation', () => {
     expect(getToolPolicy('pay_lunch_order_draft')?.classifications).toContain('FINANCIAL');
     expect(getToolPolicy('pay_lunch_order_draft')?.requiresConfirmation).toBe(true);
+    expect(getToolPolicy('register_for_event')?.classifications).toContain('FINANCIAL');
+    expect(getToolPolicy('register_for_program')?.classifications).toContain('FINANCIAL');
+    expect(getToolPolicy('register_for_program')?.requiresConfirmation).toBe(true);
   });
 
   it('destructive tools are classified DESTRUCTIVE', () => {

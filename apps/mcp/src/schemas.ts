@@ -1622,7 +1622,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     name: 'register_for_program',
     title: 'Register for Program',
     description:
-      "Registers one of the caller's own students for a school program (before/after-school care, enrichment, camp). Returns status 'registered' when a seat is available or 'waitlist' when the program is at capacity - the backend enforces the capacity check atomically. The response records the program fee (amountCents) owed; no wallet charge happens on this call. program_id comes from list_school_programs, student_id from get_my_context. WRITE - confirm the student and program before calling.",
+      "Registers one of the caller's own students for a school program (before/after-school care, enrichment, camp). Returns status 'registered' when a seat is available or 'waitlist' when the program is at capacity - the backend enforces the capacity check atomically. Priced programs charge at enrolment: payment_method 'wallet' (the default) debits the caller's Paxaver wallet and fails on insufficient balance; 'card' returns a paymentUrl Stripe Checkout link to share with the user - paymentStatus stays 'pending' until the payment settles. Free programs return paymentStatus 'not_required'. program_id comes from list_school_programs (which also reports priceCents), student_id from get_my_context. FINANCIAL for priced programs - confirm the student, program and payment method before calling.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -1633,6 +1633,12 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         },
         school_slug: { type: 'string', description: 'School slug (defaults to the active school)' },
         notes: { type: 'string', description: 'Optional note to staff attached to the registration' },
+        payment_method: {
+          type: 'string',
+          enum: ['wallet', 'card'],
+          description:
+            "Payment for a priced program: 'wallet' debits the caller's Paxaver wallet (default), 'card' returns a paymentUrl checkout link. Ignored for free programs.",
+        },
       },
       required: ['program_id', 'student_id'],
       additionalProperties: false,
@@ -1647,11 +1653,25 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         programId: { type: 'string', description: 'Program registered for' },
         status: { type: 'string', description: "Registration status ('registered' or 'waitlist')" },
         amountCents: { type: 'integer', description: 'Program fee recorded on the registration, in cents' },
+        paymentStatus: {
+          type: 'string',
+          description:
+            "Payment status: 'paid' (wallet debit settled), 'pending' (card checkout open - share paymentUrl), 'not_required' (free program)",
+        },
+        paymentMethod: {
+          type: ['string', 'null'],
+          description: "Payment method charged ('wallet' or 'card'); null for a free program",
+        },
+        paymentUrl: {
+          type: ['string', 'null'],
+          description:
+            'Stripe Checkout URL for a card payment - present it to the user to complete payment; absent for wallet and free registrations',
+        },
       },
     },
     annotations: {
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: false,
       openWorldHint: false,
       title: 'Register for Program',
@@ -1661,7 +1681,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     name: 'list_program_registrations',
     title: 'List Program Registrations (Admin)',
     description:
-      'ADMIN: Lists program registrations for the active school - including waitlisted ones - with program name, student name, status, fee and notes. Use it to find the registration id for admit_program_registration or to review enrollment. Optionally filter to one program with program_id (from list_school_programs). Requires pac_cordinator role.',
+      'ADMIN: Lists program registrations for the active school - including waitlisted ones - with program name, student name, status, fee, payment status and notes. Use it to find the registration id for admit_program_registration or to review enrollment and payments. Optionally filter to one program with program_id (from list_school_programs). Requires pac_cordinator role.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1685,6 +1705,19 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               studentName: { type: ['string', 'null'], description: 'Student display name; null if none is recorded' },
               status: { type: 'string', description: 'registered, waitlist, or cancelled' },
               amountCents: { type: 'integer', description: 'Program fee recorded on the registration, in cents' },
+              paymentStatus: {
+                type: ['string', 'null'],
+                description:
+                  "Payment status: 'paid', 'pending', 'not_required', 'refunded' or 'failed'; null on registrations from before program payments",
+              },
+              paymentMethod: {
+                type: ['string', 'null'],
+                description: "Payment method ('wallet' or 'card'); null when no payment applied",
+              },
+              paidAt: {
+                type: ['string', 'null'],
+                description: 'ISO timestamp the payment settled; null until paid',
+              },
               notes: { type: ['string', 'null'], description: 'Note attached by the parent' },
               createdAt: { type: 'string', description: 'ISO timestamp the registration was created' },
             },

@@ -52,7 +52,7 @@ function walletTopUpMessage(env: Env, ctx: AppVariables): string {
   return `Insufficient wallet balance. Top up at ${url}, then retry this tool.`;
 }
 
-const WALLET_CHARGE_TOOLS = new Set(['pay_lunch_order_draft', 'register_for_event']);
+const WALLET_CHARGE_TOOLS = new Set(['pay_lunch_order_draft', 'register_for_event', 'register_for_program']);
 
 // Draft create/update surface the backend's validation message: a missing
 // required choice group names the group to pick, a closed day names the
