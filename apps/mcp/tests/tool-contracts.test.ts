@@ -44,6 +44,11 @@ const recordingBackend = {
     if (req.method === 'GET' && /^\/api\/events\/[^/]+\/detail$/.test(url.pathname)) {
       return Response.json({ data: { id: 'e1', name: 'Free event', ticketPriceCents: 0 } });
     }
+    // register_for_program reads the fee from the program list before it
+    // registers (#4634); p1 is free, so no charge confirmation is needed.
+    if (req.method === 'GET' && url.pathname === '/api/programs') {
+      return Response.json({ data: [{ id: 'p1', name: 'Free program', priceCents: 0 }] });
+    }
     return mockBackend.fetch(req);
   },
 };
@@ -1321,6 +1326,53 @@ describe('tool → backend contract', () => {
     expect(c?.query.get('schoolSlug')).toBe('test-school');
     expect(c?.body).toEqual({ programId: 'p1', studentId: 'student-1', notes: 'Peanut allergy' });
     expect(c?.idempotencyKey).toMatch(/^mcp-register_for_program-[0-9a-f]{64}$/);
+  });
+
+  it('register_for_program maps payment_method to the camelCase paymentMethod', async () => {
+    const c = await callTool('register_for_program', {
+      program_id: 'p1',
+      student_id: 'student-1',
+      payment_method: 'card',
+    });
+    expect(c?.body).toEqual({ programId: 'p1', studentId: 'student-1', paymentMethod: 'card' });
+  });
+
+  it('register_for_program omits paymentMethod when payment_method is unset', async () => {
+    const c = await callTool('register_for_program', { program_id: 'p1', student_id: 'student-1' });
+    expect(c?.body).toEqual({ programId: 'p1', studentId: 'student-1' });
+    expect(c?.body).not.toHaveProperty('paymentMethod');
+  });
+
+  it('register_for_program is annotated destructive: a priced program can charge the wallet (#4634)', () => {
+    const tool = ALL_TOOLS.find((t) => t.name === 'register_for_program');
+    expect(tool?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+  });
+
+  it('register_for_program insufficient funds returns the top-up URL, never a payment link', async () => {
+    const insufficientBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        if (new URL(req.url).pathname === '/api/programs/registrations' && req.method === 'POST') {
+          return new Response(
+            JSON.stringify({ error: { code: 'INSUFFICIENT_FUNDS', message: 'Insufficient balance' } }),
+            {
+              status: 422,
+              headers: { 'Content-Type': 'application/json' },
+            },
+          );
+        }
+        return recordingBackend.fetch(req);
+      },
+    };
+    const res = await postTool(
+      'register_for_program',
+      { program_id: 'p1', student_id: 'student-1' },
+      { ...TEST_ENV, PAXAVER_API_CA: insufficientBackend, PAXAVER_API_US: insufficientBackend },
+    );
+    const json = (await res.json()) as { error: { code: number; message: string } };
+    expect(json.error.code).toBe(-32602);
+    expect(json.error.message).toContain('http://localhost:8787/wallet/top-up');
+    expect(json.error.message).not.toContain('checkout.stripe.com');
   });
 
   it('register_for_program rejects a student the caller does not own', async () => {

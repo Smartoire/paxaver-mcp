@@ -646,12 +646,19 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
   },
   // programRegistrationSchema is camelCase; the backend resolves the school
   // from the schoolSlug query (or the caller's active school profile).
+  // paymentMethod is omitted when unset — the backend defaults a priced
+  // program to 'wallet'.
   register_for_program: {
     method: 'POST',
     path: '/api/programs/registrations',
     required: ['program_id', 'student_id'],
     query: (args, ctx) => ({ schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug }),
-    body: (args) => ({ programId: args.program_id, studentId: args.student_id, notes: args.notes }),
+    body: (args) => ({
+      programId: args.program_id,
+      studentId: args.student_id,
+      notes: args.notes,
+      paymentMethod: args.payment_method,
+    }),
   },
   list_program_registrations: {
     method: 'GET',

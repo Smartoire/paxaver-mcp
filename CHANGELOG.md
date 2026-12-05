@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Program registration payments (#4634): `register_for_program` accepts
+  `payment_method` (`wallet` or `card`) for priced programs and returns
+  `paymentStatus`, `paymentMethod` and `paymentUrl` — a card payment
+  yields a Stripe Checkout link to share with the user while the
+  registration stays `pending`. `list_program_registrations` rows now
+  carry `paymentStatus`, `paymentMethod` and `paidAt` (`null` on
+  registrations from before program payments). The tool no longer claims
+  no wallet charge happens: priced programs debit the wallet by default,
+  so the tool is classified FINANCIAL, annotated `destructiveHint: true`,
+  and an insufficient-balance rejection returns the regional top-up page
+  like the other wallet-charging tools. A priced program paid from the
+  wallet needs the same server-side charge confirmation as
+  `register_for_event`: the call returns an `input_required` form
+  elicitation that shows the fee, and the wallet is debited only on a
+  retry that accepts it under a signed `requestState`. Card payments and
+  free programs register without the confirmation.
 - Sports-day read tools (#4622): `list_sports_meets` lists a school's
   intramural sports-day meets — staff see draft meets, members and
   guardians see published meets only — and `get_sports_results` returns

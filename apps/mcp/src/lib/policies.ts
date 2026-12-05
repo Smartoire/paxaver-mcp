@@ -332,7 +332,7 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
   register_for_program: {
     capability: 'ai_write',
     requiresEntitlement: true,
-    classifications: ['WRITE'],
+    classifications: ['FINANCIAL', 'WRITE'],
     requiredRoles: [],
     mutates: true,
     requiresConfirmation: true,
