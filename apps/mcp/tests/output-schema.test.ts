@@ -118,6 +118,64 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
       },
     ],
   ],
+  [
+    /^\/api\/sports\/meets$/,
+    [
+      {
+        id: 'meet-1',
+        name: 'Fixture sports day',
+        status: 'open',
+        eventId: null,
+        publishedAt: '2026-11-01T10:00:00Z',
+        createdAt: '2026-11-01T09:00:00Z',
+        teamCount: 4,
+        participantCount: 40,
+        activityCount: 6,
+      },
+    ],
+  ],
+  [
+    /^\/api\/sports\/meets\/[^/]+\/board$/,
+    {
+      meet: { id: 'meet-1', name: 'Fixture sports day', status: 'open', eventId: null },
+      teams: [{ id: 'team-1', name: 'Fixture team', kind: 'class', pointsTotal: 12 }],
+      activities: [
+        {
+          id: 'act-1',
+          name: 'Sprint',
+          type: 'race',
+          scoring: 'placing',
+          startsAt: null,
+          venue: null,
+          results: [
+            {
+              id: 'res-1',
+              place: 1,
+              scoreValue: null,
+              points: 5,
+              participant: {
+                id: 'part-1',
+                studentId: 'student-1',
+                teamId: 'team-1',
+                bibNumber: '7',
+                isGuest: false,
+                displayName: 'Ada F.',
+              },
+              team: null,
+            },
+            {
+              id: 'res-2',
+              place: null,
+              scoreValue: '12.4',
+              points: null,
+              participant: null,
+              team: { id: 'team-1', name: 'Fixture team' },
+            },
+          ],
+        },
+      ],
+    },
+  ],
 ];
 
 // Wallet history is an envelope: the adapter reads `data.transactions`.

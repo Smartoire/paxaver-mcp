@@ -505,6 +505,26 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
     }),
   },
 
+  // Sports days (#4618 phase 1 backend). GET /api/sports/meets returns a
+  // bare data array; wrap it under `meets` so the result matches the
+  // declared object outputSchema. Staff see draft meets, everyone else
+  // sees published meets only — the backend scopes the list.
+  list_sports_meets: {
+    method: 'GET',
+    path: '/api/sports/meets',
+    query: (args, ctx) => ({ schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug }),
+    after: (result) => wrapListBody('meets', result),
+  },
+  // The board route is role-scoped backend-side: staff see every result
+  // with real names, members see consent-filtered names, guardians see
+  // their own children plus team aggregates. Forward the payload as is.
+  get_sports_results: {
+    method: 'GET',
+    path: '/api/sports/meets/:meet_id/board',
+    required: ['meet_id'],
+    query: (args, ctx) => ({ schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug }),
+  },
+
   // Programs
   // Both program list routes return the rows as a bare data array; wrap it
   // so the tool result matches the declared object outputSchema.

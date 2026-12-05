@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Sports-day read tools (#4622): `list_sports_meets` lists a school's
+  intramural sports-day meets — staff see draft meets, members and
+  guardians see published meets only — and `get_sports_results` returns
+  one meet's results board: teams with points totals and per-activity
+  placings, scores and points. Student names stay scoped to the caller:
+  the backend shows a name only to staff, to the student's own guardian,
+  or with the student's results consent; everyone else sees a masked
+  placeholder or team aggregates.
+
 ## [2.7.9] — 2026-12-03
 
 ### Changed

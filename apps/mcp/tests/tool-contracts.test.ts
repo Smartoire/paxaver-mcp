@@ -132,6 +132,8 @@ describe('tool → backend contract', () => {
       cancel_my_volunteer_signup: true,
       sign_up_for_volunteer_shift: false,
       create_volunteer_shift: false,
+      list_sports_meets: true,
+      get_sports_results: true,
       list_school_programs: true,
       register_for_program: false,
       list_program_registrations: true,
@@ -1060,6 +1062,27 @@ describe('tool → backend contract', () => {
       slots: 4,
     });
     expect(c?.idempotencyKey).toMatch(/^mcp-create_volunteer_shift-[0-9a-f]{64}$/);
+  });
+
+  it('list_sports_meets hits /api/sports/meets with the school query', async () => {
+    const c = await callTool('list_sports_meets', {});
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/sports/meets');
+    expect(c?.query.get('schoolSlug')).toBe('test-school');
+    expect(c?.idempotencyKey).toBeNull();
+  });
+
+  it('get_sports_results hits /api/sports/meets/:id/board with the school query', async () => {
+    const c = await callTool('get_sports_results', { meet_id: 'meet-1' });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/sports/meets/meet-1/board');
+    expect(c?.query.get('schoolSlug')).toBe('test-school');
+    expect(c?.idempotencyKey).toBeNull();
+  });
+
+  it('get_sports_results requires meet_id', async () => {
+    const res = await postTool('get_sports_results', {});
+    const json = (await res.json()) as { error: { code: number; message: string } };
+    expect(json.error).toEqual({ code: -32602, message: 'Missing required parameter(s): meet_id' });
+    expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
   });
 
   it('list_school_programs hits /api/programs with the school query', async () => {

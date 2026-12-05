@@ -1808,6 +1808,259 @@
     }
   },
   {
+    "name": "list_sports_meets",
+    "title": "List Sports Meets",
+    "description": "Returns the sports-day meets (intramural sports days) for a school: name, status (draft, open or closed), publish date, the linked school event, and counts of teams, participants and activities. Staff (pac_cordinator or event_cordinator) see draft meets too; other members and guardians see published meets only. The meet id feeds get_sports_results. Read-only - safe to call repeatedly.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "school_slug": {
+          "type": "string",
+          "description": "School slug (defaults to the active school)"
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "meets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Meet ID - input to get_sports_results"
+              },
+              "name": {
+                "type": "string",
+                "description": "Meet name"
+              },
+              "status": {
+                "type": "string",
+                "description": "Meet status (draft, open, closed)"
+              },
+              "eventId": {
+                "type": ["string", "null"],
+                "description": "Linked school event ID; null when the meet has no event"
+              },
+              "publishedAt": {
+                "type": ["string", "null"],
+                "description": "ISO timestamp the meet opened; null while draft"
+              },
+              "createdAt": {
+                "type": "string",
+                "description": "ISO creation timestamp"
+              },
+              "teamCount": {
+                "type": "integer",
+                "description": "Teams in the meet"
+              },
+              "participantCount": {
+                "type": "integer",
+                "description": "Participants in the meet"
+              },
+              "activityCount": {
+                "type": "integer",
+                "description": "Activities in the meet"
+              }
+            }
+          },
+          "description": "Sports meets for the school, newest first"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "title": "List Sports Meets"
+    }
+  },
+  {
+    "name": "get_sports_results",
+    "title": "Get Sports Results",
+    "description": "Read-only lookup with no side effects - safe to call repeatedly. Returns the results board for one sports-day meet: the meet, its teams with total points, and each activity's results (place, score, points) per entrant or team. Student names follow the caller's access: staff see every name, members see a name only when the student consents to public results or the student is the caller's own child (otherwise displayName is null), and guardians see only their own children's results plus team aggregates. Get meet_id from list_sports_meets.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "meet_id": {
+          "type": "string",
+          "description": "Meet ID - from list_sports_meets"
+        },
+        "school_slug": {
+          "type": "string",
+          "description": "School slug the meet belongs to (defaults to the active school)"
+        }
+      },
+      "required": ["meet_id"],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "meet": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Meet ID"
+            },
+            "name": {
+              "type": "string",
+              "description": "Meet name"
+            },
+            "status": {
+              "type": "string",
+              "description": "Meet status (draft, open, closed)"
+            },
+            "eventId": {
+              "type": ["string", "null"],
+              "description": "Linked school event ID"
+            }
+          },
+          "description": "The sports meet"
+        },
+        "teams": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Team ID"
+              },
+              "name": {
+                "type": "string",
+                "description": "Team name"
+              },
+              "kind": {
+                "type": "string",
+                "description": "Team kind (class, house, custom)"
+              },
+              "pointsTotal": {
+                "type": "integer",
+                "description": "Total points across all activities"
+              }
+            }
+          },
+          "description": "Teams in the meet with their points totals"
+        },
+        "activities": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Activity ID"
+              },
+              "name": {
+                "type": "string",
+                "description": "Activity name"
+              },
+              "type": {
+                "type": "string",
+                "description": "Activity type (race, field, team, novelty)"
+              },
+              "scoring": {
+                "type": "string",
+                "description": "Scoring mode (placing or points)"
+              },
+              "startsAt": {
+                "type": ["string", "null"],
+                "description": "Scheduled start time"
+              },
+              "venue": {
+                "type": ["string", "null"],
+                "description": "Activity venue"
+              },
+              "results": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "Result ID"
+                    },
+                    "place": {
+                      "type": ["integer", "null"],
+                      "description": "Placing (1 = first)"
+                    },
+                    "scoreValue": {
+                      "type": ["string", "number", "null"],
+                      "description": "Recorded score value"
+                    },
+                    "points": {
+                      "type": ["integer", "null"],
+                      "description": "Points awarded"
+                    },
+                    "participant": {
+                      "type": ["object", "null"],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "Participant ID"
+                        },
+                        "studentId": {
+                          "type": ["string", "null"],
+                          "description": "Student ID - null unless the caller may see it"
+                        },
+                        "teamId": {
+                          "type": ["string", "null"],
+                          "description": "Team the entrant plays for"
+                        },
+                        "bibNumber": {
+                          "type": ["string", "null"],
+                          "description": "Bib number"
+                        },
+                        "isGuest": {
+                          "type": "boolean",
+                          "description": "True for a guest athlete with no Paxaver student"
+                        },
+                        "displayName": {
+                          "type": ["string", "null"],
+                          "description": "Entrant name per the caller's access - null when masked"
+                        }
+                      },
+                      "description": "The entrant; null for team-level results"
+                    },
+                    "team": {
+                      "type": ["object", "null"],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "Team ID"
+                        },
+                        "name": {
+                          "type": "string",
+                          "description": "Team name"
+                        }
+                      },
+                      "description": "Team the result belongs to; null for participant-only results"
+                    }
+                  }
+                },
+                "description": "Results recorded for this activity"
+              }
+            }
+          },
+          "description": "Activities in the meet, each with its recorded results"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "title": "Get Sports Results"
+    }
+  },
+  {
     "name": "list_school_programs",
     "title": "List School Programs",
     "description": "Returns the active before/after-school, enrichment, and camp programs for the user's active school: name, description, type, dates, price, capacity, and how many seats are already enrolled. The program ids returned feed register_for_program and the program administration tools. Optionally filter by program_type.",
