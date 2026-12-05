@@ -54,12 +54,22 @@ function walletTopUpMessage(env: Env, ctx: AppVariables): string {
 
 const WALLET_CHARGE_TOOLS = new Set(['pay_lunch_order_draft', 'register_for_event', 'register_for_program']);
 
-// Draft create/update surface the backend's validation message: a missing
-// required choice group names the group to pick, a closed day names the
-// date — the model can fix the call and retry instead of reporting a bare
+// Draft create/update and the event-contribution writes surface the
+// backend's validation message: a missing required choice group names the
+// group to pick, a closed day names the date, a full contribution item says
+// so — the model can fix the call and retry instead of reporting a bare
 // error. Every 422 these routes raise is an AppError.validation message
 // written for end users.
-const DRAFT_ORDER_TOOLS = new Set(['create_lunch_order_draft', 'update_lunch_order_draft']);
+const VALIDATION_MESSAGE_TOOLS = new Set([
+  'create_lunch_order_draft',
+  'update_lunch_order_draft',
+  'pledge_event_contribution',
+  'cancel_my_contribution',
+  'create_event_contribution_item',
+  'update_event_contribution_item',
+  'create_event_contribution_booth',
+  'update_event_contribution_booth',
+]);
 
 // The backend already strips its 0X... ref code before sending
 // (AppError.userMessage); strip it again defensively and cap the length so
@@ -298,7 +308,7 @@ export async function dispatchTool(
       ) {
         return toolError(id, -32602, walletTopUpMessage(env, ctx));
       }
-      if (DRAFT_ORDER_TOOLS.has(name) && result.status === 422) {
+      if (VALIDATION_MESSAGE_TOOLS.has(name) && result.status === 422) {
         const message = backendValidationMessage(result.data);
         if (message) return toolError(id, -32602, message);
       }
