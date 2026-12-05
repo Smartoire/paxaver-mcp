@@ -290,6 +290,7 @@ async function gatePaidProgramRegistration(
       unit: 'registration',
       quantity: 1,
       totalCents: price,
+      studentId: args.student_id === undefined ? undefined : String(args.student_id),
     },
     ctx,
     env,

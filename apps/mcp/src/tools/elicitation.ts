@@ -242,6 +242,8 @@ export interface PaidRegistration {
   unit: string;
   quantity: number;
   totalCents: number;
+  /** Student the charge is for (per-student programs) — the confirmation is bound to it. */
+  studentId?: string;
 }
 
 /**
@@ -283,6 +285,7 @@ export async function confirmPaidRegistration(
       parsed.i !== reg.itemId ||
       parsed.q !== reg.quantity ||
       parsed.c !== reg.totalCents ||
+      parsed.s !== reg.studentId ||
       typeof parsed.exp !== 'number' ||
       parsed.exp < Date.now()
     ) {
@@ -315,6 +318,7 @@ export async function confirmPaidRegistration(
       i: reg.itemId,
       q: reg.quantity,
       c: reg.totalCents,
+      s: reg.studentId,
       exp: Date.now() + STATE_TTL_MS,
     },
     ctx,

@@ -652,6 +652,32 @@ describe('paid program registration confirmation (#4634)', () => {
     expect(registered()).toBe(0);
   });
 
+  it('a confirmation for one student does not charge another student', async () => {
+    const twoStudents = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        if (new URL(req.url).pathname !== '/api/users/me/context') return programBackend.fetch(req);
+        const body = (await (await mockBackend.fetch(req)).json()) as { data: Record<string, unknown> };
+        return Response.json({ data: { ...body.data, studentIds: ['student-1', 'student-2'] } });
+      },
+    };
+    const WIDE_ENV = { ...ENV, PAXAVER_API_CA: twoStudents, PAXAVER_API_US: twoStudents };
+    const requestState = await askConfirmation(programArgs);
+    const res = await callTool(
+      'register_for_program',
+      { program_id: 'p-paid', student_id: 'student-2' },
+      FULL_TOKEN,
+      {
+        _meta: ELICIT_META,
+        requestState,
+        inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
+      },
+      WIDE_ENV,
+    );
+    expect((await rpcError(res)).code).toBe(-32602);
+    expect(registered()).toBe(0);
+  });
+
   it('a confirmation does not survive a fee change', async () => {
     const requestState = await askConfirmation(programArgs);
     const repriced = {
