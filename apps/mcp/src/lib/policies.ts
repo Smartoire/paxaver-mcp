@@ -276,6 +276,16 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     requiresConfirmation: true,
   },
 
+  // --- Fundraising ---
+  list_fundraising_campaigns: {
+    capability: 'view_events',
+    requiresEntitlement: false,
+    classifications: ['READ'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+
   // --- Admin: restaurants ---
   list_school_restaurants: {
     capability: null,

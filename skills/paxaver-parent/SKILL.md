@@ -18,6 +18,7 @@ Call `get_my_context` first. This returns the user's active school, students, an
 - "Check wallet balance" → Call `get_my_wallet_balance`.
 - "Show my orders" → Call `list_my_lunch_orders` (filter by `month` or `menu_date` if needed).
 - "What events are coming up?" → Call `list_school_events`.
+- "How is the school fundraiser doing?" → Call `list_fundraising_campaigns`.
 - "Sign up to volunteer" → Call `sign_up_for_volunteer_shift` with the event ID and details.
 
 ## Rules

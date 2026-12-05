@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- New `list_fundraising_campaigns` read tool (#4629). It lists the active,
+  unexpired fundraising campaigns at the caller's school (or a
+  `school_slug` the caller belongs to) with goal, amount raised, percent
+  of goal, and start/end dates. `percent` is `null` when the campaign has
+  no goal and can exceed 100; `raisedCents` counts tagged wallet donations
+  only. The tool is read-only and available to any signed-in member.
+
 ## [2.7.9] — 2026-12-03
 
 ### Changed
