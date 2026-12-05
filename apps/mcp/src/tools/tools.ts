@@ -505,6 +505,109 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
     }),
   },
 
+  // Event contributions (#4623). The parent view and the staff roster are
+  // separate backend routes; every route resolves the school from the
+  // schoolSlug query (or the caller's active school) and rejects an event
+  // that belongs to another school.
+  list_event_contributions: {
+    method: 'GET',
+    path: '/api/events/:event_id/contributions',
+    required: ['event_id'],
+    query: (args, ctx) => ({ schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug }),
+  },
+  // Staff roster: the backend attaches every active pledge (with the
+  // pledger's name) to each item. userId is an internal id no MCP workflow
+  // needs, so only the declared fields pass through — same rule as
+  // list_event_attendees.
+  list_event_contribution_roster: {
+    method: 'GET',
+    path: '/api/events/:event_id/contributions/manage',
+    required: ['event_id'],
+    query: (args, ctx) => ({ schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug }),
+    after: (result) => {
+      if (!result.ok) return;
+      const envelope = result.data as { data?: { items?: Record<string, unknown>[] } } | undefined;
+      const items = envelope?.data?.items;
+      if (!Array.isArray(items)) return;
+      for (const item of items) {
+        if (!Array.isArray(item.pledges)) continue;
+        item.pledges = (item.pledges as Record<string, unknown>[]).map((p) => ({
+          id: p.id,
+          itemId: p.itemId,
+          quantity: p.quantity,
+          note: p.note,
+          status: p.status,
+          pledgerName: p.pledgerName,
+          createdAt: p.createdAt,
+          updatedAt: p.updatedAt,
+        }));
+      }
+    },
+  },
+  // contributionPledgeSchema is {quantity, note?} — both already match the
+  // MCP arg names, so the body passes through.
+  pledge_event_contribution: {
+    method: 'POST',
+    path: '/api/events/:event_id/contributions/:item_id/pledges',
+    required: ['event_id', 'item_id', 'quantity'],
+    query: (args, ctx) => ({ schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug }),
+    body: (args) => ({ quantity: args.quantity, note: args.note }),
+  },
+  // The owner may cancel from any school context; a non-owner manager acts
+  // at the pledge's school only — the schoolSlug query pins that school.
+  cancel_my_contribution: {
+    method: 'POST',
+    path: '/api/events/:event_id/contributions/pledges/:pledge_id/cancel',
+    required: ['event_id', 'pledge_id'],
+    query: (args, ctx) => ({ schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug }),
+  },
+  // contributionItemCreateSchema/UpdateSchema and the booth schemas are
+  // camelCase; undefined fields drop out of the JSON body, and explicit
+  // nulls forward (the update schemas accept null to clear a field).
+  create_event_contribution_item: {
+    method: 'POST',
+    path: '/api/events/:event_id/contributions/items',
+    required: ['event_id', 'name'],
+    query: (args, ctx) => ({ schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug }),
+    body: (args) => ({
+      boothId: args.booth_id,
+      name: args.name,
+      description: args.description,
+      unit: args.unit,
+      quantityNeeded: args.quantity_needed,
+      sortOrder: args.sort_order,
+    }),
+  },
+  update_event_contribution_item: {
+    method: 'PATCH',
+    path: '/api/events/:event_id/contributions/items/:item_id',
+    required: ['event_id', 'item_id'],
+    query: (args, ctx) => ({ schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug }),
+    body: (args) => ({
+      boothId: args.booth_id,
+      name: args.name,
+      description: args.description,
+      unit: args.unit,
+      quantityNeeded: args.quantity_needed,
+      sortOrder: args.sort_order,
+      status: args.status,
+    }),
+  },
+  create_event_contribution_booth: {
+    method: 'POST',
+    path: '/api/events/:event_id/contributions/booths',
+    required: ['event_id', 'name'],
+    query: (args, ctx) => ({ schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug }),
+    body: (args) => ({ name: args.name, sortOrder: args.sort_order }),
+  },
+  update_event_contribution_booth: {
+    method: 'PATCH',
+    path: '/api/events/:event_id/contributions/booths/:booth_id',
+    required: ['event_id', 'booth_id'],
+    query: (args, ctx) => ({ schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug }),
+    body: (args) => ({ name: args.name, sortOrder: args.sort_order, status: args.status }),
+  },
+
   // Programs
   // Both program list routes return the rows as a bare data array; wrap it
   // so the tool result matches the declared object outputSchema.

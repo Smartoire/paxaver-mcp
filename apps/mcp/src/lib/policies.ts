@@ -234,6 +234,72 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     requiresConfirmation: true,
   },
 
+  // --- Event contributions ---
+  list_event_contributions: {
+    capability: 'view_events',
+    requiresEntitlement: false,
+    classifications: ['READ'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  list_event_contribution_roster: {
+    capability: null,
+    requiresEntitlement: false,
+    classifications: ['READ', 'ADMIN', 'PRIVACY_SENSITIVE'],
+    requiredRoles: ['pac_cordinator', 'pac_member', 'event_cordinator'],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  pledge_event_contribution: {
+    capability: 'ai_write',
+    requiresEntitlement: true,
+    classifications: ['WRITE'],
+    requiredRoles: [],
+    mutates: true,
+    requiresConfirmation: true,
+  },
+  cancel_my_contribution: {
+    capability: 'ai_write',
+    requiresEntitlement: true,
+    classifications: ['DESTRUCTIVE'],
+    requiredRoles: [],
+    mutates: true,
+    requiresConfirmation: true,
+  },
+  create_event_contribution_item: {
+    capability: 'ai_write',
+    requiresEntitlement: true,
+    classifications: ['WRITE', 'ADMIN'],
+    requiredRoles: ['pac_cordinator', 'pac_member', 'event_cordinator'],
+    mutates: true,
+    requiresConfirmation: true,
+  },
+  update_event_contribution_item: {
+    capability: 'ai_write',
+    requiresEntitlement: true,
+    classifications: ['WRITE', 'ADMIN'],
+    requiredRoles: ['pac_cordinator', 'pac_member', 'event_cordinator'],
+    mutates: true,
+    requiresConfirmation: true,
+  },
+  create_event_contribution_booth: {
+    capability: 'ai_write',
+    requiresEntitlement: true,
+    classifications: ['WRITE', 'ADMIN'],
+    requiredRoles: ['pac_cordinator', 'pac_member', 'event_cordinator'],
+    mutates: true,
+    requiresConfirmation: true,
+  },
+  update_event_contribution_booth: {
+    capability: 'ai_write',
+    requiresEntitlement: true,
+    classifications: ['WRITE', 'ADMIN'],
+    requiredRoles: ['pac_cordinator', 'pac_member', 'event_cordinator'],
+    mutates: true,
+    requiresConfirmation: true,
+  },
+
   // --- Programs ---
   list_school_programs: {
     capability: 'view_events',
