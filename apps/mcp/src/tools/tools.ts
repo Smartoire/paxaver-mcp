@@ -659,6 +659,42 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
     query: (args, ctx) => ({ schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug }),
   },
 
+  // Fundraising
+  // GET /api/fundraising lists the school's active, unexpired campaigns.
+  // Field allowlist: markupPercent is stored but never applied (#4626
+  // owner decision), so it must not reach the client. percent mirrors the
+  // backend progress rule - null without a positive goal, can pass 100.
+  list_fundraising_campaigns: {
+    method: 'GET',
+    path: '/api/fundraising',
+    query: (args, ctx) => ({ schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug }),
+    after: (result) => {
+      if (!result.ok) return;
+      const mapCampaigns = (rows: Record<string, unknown>[]) =>
+        rows.map((c) => {
+          const goalCents = (c.goalCents as number | null) ?? null;
+          const raisedCents = (c.raisedCents as number) ?? 0;
+          return {
+            id: c.id,
+            name: c.name,
+            description: c.description ?? null,
+            goalCents,
+            raisedCents,
+            percent: goalCents && goalCents > 0 ? Math.round((raisedCents / goalCents) * 100) : null,
+            startDate: c.startDate ?? null,
+            endDate: c.endDate ?? null,
+          };
+        });
+      if (Array.isArray(result.data)) {
+        result.data = { campaigns: mapCampaigns(result.data as Record<string, unknown>[]) };
+        return;
+      }
+      const envelope = result.data as { data?: unknown } | undefined;
+      if (Array.isArray(envelope?.data))
+        envelope.data = { campaigns: mapCampaigns(envelope.data as Record<string, unknown>[]) };
+    },
+  },
+
   // Restaurant
   list_school_restaurants: {
     method: 'GET',

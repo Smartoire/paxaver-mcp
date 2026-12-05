@@ -14,11 +14,11 @@ import {
 } from '../src/lib/policies.js';
 
 describe('Authorization policy', () => {
-  it('canonical catalog exposes exactly 45 tools, 25 parent-visible', () => {
-    expect(ALL_TOOLS.length).toBe(45);
+  it('canonical catalog exposes exactly 46 tools, 26 parent-visible', () => {
+    expect(ALL_TOOLS.length).toBe(46);
     const parent = { isPlatformAdmin: false, permissions: [] };
     const parentVisible = ALL_TOOLS.filter((t) => canSeeTool(t.name, parent));
-    expect(parentVisible.length).toBe(25);
+    expect(parentVisible.length).toBe(26);
   });
 
   it('every canonical tool has a policy entry', () => {

@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- New `list_fundraising_campaigns` read tool (#4629). It lists the active,
+  unexpired fundraising campaigns at the caller's school (or a
+  `school_slug` the caller belongs to) with goal, amount raised, percent
+  of goal, and start/end dates. `percent` is `null` when the campaign has
+  no goal and can exceed 100; `raisedCents` counts tagged wallet donations
+  only. The tool is read-only and available to any signed-in member.
 - Event contribution sign-up tools (#4625): parents can read an event's
   contribution items and their own pledges (`list_event_contributions`),
   pledge quantity for the family (`pledge_event_contribution`), and cancel
