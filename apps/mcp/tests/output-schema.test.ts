@@ -103,6 +103,24 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
     [{ id: 'restaurant-1', name: 'Fixture kitchen', description: null, isActive: 1, logoUrl: null }],
   ],
   [
+    /^\/api\/fundraising$/,
+    [
+      {
+        id: 'camp-1',
+        schoolSlug: 'test-school',
+        name: 'Fixture campaign',
+        description: null,
+        goalCents: 50000,
+        markupPercent: 10,
+        raisedCents: 12500,
+        startDate: null,
+        endDate: null,
+        isActive: 1,
+        createdAt: '2026-11-01T10:00:00Z',
+      },
+    ],
+  ],
+  [
     /^\/api\/restaurants\/[^/]+\/items$/,
     [
       {
@@ -315,6 +333,7 @@ describe('tool outputSchema contract', () => {
       ['list_my_volunteer_signups', {}, 'signups'],
       ['list_school_restaurants', { school_slug: 'test-school' }, 'restaurants'],
       ['list_restaurant_menu_items', { restaurant_id: 'restaurant-1' }, 'items'],
+      ['list_fundraising_campaigns', {}, 'campaigns'],
     ];
     for (const [name, args, key] of cases) {
       const json = await rpc('tools/call', { name, arguments: args }, 3);

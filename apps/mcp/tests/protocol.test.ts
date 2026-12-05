@@ -93,7 +93,7 @@ describe('MCP protocol', () => {
     const json = (await res.json()) as unknown as { result: { tools: { name: string }[] } };
     const names = json.result.tools.map((t) => t.name);
     // TEST_TOKEN's context carries pac_cordinator -> full catalog.
-    expect(names.length).toBe(39);
+    expect(names.length).toBe(48);
     expect(names).toContain('get_my_context');
     expect(names).toContain('create_lunch_order_draft');
     expect(names).toContain('get_school_event');

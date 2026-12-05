@@ -1808,6 +1808,690 @@
     }
   },
   {
+    "name": "list_event_contributions",
+    "title": "List Event Contributions",
+    "description": "Read-only, no side effects. Returns one event's contribution sign-ups in the parent view: booths, items with needed/pledged counts and status (open, filled, closed), and the caller's own pledges (myPledges - each pledge id feeds cancel_my_contribution). Parents see item names and counts only; who pledged what is staff-only via list_event_contribution_roster. Get event_id from list_school_events; an item id feeds pledge_event_contribution.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "description": "Event ID - from list_school_events"
+        },
+        "school_slug": {
+          "type": "string",
+          "description": "School slug (defaults to the active school)"
+        }
+      },
+      "required": ["event_id"],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "booths": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Booth ID"
+              },
+              "name": {
+                "type": "string",
+                "description": "Booth name"
+              },
+              "sortOrder": {
+                "type": "integer",
+                "description": "Display order"
+              },
+              "status": {
+                "type": "string",
+                "description": "Booth status (active, closed)"
+              }
+            }
+          },
+          "description": "Contribution booths on the event"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Item ID - input to pledge_event_contribution"
+              },
+              "boothId": {
+                "type": ["string", "null"],
+                "description": "Booth the item is grouped under; null when ungrouped"
+              },
+              "name": {
+                "type": "string",
+                "description": "Item name shown to parents"
+              },
+              "description": {
+                "type": ["string", "null"],
+                "description": "Item description"
+              },
+              "unit": {
+                "type": "string",
+                "description": "Unit label (e.g. item, tray, dozen)"
+              },
+              "quantityNeeded": {
+                "type": ["integer", "null"],
+                "description": "Total quantity needed across all families; null means open-ended"
+              },
+              "pledgedQty": {
+                "type": "integer",
+                "description": "Quantity already pledged"
+              },
+              "sortOrder": {
+                "type": "integer",
+                "description": "Display order"
+              },
+              "status": {
+                "type": "string",
+                "description": "Item status (open, filled, closed)"
+              }
+            }
+          },
+          "description": "Contribution items on the event, in display order"
+        },
+        "myPledges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Pledge ID - input to cancel_my_contribution"
+              },
+              "itemId": {
+                "type": "string",
+                "description": "Item the pledge is for"
+              },
+              "quantity": {
+                "type": "integer",
+                "description": "Quantity pledged"
+              },
+              "note": {
+                "type": ["string", "null"],
+                "description": "Note to staff"
+              },
+              "status": {
+                "type": "string",
+                "description": "Pledge status (pledged)"
+              },
+              "createdAt": {
+                "type": "string",
+                "description": "When the pledge was made"
+              },
+              "updatedAt": {
+                "type": "string",
+                "description": "When the pledge was last changed"
+              }
+            }
+          },
+          "description": "Caller's own active pledges on this event"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "title": "List Event Contributions"
+    }
+  },
+  {
+    "name": "list_event_contribution_roster",
+    "title": "List Event Contribution Roster (Admin)",
+    "description": "ADMIN: Read-only staff roster for one event's contribution sign-ups - booths, every item including cancelled ones with its pledged count, and every active pledge with the pledger's name, quantity, note and timestamps. Requires pac_cordinator, pac_member or event_cordinator role. Get event_id from list_school_events; pledge ids feed cancel_my_contribution, which a coordinator can use on any pledge at their school.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "description": "Event ID - from list_school_events"
+        },
+        "school_slug": {
+          "type": "string",
+          "description": "School slug (defaults to the active school)"
+        }
+      },
+      "required": ["event_id"],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "booths": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Booth ID - input to update_event_contribution_booth"
+              },
+              "name": {
+                "type": "string",
+                "description": "Booth name"
+              },
+              "sortOrder": {
+                "type": "integer",
+                "description": "Display order"
+              },
+              "status": {
+                "type": "string",
+                "description": "Booth status (active, closed, cancelled)"
+              }
+            }
+          },
+          "description": "Contribution booths on the event, including cancelled ones"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Item ID - input to update_event_contribution_item"
+              },
+              "boothId": {
+                "type": ["string", "null"],
+                "description": "Booth the item is grouped under; null when ungrouped"
+              },
+              "name": {
+                "type": "string",
+                "description": "Item name shown to parents"
+              },
+              "description": {
+                "type": ["string", "null"],
+                "description": "Item description"
+              },
+              "unit": {
+                "type": "string",
+                "description": "Unit label (e.g. item, tray, dozen)"
+              },
+              "quantityNeeded": {
+                "type": ["integer", "null"],
+                "description": "Total quantity needed across all families; null means open-ended"
+              },
+              "pledgedQty": {
+                "type": "integer",
+                "description": "Quantity already pledged"
+              },
+              "sortOrder": {
+                "type": "integer",
+                "description": "Display order"
+              },
+              "status": {
+                "type": "string",
+                "description": "Item status (open, filled, closed, cancelled)"
+              },
+              "pledges": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "Pledge ID - input to cancel_my_contribution"
+                    },
+                    "itemId": {
+                      "type": "string",
+                      "description": "Item the pledge is for"
+                    },
+                    "quantity": {
+                      "type": "integer",
+                      "description": "Quantity pledged"
+                    },
+                    "note": {
+                      "type": ["string", "null"],
+                      "description": "Note to staff"
+                    },
+                    "status": {
+                      "type": "string",
+                      "description": "Pledge status (pledged)"
+                    },
+                    "pledgerName": {
+                      "type": "string",
+                      "description": "Pledger's name"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "description": "When the pledge was made"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "description": "When the pledge was last changed"
+                    }
+                  }
+                },
+                "description": "Active pledges on this item"
+              }
+            }
+          },
+          "description": "Contribution items on the event, including cancelled ones"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "title": "List Event Contribution Roster (Admin)"
+    }
+  },
+  {
+    "name": "pledge_event_contribution",
+    "title": "Pledge Event Contribution",
+    "description": "Pledges a quantity of an event contribution item for the caller's family - for example 2 trays of pasta for the school fun fair. No payment is involved. item_id comes from list_event_contributions; the call fails when the item is full, not open, or the event is cancelled, and a family can hold only one pledge per item (a pledge made after a cancel revives it). quantity is 1-99; note is an optional message to staff. WRITE - confirm the item, quantity and note with the user before calling. Collect each required input one at a time and confirm the details with the user before calling.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "description": "Event ID - from list_school_events"
+        },
+        "item_id": {
+          "type": "string",
+          "description": "Contribution item ID - from list_event_contributions"
+        },
+        "quantity": {
+          "type": "integer",
+          "description": "How many units the family pledges (1-99)",
+          "minimum": 1,
+          "maximum": 99
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional note to staff (max 500 characters)"
+        },
+        "school_slug": {
+          "type": "string",
+          "description": "School slug (defaults to the active school)"
+        }
+      },
+      "required": ["event_id", "item_id", "quantity"],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Pledge ID - input to cancel_my_contribution"
+        },
+        "itemId": {
+          "type": "string",
+          "description": "Item pledged"
+        },
+        "eventId": {
+          "type": "string",
+          "description": "Event the pledge is for"
+        },
+        "quantity": {
+          "type": "integer",
+          "description": "Quantity pledged"
+        },
+        "status": {
+          "type": "string",
+          "description": "Pledge status (pledged)"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "title": "Pledge Event Contribution"
+    }
+  },
+  {
+    "name": "cancel_my_contribution",
+    "title": "Cancel My Contribution Pledge",
+    "description": "Cancels one event contribution pledge (event_id plus pledge_id - the pledge id comes from myPledges in list_event_contributions, or from the roster for staff). The pledged quantity goes back to the item so others can claim it; an item that was full reopens. No payment is involved - pledges are free. Only the pledge owner or a coordinator (pac_cordinator, pac_member, event_cordinator) at the pledge's school can cancel. DESTRUCTIVE - confirm with the user before cancelling. Collect each required input one at a time and confirm the details with the user before calling.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "description": "Event ID - from list_school_events"
+        },
+        "pledge_id": {
+          "type": "string",
+          "description": "Pledge ID - from myPledges in list_event_contributions or the staff roster"
+        },
+        "school_slug": {
+          "type": "string",
+          "description": "School slug (defaults to the active school)"
+        }
+      },
+      "required": ["event_id", "pledge_id"],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Cancelled pledge ID"
+        },
+        "status": {
+          "type": "string",
+          "description": "Pledge status (cancelled)"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "title": "Cancel My Contribution Pledge"
+    }
+  },
+  {
+    "name": "create_event_contribution_item",
+    "title": "Create Event Contribution Item (Admin)",
+    "description": "ADMIN: Creates a contribution item on an event - something families can pledge to bring, like 'Pasta trays' or 'Chairs'. booth_id optionally groups it under a booth (booth ids come from list_event_contribution_roster); omit it for an ungrouped item. Leave quantity_needed unset for an open-ended 'bring what you can' item; unit defaults to 'item' (e.g. 'tray', 'dozen'). Requires pac_cordinator, pac_member or event_cordinator role. WRITE - confirm the name, booth and quantity with the user before calling. Collect each required input one at a time and confirm the details with the user before calling.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "description": "Event ID - from list_school_events"
+        },
+        "name": {
+          "type": "string",
+          "description": "Item name shown to parents (e.g. 'Pasta trays')"
+        },
+        "booth_id": {
+          "type": "string",
+          "description": "Booth ID to group the item under - from list_event_contribution_roster; omit when ungrouped"
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional description shown to parents"
+        },
+        "unit": {
+          "type": "string",
+          "description": "Unit label (e.g. 'tray', 'dozen'); defaults to 'item'"
+        },
+        "quantity_needed": {
+          "type": "integer",
+          "description": "Total quantity needed across all families; omit for an open-ended item",
+          "minimum": 1
+        },
+        "sort_order": {
+          "type": "integer",
+          "description": "Display order (default 0)",
+          "minimum": 0
+        },
+        "school_slug": {
+          "type": "string",
+          "description": "School slug (defaults to the active school)"
+        }
+      },
+      "required": ["event_id", "name"],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Item ID - input to pledge_event_contribution and update_event_contribution_item"
+        },
+        "eventId": {
+          "type": "string",
+          "description": "Event the item belongs to"
+        },
+        "boothId": {
+          "type": ["string", "null"],
+          "description": "Booth the item is grouped under; null when ungrouped"
+        },
+        "name": {
+          "type": "string",
+          "description": "Item name"
+        },
+        "description": {
+          "type": ["string", "null"],
+          "description": "Item description"
+        },
+        "unit": {
+          "type": "string",
+          "description": "Unit label"
+        },
+        "quantityNeeded": {
+          "type": ["integer", "null"],
+          "description": "Total quantity needed; null means open-ended"
+        },
+        "pledgedQty": {
+          "type": "integer",
+          "description": "Quantity already pledged (0 on create)"
+        },
+        "sortOrder": {
+          "type": "integer",
+          "description": "Display order"
+        },
+        "status": {
+          "type": "string",
+          "description": "Item status ('open')"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "title": "Create Event Contribution Item (Admin)"
+    }
+  },
+  {
+    "name": "update_event_contribution_item",
+    "title": "Update Event Contribution Item (Admin)",
+    "description": "ADMIN: Updates a contribution item - name, description, unit, booth assignment, quantity cap, sort order, or status (open, filled, closed, cancelled). Pass only the fields to change; quantity_needed null makes the item open-ended, booth_id null ungroups it, and status 'cancelled' retires it (existing pledges stay but are hidden from parents). Requires pac_cordinator, pac_member or event_cordinator role. WRITE - confirm the changes with the user before calling. Collect each required input one at a time and confirm the details with the user before calling.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "description": "Event ID - from list_school_events"
+        },
+        "item_id": {
+          "type": "string",
+          "description": "Item ID - from list_event_contribution_roster"
+        },
+        "name": {
+          "type": "string",
+          "description": "Item name shown to parents"
+        },
+        "booth_id": {
+          "type": ["string", "null"],
+          "description": "Booth ID to group the item under; null ungroups it"
+        },
+        "description": {
+          "type": ["string", "null"],
+          "description": "Item description; null clears it"
+        },
+        "unit": {
+          "type": "string",
+          "description": "Unit label (e.g. 'tray', 'dozen')"
+        },
+        "quantity_needed": {
+          "type": ["integer", "null"],
+          "description": "Total quantity needed across all families; null makes the item open-ended",
+          "minimum": 1
+        },
+        "sort_order": {
+          "type": "integer",
+          "description": "Display order",
+          "minimum": 0
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "filled", "closed", "cancelled"],
+          "description": "Item status; open/filled are recomputed against the cap when quantity_needed or status changes"
+        },
+        "school_slug": {
+          "type": "string",
+          "description": "School slug (defaults to the active school)"
+        }
+      },
+      "required": ["event_id", "item_id"],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "updated": {
+          "type": "boolean",
+          "description": "Whether any field was changed"
+        },
+        "itemId": {
+          "type": "string",
+          "description": "Updated item ID"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "title": "Update Event Contribution Item (Admin)"
+    }
+  },
+  {
+    "name": "create_event_contribution_booth",
+    "title": "Create Event Contribution Booth (Admin)",
+    "description": "ADMIN: Creates a booth on an event - a named table or stand that contribution items can be grouped under (for example 'Main hall' or 'Kids' corner'). Items point at the booth id this returns via booth_id on create_event_contribution_item. Requires pac_cordinator, pac_member or event_cordinator role. WRITE - confirm the name with the user before calling. Collect each required input one at a time and confirm the details with the user before calling.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "description": "Event ID - from list_school_events"
+        },
+        "name": {
+          "type": "string",
+          "description": "Booth name shown to parents (e.g. 'Main hall')"
+        },
+        "sort_order": {
+          "type": "integer",
+          "description": "Display order (default 0)",
+          "minimum": 0
+        },
+        "school_slug": {
+          "type": "string",
+          "description": "School slug (defaults to the active school)"
+        }
+      },
+      "required": ["event_id", "name"],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Booth ID - input to update_event_contribution_booth and booth_id on items"
+        },
+        "eventId": {
+          "type": "string",
+          "description": "Event the booth belongs to"
+        },
+        "name": {
+          "type": "string",
+          "description": "Booth name"
+        },
+        "sortOrder": {
+          "type": "integer",
+          "description": "Display order"
+        },
+        "status": {
+          "type": "string",
+          "description": "Booth status ('active')"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "title": "Create Event Contribution Booth (Admin)"
+    }
+  },
+  {
+    "name": "update_event_contribution_booth",
+    "title": "Update Event Contribution Booth (Admin)",
+    "description": "ADMIN: Updates a contribution booth - rename it, change its sort order, or set status to 'closed' or 'cancelled' to retire it. Pass only the fields to change. Requires pac_cordinator, pac_member or event_cordinator role. WRITE - confirm the changes with the user before calling. Collect each required input one at a time and confirm the details with the user before calling.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "description": "Event ID - from list_school_events"
+        },
+        "booth_id": {
+          "type": "string",
+          "description": "Booth ID - from list_event_contribution_roster"
+        },
+        "name": {
+          "type": "string",
+          "description": "Booth name shown to parents"
+        },
+        "sort_order": {
+          "type": "integer",
+          "description": "Display order",
+          "minimum": 0
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "closed", "cancelled"],
+          "description": "Booth status; cancelled booths are hidden from parents"
+        },
+        "school_slug": {
+          "type": "string",
+          "description": "School slug (defaults to the active school)"
+        }
+      },
+      "required": ["event_id", "booth_id"],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "updated": {
+          "type": "boolean",
+          "description": "Whether any field was changed"
+        },
+        "boothId": {
+          "type": "string",
+          "description": "Updated booth ID"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "title": "Update Event Contribution Booth (Admin)"
+    }
+  },
+  {
     "name": "list_sports_meets",
     "title": "List Sports Meets",
     "description": "Returns the sports-day meets (intramural sports days) for a school: name, status (draft, open or closed), publish date, the linked school event, and counts of teams, participants and activities. Staff (pac_cordinator or event_cordinator) see draft meets too; other members and guardians see published meets only. The meet id feeds get_sports_results. Read-only - safe to call repeatedly.",
@@ -2365,6 +3049,74 @@
       "idempotentHint": false,
       "openWorldHint": false,
       "title": "Admit Program Registration (Admin)"
+    }
+  },
+  {
+    "name": "list_fundraising_campaigns",
+    "title": "List Fundraising Campaigns",
+    "description": "Returns the active fundraising campaigns for the user's active school: name, description, goal, amount raised so far, percent of goal, and start/end dates. Only campaigns that are still running are listed - a campaign past its end date or switched off does not appear. percent is null when the campaign has no goal and can pass 100 when donations exceed the goal; raised counts tagged wallet donations only. This is a read-only progress view - donations are made in the Paxaver app. Optionally scope to another of the user's schools with school_slug.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "school_slug": {
+          "type": "string",
+          "description": "School slug (defaults to the active school)"
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "campaigns": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Campaign ID"
+              },
+              "name": {
+                "type": "string",
+                "description": "Campaign name"
+              },
+              "description": {
+                "type": ["string", "null"],
+                "description": "Campaign description"
+              },
+              "goalCents": {
+                "type": ["integer", "null"],
+                "description": "Fundraising goal in cents; null when the campaign has no goal"
+              },
+              "raisedCents": {
+                "type": "integer",
+                "description": "Tagged wallet donations received, in cents"
+              },
+              "percent": {
+                "type": ["integer", "null"],
+                "description": "Percent of goal raised - null when the campaign has no goal, can exceed 100 when donations pass the goal"
+              },
+              "startDate": {
+                "type": ["string", "null"],
+                "description": "Campaign start date, YYYY-MM-DD"
+              },
+              "endDate": {
+                "type": ["string", "null"],
+                "description": "Campaign end date, YYYY-MM-DD"
+              }
+            }
+          },
+          "description": "Active fundraising campaigns at the school, newest first"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "title": "List Fundraising Campaigns"
     }
   },
   {
