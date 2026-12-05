@@ -145,6 +145,8 @@ describe('tool → backend contract', () => {
       update_event_contribution_item: true,
       create_event_contribution_booth: false,
       update_event_contribution_booth: true,
+      list_sports_meets: true,
+      get_sports_results: true,
       list_school_programs: true,
       register_for_program: false,
       list_program_registrations: true,
@@ -1284,6 +1286,27 @@ describe('tool → backend contract', () => {
     expect(write.status).toBe(200);
     const writeCall = calls.filter((c) => c.path !== '/api/users/me/context').at(-1);
     expect(`${writeCall?.method} ${writeCall?.path}`).toBe('POST /api/events/e1/contributions/items');
+  });
+
+  it('list_sports_meets hits /api/sports/meets with the school query', async () => {
+    const c = await callTool('list_sports_meets', {});
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/sports/meets');
+    expect(c?.query.get('schoolSlug')).toBe('test-school');
+    expect(c?.idempotencyKey).toBeNull();
+  });
+
+  it('get_sports_results hits /api/sports/meets/:id/board with the school query', async () => {
+    const c = await callTool('get_sports_results', { meet_id: 'meet-1' });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/sports/meets/meet-1/board');
+    expect(c?.query.get('schoolSlug')).toBe('test-school');
+    expect(c?.idempotencyKey).toBeNull();
+  });
+
+  it('get_sports_results requires meet_id', async () => {
+    const res = await postTool('get_sports_results', {});
+    const json = (await res.json()) as { error: { code: number; message: string } };
+    expect(json.error).toEqual({ code: -32602, message: 'Missing required parameter(s): meet_id' });
+    expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
   });
 
   it('list_school_programs hits /api/programs with the school query', async () => {

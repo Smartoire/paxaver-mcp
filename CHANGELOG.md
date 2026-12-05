@@ -25,6 +25,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   elicitation that shows the fee, and the wallet is debited only on a
   retry that accepts it under a signed `requestState`. Card payments and
   free programs register without the confirmation.
+- Sports-day read tools (#4622): `list_sports_meets` lists a school's
+  intramural sports-day meets — staff see draft meets, members and
+  guardians see published meets only — and `get_sports_results` returns
+  one meet's results board: teams with points totals and per-activity
+  placings, scores and points. Student names stay scoped to the caller:
+  the backend shows a name only to staff, to the student's own guardian,
+  or with the student's results consent; everyone else sees a masked
+  placeholder or team aggregates.
 - New `list_fundraising_campaigns` read tool (#4629). It lists the active,
   unexpired fundraising campaigns at the caller's school (or a
   `school_slug` the caller belongs to) with goal, amount raised, percent
