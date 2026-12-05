@@ -66,4 +66,12 @@ describe('tool → backend path mapping', () => {
   it('order tools stay under /api/lunch/orders', async () => {
     expect(await callTool('get_orders', {})).toBe('GET /api/lunch/orders');
   });
+
+  it('list_sports_meets hits /api/sports/meets', async () => {
+    expect(await callTool('list_sports_meets', {})).toBe('GET /api/sports/meets');
+  });
+
+  it('get_sports_results hits /api/sports/meets/:id/board', async () => {
+    expect(await callTool('get_sports_results', { meet_id: 'meet-1' })).toBe('GET /api/sports/meets/meet-1/board');
+  });
 });

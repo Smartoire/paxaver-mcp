@@ -300,6 +300,26 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     requiresConfirmation: true,
   },
 
+  // --- Sports days ---
+  // Read tools for any school member; the backend scopes drafts to staff
+  // and masks student names on the results board per caller access.
+  list_sports_meets: {
+    capability: 'view_events',
+    requiresEntitlement: false,
+    classifications: ['READ'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  get_sports_results: {
+    capability: 'view_events',
+    requiresEntitlement: false,
+    classifications: ['READ', 'PRIVACY_SENSITIVE'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+
   // --- Programs ---
   list_school_programs: {
     capability: 'view_events',
