@@ -20,6 +20,7 @@ Call `get_my_context` first. This returns the user's active school, students, an
 - "What events are coming up?" → Call `list_school_events`.
 - "How is the school fundraiser doing?" → Call `list_fundraising_campaigns`.
 - "Sign up to volunteer" → Call `sign_up_for_volunteer_shift` with the event ID and details.
+- "What do we need to bring to the fun fair?" → Call `list_event_contributions` with the event ID; to sign the family up for an item call `pledge_event_contribution` (confirm quantity and note first), and `cancel_my_contribution` undoes a pledge.
 
 ## Rules
 

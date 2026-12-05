@@ -15,6 +15,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of goal, and start/end dates. `percent` is `null` when the campaign has
   no goal and can exceed 100; `raisedCents` counts tagged wallet donations
   only. The tool is read-only and available to any signed-in member.
+- Event contribution sign-up tools (#4625): parents can read an event's
+  contribution items and their own pledges (`list_event_contributions`),
+  pledge quantity for the family (`pledge_event_contribution`), and cancel
+  a pledge (`cancel_my_contribution`). Staff with a pac_cordinator,
+  pac_member or event_cordinator role get the named pledge roster
+  (`list_event_contribution_roster`) and can manage booths and items
+  (`create_event_contribution_booth`, `update_event_contribution_booth`,
+  `create_event_contribution_item`, `update_event_contribution_item`).
+  Pledges are free — no wallet charge — and every write asks for user
+  confirmation. Contribution writes surface the backend's validation
+  message on a 422 (for example "Item is full") instead of the generic
+  invalid-request error.
 
 ## [2.7.9] — 2026-12-03
 

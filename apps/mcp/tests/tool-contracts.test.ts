@@ -132,6 +132,14 @@ describe('tool → backend contract', () => {
       cancel_my_volunteer_signup: true,
       sign_up_for_volunteer_shift: false,
       create_volunteer_shift: false,
+      list_event_contributions: true,
+      list_event_contribution_roster: true,
+      pledge_event_contribution: false,
+      cancel_my_contribution: false,
+      create_event_contribution_item: false,
+      update_event_contribution_item: true,
+      create_event_contribution_booth: false,
+      update_event_contribution_booth: true,
       list_school_programs: true,
       register_for_program: false,
       list_program_registrations: true,
@@ -1061,6 +1069,216 @@ describe('tool → backend contract', () => {
       slots: 4,
     });
     expect(c?.idempotencyKey).toMatch(/^mcp-create_volunteer_shift-[0-9a-f]{64}$/);
+  });
+
+  it('list_event_contributions hits the parent contributions route', async () => {
+    const c = await callTool('list_event_contributions', { event_id: 'e1' });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/events/e1/contributions');
+    expect(c?.query.get('schoolSlug')).toBe('test-school');
+  });
+
+  it('list_event_contribution_roster hits the staff manage route and strips userId', async () => {
+    const rosterBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        const url = new URL(req.url);
+        if (url.pathname === '/api/events/e1/contributions/manage') {
+          calls.push({
+            method: req.method,
+            path: url.pathname,
+            query: url.searchParams,
+            body: undefined,
+            idempotencyKey: req.headers.get('Idempotency-Key'),
+          });
+          return Response.json({
+            data: {
+              booths: [{ id: 'b1', name: 'Main hall', sortOrder: 0, status: 'active' }],
+              items: [
+                {
+                  id: 'i1',
+                  boothId: 'b1',
+                  name: 'Pasta trays',
+                  description: null,
+                  unit: 'tray',
+                  quantityNeeded: 10,
+                  pledgedQty: 4,
+                  sortOrder: 0,
+                  status: 'open',
+                  pledges: [
+                    {
+                      id: 'p1',
+                      itemId: 'i1',
+                      userId: 'user-other',
+                      quantity: 2,
+                      note: 'Nut-free please',
+                      status: 'pledged',
+                      pledgerName: 'Ana Lee',
+                      createdAt: '2026-11-01T10:00:00Z',
+                      updatedAt: '2026-11-01T10:00:00Z',
+                    },
+                  ],
+                },
+              ],
+            },
+          });
+        }
+        return recordingBackend.fetch(req);
+      },
+    };
+    const env = { ...TEST_ENV, PAXAVER_API_CA: rosterBackend, PAXAVER_API_US: rosterBackend };
+    const res = await postTool('list_event_contribution_roster', { event_id: 'e1' }, env);
+    const call = calls.filter((c) => c.path !== '/api/users/me/context').at(-1);
+    expect(`${call?.method} ${call?.path}`).toBe('GET /api/events/e1/contributions/manage');
+    expect(call?.query.get('schoolSlug')).toBe('test-school');
+    const json = (await res.json()) as {
+      result: { structuredContent: { items: { pledges: Record<string, unknown>[] }[] } };
+    };
+    expect(json.result.structuredContent.items[0]?.pledges[0]).toEqual({
+      id: 'p1',
+      itemId: 'i1',
+      quantity: 2,
+      note: 'Nut-free please',
+      status: 'pledged',
+      pledgerName: 'Ana Lee',
+      createdAt: '2026-11-01T10:00:00Z',
+      updatedAt: '2026-11-01T10:00:00Z',
+    });
+    expect(JSON.stringify(json.result.structuredContent)).not.toContain('user-other');
+  });
+
+  it('pledge_event_contribution posts {quantity, note} to the item pledges route', async () => {
+    const c = await callTool('pledge_event_contribution', {
+      event_id: 'e1',
+      item_id: 'item-1',
+      quantity: 2,
+      note: 'Two trays',
+    });
+    expect(`${c?.method} ${c?.path}`).toBe('POST /api/events/e1/contributions/item-1/pledges');
+    expect(c?.query.get('schoolSlug')).toBe('test-school');
+    expect(c?.body).toEqual({ quantity: 2, note: 'Two trays' });
+    expect(c?.idempotencyKey).toMatch(/^mcp-pledge_event_contribution-[0-9a-f]{64}$/);
+  });
+
+  it('pledge_event_contribution surfaces the backend validation message', async () => {
+    const fullBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        if (new URL(req.url).pathname === '/api/events/e1/contributions/item-1/pledges') {
+          return Response.json(
+            { success: false, error: { code: 'VALIDATION_ERROR', message: 'Item is full', details: null } },
+            { status: 422, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return recordingBackend.fetch(req);
+      },
+    };
+    const env = { ...TEST_ENV, PAXAVER_API_CA: fullBackend, PAXAVER_API_US: fullBackend };
+    const res = await postTool('pledge_event_contribution', { event_id: 'e1', item_id: 'item-1', quantity: 1 }, env);
+    const json = (await res.json()) as { error: { code: number; message: string } };
+    expect(json.error).toEqual({ code: -32602, message: 'Item is full' });
+  });
+
+  it('cancel_my_contribution posts to the pledge cancel route', async () => {
+    const c = await callTool('cancel_my_contribution', { event_id: 'e1', pledge_id: 'p1' });
+    expect(`${c?.method} ${c?.path}`).toBe('POST /api/events/e1/contributions/pledges/p1/cancel');
+    expect(c?.query.get('schoolSlug')).toBe('test-school');
+    expect(c?.body).toBeUndefined();
+    expect(c?.idempotencyKey).toMatch(/^mcp-cancel_my_contribution-[0-9a-f]{64}$/);
+  });
+
+  it('create_event_contribution_item posts the camelCase item body', async () => {
+    const c = await callTool('create_event_contribution_item', {
+      event_id: 'e1',
+      name: 'Pasta trays',
+      booth_id: 'b1',
+      description: 'Feed 20',
+      unit: 'tray',
+      quantity_needed: 10,
+      sort_order: 2,
+    });
+    expect(`${c?.method} ${c?.path}`).toBe('POST /api/events/e1/contributions/items');
+    expect(c?.query.get('schoolSlug')).toBe('test-school');
+    expect(c?.body).toEqual({
+      boothId: 'b1',
+      name: 'Pasta trays',
+      description: 'Feed 20',
+      unit: 'tray',
+      quantityNeeded: 10,
+      sortOrder: 2,
+    });
+    expect(c?.idempotencyKey).toMatch(/^mcp-create_event_contribution_item-[0-9a-f]{64}$/);
+  });
+
+  it('update_event_contribution_item maps snake_case to camelCase and forwards nulls', async () => {
+    const c = await callTool('update_event_contribution_item', {
+      event_id: 'e1',
+      item_id: 'i1',
+      quantity_needed: null,
+      booth_id: null,
+      status: 'closed',
+    });
+    expect(`${c?.method} ${c?.path}`).toBe('PATCH /api/events/e1/contributions/items/i1');
+    expect(c?.query.get('schoolSlug')).toBe('test-school');
+    expect(c?.body).toEqual({
+      boothId: null,
+      name: undefined,
+      description: undefined,
+      unit: undefined,
+      quantityNeeded: null,
+      sortOrder: undefined,
+      status: 'closed',
+    });
+    expect(c?.idempotencyKey).toMatch(/^mcp-update_event_contribution_item-[0-9a-f]{64}$/);
+  });
+
+  it('create_event_contribution_booth and update_event_contribution_booth map to the booth routes', async () => {
+    const created = await callTool('create_event_contribution_booth', { event_id: 'e1', name: 'Main hall' });
+    expect(`${created?.method} ${created?.path}`).toBe('POST /api/events/e1/contributions/booths');
+    expect(created?.body).toEqual({ name: 'Main hall', sortOrder: undefined });
+
+    const updated = await callTool('update_event_contribution_booth', {
+      event_id: 'e1',
+      booth_id: 'b1',
+      status: 'cancelled',
+    });
+    expect(`${updated?.method} ${updated?.path}`).toBe('PATCH /api/events/e1/contributions/booths/b1');
+    expect(updated?.body).toEqual({ name: undefined, sortOrder: undefined, status: 'cancelled' });
+    expect(updated?.idempotencyKey).toMatch(/^mcp-update_event_contribution_booth-[0-9a-f]{64}$/);
+  });
+
+  it('staff contribution tools are forbidden for a caller with no coordinator role', async () => {
+    const parentEnv = {
+      ...ENV,
+      PAXAVER_API_CA: contextOverrideBackend({ permissions: [] }),
+      PAXAVER_API_US: contextOverrideBackend({ permissions: [] }),
+    };
+    for (const [name, args] of [
+      ['list_event_contribution_roster', { event_id: 'e1' }],
+      ['create_event_contribution_item', { event_id: 'e1', name: 'Chairs' }],
+      ['update_event_contribution_booth', { event_id: 'e1', booth_id: 'b1' }],
+    ] as const) {
+      const res = await postTool(name, args, parentEnv);
+      const json = (await res.json()) as { error: { code: number; message: string } };
+      expect(json.error.code).toBe(-32603);
+      expect(json.error.message).toBe('You do not have permission to use this tool.');
+      expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
+    }
+  });
+
+  it('an event coordinator can read the contribution roster and manage items', async () => {
+    const res = await postTool('list_event_contribution_roster', { event_id: 'e1' }, ENV, {
+      token: EVENT_COORDINATOR_TOKEN,
+    });
+    expect(res.status).toBe(200);
+    const call = calls.filter((c) => c.path !== '/api/users/me/context').at(-1);
+    expect(call?.path).toBe('/api/events/e1/contributions/manage');
+
+    const write = await postTool('create_event_contribution_item', { event_id: 'e1', name: 'Chairs' }, ENV, {
+      token: EVENT_COORDINATOR_TOKEN,
+    });
+    expect(write.status).toBe(200);
+    const writeCall = calls.filter((c) => c.path !== '/api/users/me/context').at(-1);
+    expect(`${writeCall?.method} ${writeCall?.path}`).toBe('POST /api/events/e1/contributions/items');
   });
 
   it('list_school_programs hits /api/programs with the school query', async () => {
