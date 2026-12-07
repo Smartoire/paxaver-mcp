@@ -118,9 +118,9 @@ describe('auth backend outage', () => {
 
   it('still answers 401 for a token whose kid the issuer does not publish', async () => {
     // Signed by a key the mock JWKS never serves (kid "rotated-away").
-    const { privateKey } = await generateKeyPair('RS256');
+    const { privateKey } = await generateKeyPair('ML-DSA-44');
     const unknownKid = await new SignJWT({ tenant_id: 'user-ca', scope: 'openid tools' })
-      .setProtectedHeader({ alg: 'RS256', kid: 'rotated-away' })
+      .setProtectedHeader({ alg: 'ML-DSA-44', kid: 'rotated-away' })
       .setSubject('user-1')
       .setIssuer('https://paxaver.dev/auth')
       .setAudience(['paxaver-api', 'https://mcp.paxaver.dev/mcp'])

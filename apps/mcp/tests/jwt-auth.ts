@@ -1,11 +1,11 @@
 /**
- * Test auth helper: mints real RS256 and ML-DSA-44 JWTs and stubs the JWKS
- * fetch.
+ * Test auth helper: mints real ML-DSA-44 JWTs (and RS256 for the
+ * retired-algorithm tests) and stubs the JWKS fetch.
  *
  * The worker validates tokens against `${iss}/.well-known/jwks.json` via
  * global fetch; the stub serves this keypair's public JWKs for the test
- * issuer — the RS256 key and the ML-DSA-44 (AKP) key, as the auth server's
- * JWKS does while it accepts both signing algorithms. Backend calls still
+ * issuer — the ML-DSA-44 (AKP) key and the still-published RS256 key, as
+ * the auth server's JWKS does. Backend calls still
  * go through the mocked service bindings, which resolve user context by
  * the JWT `sub` claim.
  *
@@ -25,9 +25,9 @@ jwk.kid = 'test-key';
 jwk.alg = 'RS256';
 jwk.use = 'sig';
 
-// Post-quantum signing key: the auth server accepts ML-DSA-44 access
-// tokens ahead of its signing-algorithm switch, so the mock JWKS
-// publishes the AKP key next to the RS256 one.
+// Post-quantum signing key: the auth server signs access tokens with
+// ML-DSA-44 only since the RS256 retirement (#4779), but its JWKS still
+// publishes the RS256 key, so the mock JWKS keeps both.
 const pq = await generateKeyPair('ML-DSA-44');
 const pqJwk = await exportJWK(pq.publicKey);
 pqJwk.kid = 'test-key-pq';
@@ -56,7 +56,7 @@ export async function makeToken(
     scope = 'openid tools',
     audience = ['paxaver-api', 'https://mcp.paxaver.dev/mcp'],
     clientId,
-    alg = 'RS256',
+    alg = 'ML-DSA-44',
   }: {
     withExp?: boolean;
     scope?: string | null;
