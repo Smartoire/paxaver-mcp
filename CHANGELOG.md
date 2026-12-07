@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.10] — 2026-12-07
+
 ### Security
 
 - Paid-registration confirmation fails closed without
@@ -64,6 +66,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   confirmation. Contribution writes surface the backend's validation
   message on a 422 (for example "Item is full") instead of the generic
   invalid-request error.
+
+### Changed
+
+- Dependency updates (#53–#57): `jose` 6.2.18 → 6.2.19 and
+  `@peculiar/asn1-x509` 3.0.0 → 3.1.0; development dependencies `eslint`
+  10.14.0 → 10.16.0, `vitest` 5.0.3 → 5.1.2 and
+  `@cloudflare/workers-types` 5.20261125.1 → 5.20261201.1. The Worker
+  runtime is not changed.
 
 ## [2.7.9] — 2026-12-03
 
