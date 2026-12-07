@@ -13,7 +13,7 @@ This file defines the rules for AI agents that work in the Paxaver MCP repositor
 
 ## Project Overview
 
-The Paxaver MCP server is an AI-facing adapter over the Paxaver school community platform. It implements the Model Context Protocol (MCP) on Cloudflare Workers with RS256 JWT validation, capability-first authorization, and Streamable HTTP transport.
+The Paxaver MCP server is an AI-facing adapter over the Paxaver school community platform. It implements the Model Context Protocol (MCP) on Cloudflare Workers with RS256 and ML-DSA-44 JWT validation, capability-first authorization, and Streamable HTTP transport.
 
 The server is a thin adapter. It contains no business logic and never touches the database, Stripe, or email directly. Every action is delegated to the private Paxaver backend API over a Cloudflare service binding.
 
@@ -84,7 +84,7 @@ pnpm security:audit
 
 ## Authorization Model
 
-- RS256 JWT validation via JWKS from the regional Paxaver auth servers — production trusts one issuer per region (CA, US, MX).
+- RS256 and ML-DSA-44 JWT validation via JWKS from the regional Paxaver auth servers — production trusts one issuer per region (CA, US, MX).
 - Per-tool capability policy and role gating.
 - OAuth 2.1 Authorization Code + PKCE (S256) flow.
 

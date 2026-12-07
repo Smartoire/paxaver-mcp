@@ -1,10 +1,13 @@
 /**
- * Test auth helper: mints real RS256 JWTs and stubs the JWKS fetch.
+ * Test auth helper: mints real RS256 and ML-DSA-44 JWTs and stubs the JWKS
+ * fetch.
  *
  * The worker validates tokens against `${iss}/.well-known/jwks.json` via
- * global fetch; the stub serves this keypair's public JWK for the test
- * issuer. Backend calls still go through the mocked service bindings,
- * which resolve user context by the JWT `sub` claim.
+ * global fetch; the stub serves this keypair's public JWKs for the test
+ * issuer — the RS256 key and the ML-DSA-44 (AKP) key, as the auth server's
+ * JWKS does while it accepts both signing algorithms. Backend calls still
+ * go through the mocked service bindings, which resolve user context by
+ * the JWT `sub` claim.
  *
  * Default claims mirror what the auth server mints for MCP clients: the
  * `paxaver-api` audience plus this environment's MCP resource audience, and
@@ -22,13 +25,22 @@ jwk.kid = 'test-key';
 jwk.alg = 'RS256';
 jwk.use = 'sig';
 
+// Post-quantum signing key: the auth server accepts ML-DSA-44 access
+// tokens ahead of its signing-algorithm switch, so the mock JWKS
+// publishes the AKP key next to the RS256 one.
+const pq = await generateKeyPair('ML-DSA-44');
+const pqJwk = await exportJWK(pq.publicKey);
+pqJwk.kid = 'test-key-pq';
+pqJwk.alg = 'ML-DSA-44';
+pqJwk.use = 'sig';
+
 const realFetch = globalThis.fetch;
 vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
   // Every region publishes the same key, as in production.
   const issuers = [TEST_ISSUER, 'https://paxaver.ca/auth', 'https://paxaver.com/auth', 'https://paxaver.mx/auth'];
   if (issuers.some((issuer) => url === `${issuer}/.well-known/jwks.json`)) {
-    return new Response(JSON.stringify({ keys: [jwk] }), {
+    return new Response(JSON.stringify({ keys: [jwk, pqJwk] }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     });
@@ -44,19 +56,26 @@ export async function makeToken(
     scope = 'openid tools',
     audience = ['paxaver-api', 'https://mcp.paxaver.dev/mcp'],
     clientId,
-  }: { withExp?: boolean; scope?: string | null; audience?: string | string[]; clientId?: string } = {},
+    alg = 'RS256',
+  }: {
+    withExp?: boolean;
+    scope?: string | null;
+    audience?: string | string[];
+    clientId?: string;
+    alg?: 'RS256' | 'ML-DSA-44';
+  } = {},
 ): Promise<string> {
   const claims: Record<string, unknown> = { tenant_id: 'user-ca' };
   if (scope) claims.scope = scope;
   if (clientId) claims.client_id = clientId;
   const jwt = new SignJWT(claims)
-    .setProtectedHeader({ alg: 'RS256', kid: 'test-key' })
+    .setProtectedHeader({ alg, kid: alg === 'ML-DSA-44' ? 'test-key-pq' : 'test-key' })
     .setSubject(userId)
     .setIssuer(issuer)
     .setAudience(audience)
     .setIssuedAt();
   if (withExp) jwt.setExpirationTime('1h');
-  return jwt.sign(privateKey);
+  return jwt.sign(alg === 'ML-DSA-44' ? pq.privateKey : privateKey);
 }
 
 const BASE_CONTEXT = {

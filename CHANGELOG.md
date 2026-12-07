@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Access-token verification accepts ML-DSA-44 (#4764). The auth
+  servers can sign access tokens with the post-quantum ML-DSA-44
+  algorithm before the signing-algorithm switch, so the verifier now
+  accepts `RS256` and `ML-DSA-44` only; `none`, `HS*` and every other
+  algorithm stay refused. The worker enables the
+  `webcrypto_modern_algorithms` compatibility flag the algorithm
+  needs.
+
 ## [2.7.10] — 2026-12-07
 
 ### Security

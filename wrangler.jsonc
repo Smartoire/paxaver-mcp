@@ -3,6 +3,8 @@
   "name": "paxaver-mcp",
   "main": "apps/mcp/src/index.ts",
   "compatibility_date": "2026-09-15",
+  // ML-DSA-44 access-token verification needs the modern WebCrypto algorithms.
+  "compatibility_flags": ["webcrypto_modern_algorithms"],
   "preview_urls": false,
 
   "observability": {

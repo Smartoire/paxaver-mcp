@@ -52,9 +52,10 @@ The Paxaver MCP server is designed with defense-in-depth. Key measures:
 
 - **OAuth 2.1 + PKCE S256.** Authorization Code flow with PKCE; `S256` is the
   only accepted challenge method.
-- **Per-request authentication.** Every request presents an RS256 JWT verified
-  by signature, issuer, audience, scope, and expiry; the user context is
-  reloaded on every request, so revocation takes effect immediately.
+- **Per-request authentication.** Every request presents an RS256 or ML-DSA-44
+  JWT verified by signature, issuer, audience, scope, and expiry; the user
+  context is reloaded on every request, so revocation takes effect
+  immediately.
 - **No direct data access.** The server holds no database, payment, or email
   credentials. All data access flows through the Paxaver backend API, which
   re-checks authorization on every call.
