@@ -20,10 +20,14 @@ The server is a thin adapter. It contains no business logic and never touches th
 ## Repository Structure
 
 - `apps/mcp/src/` — MCP server source code
+  - `index.ts` — Worker entry point and route table
+  - `env.ts` — Worker environment bindings
+  - `alexa/` — Alexa skill endpoints (authorize, token, skill request)
   - `api/` — Paxaver backend API client
   - `auth/` — JWT validation and authorization
   - `discovery/` — Well-known endpoints (RFC 9728, RFC 8414)
-  - `lib/` — Shared utilities (contracts, crypto, policy)
+  - `lib/` — Shared utilities (errors, OAuth relay, policies, regions, URLs)
+  - `oauth/` — OAuth 2.1 authorization-server endpoints
   - `schemas.ts` — Tool schema exports
   - `server/` — MCP server implementation
   - `tools/` — Tool handlers
@@ -80,7 +84,7 @@ pnpm security:audit
 
 ## Authorization Model
 
-- RS256 JWT validation via JWKS from the centralized Paxaver auth worker.
+- RS256 JWT validation via JWKS from the regional Paxaver auth servers — production trusts one issuer per region (CA, US, MX).
 - Per-tool capability policy and role gating.
 - OAuth 2.1 Authorization Code + PKCE (S256) flow.
 

@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 - Paid-registration confirmation fails closed without
-  `INTERNAL_SERVICE_SECRET` (#4737). The elicitation `requestState`
+  `INTERNAL_SERVICE_SECRET`. The elicitation `requestState`
   signature fell back to the caller's own bearer token when the secret
   was unset, so an MCP client could mint a valid paid-charge
   confirmation on deployments without it (local `wrangler dev`,
@@ -24,11 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Program registration payments (#4634): `register_for_program` accepts
+- Program registration payments: `register_for_program` accepts
   `payment_method` (`wallet` or `card`) for priced programs and returns
   `paymentStatus`, `paymentMethod` and `paymentUrl` — a card payment
-  yields a Stripe Checkout link to share with the user while the
-  registration stays `pending`. `list_program_registrations` rows now
+  yields a Stripe Checkout link to share with the user while its
+  `paymentStatus` stays `pending`. `list_program_registrations` rows now
   carry `paymentStatus`, `paymentMethod` and `paidAt` (`null` on
   registrations from before program payments). The tool no longer claims
   no wallet charge happens: priced programs debit the wallet by default,
@@ -40,7 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   elicitation that shows the fee, and the wallet is debited only on a
   retry that accepts it under a signed `requestState`. Card payments and
   free programs register without the confirmation.
-- Sports-day read tools (#4622): `list_sports_meets` lists a school's
+- Sports-day read tools: `list_sports_meets` lists a school's
   intramural sports-day meets — staff see draft meets, members and
   guardians see published meets only — and `get_sports_results` returns
   one meet's results board: teams with points totals and per-activity
@@ -48,13 +48,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the backend shows a name only to staff, to the student's own guardian,
   or with the student's results consent; everyone else sees a masked
   placeholder or team aggregates.
-- New `list_fundraising_campaigns` read tool (#4629). It lists the active,
+- New `list_fundraising_campaigns` read tool. It lists the active,
   unexpired fundraising campaigns at the caller's school (or a
   `school_slug` the caller belongs to) with goal, amount raised, percent
   of goal, and start/end dates. `percent` is `null` when the campaign has
   no goal and can exceed 100; `raisedCents` counts tagged wallet donations
   only. The tool is read-only and available to any signed-in member.
-- Event contribution sign-up tools (#4625): parents can read an event's
+- Event contribution sign-up tools: parents can read an event's
   contribution items and their own pledges (`list_event_contributions`),
   pledge quantity for the family (`pledge_event_contribution`), and cancel
   a pledge (`cancel_my_contribution`). Staff with a pac_cordinator,
