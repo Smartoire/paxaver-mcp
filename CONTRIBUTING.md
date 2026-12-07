@@ -34,15 +34,22 @@ pnpm dev:staging     # wrangler dev --env staging
 
 ## Testing
 
-Two Vitest configurations:
+Four Vitest configurations: `vitest.config.ts` (the main suite under
+`apps/mcp/tests/`), `vitest.node.config.ts` (Node-pool suites under
+`apps/mcp/tests/node/`), `vitest.api.config.ts` (API tests under
+`tests/api/`) and `vitest.smoke.config.ts` (post-deploy smoke tests under
+`apps/mcp/tests/smoke/`).
 
 ```bash
-pnpm test            # runs both: vitest ( Workers-style ) + vitest.node
+pnpm test            # vitest.config.ts + vitest.node.config.ts
 pnpm test:node       # node-pool tests only (apps/mcp/tests/node/**/*.test.ts)
+pnpm test:api        # API tests against a running server (needs `pnpm dev`, or MCP_API_URL)
 pnpm test:watch      # watch mode for the primary config
 ```
 
-Test files live in `apps/mcp/tests/`:
+Test files live in `apps/mcp/tests/` — unit, protocol, auth, and route
+suites plus the `node/`, `smoke/` and `fixtures/` subdirectories and shared
+helpers (`jwt-auth.ts`, `request.ts`, `alexa-certs.ts`). Key suites:
 
 | File                                   | Coverage                                                 |
 | -------------------------------------- | -------------------------------------------------------- |
@@ -62,8 +69,11 @@ pnpm smoke:prod
 
 ## Continuous integration
 
-Two workflows run the same checks. They differ in when they run. The full run
-also runs the API smoke tests.
+Three workflows are defined. `ci.yml` and `full.yml` run the same checks and
+differ only in when they run; the full run also runs the API tests.
+`publish-registry.yml` does not run checks: on each `v*` tag (or manual
+dispatch) it validates `server.json` and publishes it to the public MCP
+registry.
 
 | Workflow               | When                                                    | Runs                                                                                                          |
 | ---------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
@@ -153,19 +163,19 @@ open a pull request.
 
 ## PR process
 
-1. Create a branch from `main`: `feat/...`, `fix/...`, `docs/...`, or
-   `chore/...`.
+1. Branch from `main` as `issue-<N>`, named for the issue in the team's
+   tracker.
 2. Write tests for new behavior. Update existing tests for changed behavior.
 3. Ensure all checks pass locally:
    ```bash
    pnpm typecheck && pnpm lint && pnpm test && pnpm wrangler:check
    ```
 4. Update [`CHANGELOG.md`](./CHANGELOG.md) under an `## [Unreleased]` section.
-5. Open a PR with a clear description. Link any related backend changes.
-6. CI must be green. Request review from a maintainer. The pull request check
-   does not run `wrangler:check`; the 6-hour full run on `main` does.
-7. Squash-merge to `main`. The commit message should follow
-   [Conventional Commits](https://www.conventionalcommits.org/) where practical.
+5. Open a PR with a clear description. CI must be green before merge. The
+   pull request check does not run `wrangler:check`; the 6-hour full run on
+   `main` does.
+6. Squash-merge to `main`; the merge title carries the issue reference
+   (`issue-<N>`).
 
 ### Adding a new tool
 

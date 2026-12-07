@@ -41,9 +41,15 @@ account when prompted (OAuth 2.1 Authorization Code + PKCE):
 https://mcp.paxaver.com/mcp
 ```
 
-The server speaks MCP protocol `2025-06-18` over Streamable HTTP (`POST /mcp`).
-One endpoint serves all regions; the user's region is resolved from their
-account at sign-in.
+The server speaks MCP protocol `2025-06-18` over Streamable HTTP (`POST /mcp`);
+its `server/discover` response also advertises `2026-07-28`. One endpoint
+serves all regions; the user's region is resolved from their account at
+sign-in.
+
+Tool calls and prompts require an active Paxaver subscription (Parent AI or
+PAC AI); `sign_out` is the only exception. Role-gated school write tools
+additionally require the PAC AI `full` tool level; the role-gated staff read
+tools need only an active subscription.
 
 ---
 
@@ -117,7 +123,13 @@ tools are labeled for confirmation in `tools/list`. For a paid event,
 confirmation form (MCP elicitation) that shows the total. A client that cannot
 show the form gets an error, and the user registers in the Paxaver app. A
 server deployed without `INTERNAL_SERVICE_SECRET` cannot confirm paid
-registrations at all — the call fails closed the same way.
+registrations at all — the call fails closed the same way. Priced programs
+follow the same pattern: `register_for_program` takes `payment_method` —
+`wallet` (the default) debits the wallet only after the same confirmation
+form, while `card` returns a `paymentUrl` Stripe Checkout link and its
+`paymentStatus` stays `pending` until the payment settles.
+`list_program_registrations` rows report `paymentStatus`, `paymentMethod` and
+`paidAt`.
 
 ### Privacy
 
@@ -127,6 +139,15 @@ am I on?", and `sign_out` names the account it signs out. Phone, address, and
 other contact fields are never returned. Student data is limited to IDs, names,
 and school slugs; allergies, notes, birthday, and other PII are not exposed in
 read responses. The MCP server does not log user data.
+
+### Skills and child access
+
+The repository ships three agent skills under `skills/` — `paxaver-parent`,
+`paxaver-child` and `paxaver-school` — that walk a client through the common
+parent, child and staff workflows. A parent can issue a read-only child
+credential: it sees only `get_my_context`, `get_lunch_menu` and
+`list_my_lunch_orders`, every other tool call is refused, and `get_my_context`
+reports `assistantMode: 'child'` with `assistantWalletSpend: false`.
 
 ---
 
@@ -149,7 +170,7 @@ Paxaver monorepo under `docs/paxaver-mcp/` and is intentionally not published.
 - **Runtime:** Cloudflare Workers
 - **Framework:** [Hono](https://hono.dev) v4
 - **JWT:** [jose](https://github.com/panva/jose) v6 (RS256 via JWKS)
-- **Protocol:** MCP `2025-06-18`, Streamable HTTP
+- **Protocol:** MCP `2025-06-18` (also `2026-07-28`), Streamable HTTP
 - **Build/deploy:** [Wrangler](https://developers.cloudflare.com/workers/wrangler/) v4
 - **Test:** [Vitest](https://vitest.dev) v5 (Workers pool + Node pool)
 
