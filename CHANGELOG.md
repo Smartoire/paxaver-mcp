@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.12] — 2026-12-07
+
 ### Security
 
 - Access-token verification accepts ML-DSA-44 only (#4781). The auth
