@@ -8,7 +8,7 @@
  * The MCP server NEVER touches D1, Stripe, or SES directly. All business
  * logic lives in the backend. This client is the only data path.
  *
- * The backend's `authenticate` middleware only accepts RS256 JWTs issued by
+ * The backend's `authenticate` middleware accepts JWTs issued by
  * the auth worker (audience `paxaver-api`). The MCP server forwards the
  * user's OAuth access token directly — it does not mint its own service
  * token.

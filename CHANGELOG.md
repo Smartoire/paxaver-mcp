@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Access-token verification accepts ML-DSA-44 only (#4781). The auth
+  servers sign access tokens with ML-DSA-44 only; an RS256 token now
+  gets the normal 401 with the `WWW-Authenticate` challenge that
+  starts the connector's OAuth re-auth, never a 500. RS256 was retired
+  with the signing-algorithm switch (#4779).
+
 ## [2.7.11] — 2026-12-07
 
 ### Security

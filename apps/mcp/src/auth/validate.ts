@@ -1,7 +1,7 @@
 /**
  * OAuth access-token validation for incoming MCP requests.
  *
- * Validates RS256 and ML-DSA-44 JWTs from the environment's regional
+ * Validates ML-DSA-44 JWTs from the environment's regional
  * authorization servers via JWKS. Production accepts paxaver.ca/auth,
  * paxaver.com/auth and paxaver.mx/auth; development and staging accept
  * paxaver.dev/auth. The JWT `iss` claim must be one of these issuers
@@ -136,7 +136,7 @@ export async function authenticateRequest(
     };
   }
 
-  // --- Signed-JWT path (RS256 or ML-DSA-44 via JWKS) ---
+  // --- Signed-JWT path (ML-DSA-44 via JWKS) ---
   // Peek at the unverified payload to get the issuer. Only an issuer of this
   // environment passes; an unknown issuer gets a 401 before any backend call.
   // All regions publish the same key, so the signed `iss` claim (not the
@@ -158,9 +158,11 @@ export async function authenticateRequest(
       // predates that guarantee and gets a 401 — the client refreshes once
       // and recovers.
       const { payload } = await jwtVerify(token, jwks, {
-        // RS256 stays for the tail of tokens minted before the auth
-        // server's ML-DSA-44 signing switch; every other algorithm is refused.
-        algorithms: ['RS256', 'ML-DSA-44'],
+        // The auth servers sign access tokens with ML-DSA-44 only —
+        // RS256 was retired with the signing-algorithm switch (#4779),
+        // so an RS256 token falls through to the 401 below and the
+        // connector re-authenticates. Every other algorithm is refused.
+        algorithms: ['ML-DSA-44'],
         issuer,
         audience: MCP_AUDIENCE[env.ENVIRONMENT],
         requiredClaims: ['exp'],

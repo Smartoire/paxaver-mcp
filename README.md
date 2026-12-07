@@ -1,8 +1,8 @@
 # Paxaver MCP Server
 
 > AI-facing adapter over the [Paxaver](https://paxaver.com) school community platform.
-> Implements the Model Context Protocol (MCP) on Cloudflare Workers with RS256 and
-> ML-DSA-44 JWT validation, capability-first authorization, and Streamable HTTP transport.
+> Implements the Model Context Protocol (MCP) on Cloudflare Workers with ML-DSA-44
+> JWT validation, capability-first authorization, and Streamable HTTP transport.
 
 [![npm version](https://img.shields.io/npm/v/@paxaver/mcp.svg)](https://www.npmjs.com/package/@paxaver/mcp)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](./LICENSE)
@@ -169,7 +169,7 @@ Paxaver monorepo under `docs/paxaver-mcp/` and is intentionally not published.
 
 - **Runtime:** Cloudflare Workers
 - **Framework:** [Hono](https://hono.dev) v4
-- **JWT:** [jose](https://github.com/panva/jose) v6 (RS256 and ML-DSA-44 via JWKS)
+- **JWT:** [jose](https://github.com/panva/jose) v6 (ML-DSA-44 via JWKS)
 - **Protocol:** MCP `2025-06-18` (also `2026-07-28`), Streamable HTTP
 - **Build/deploy:** [Wrangler](https://developers.cloudflare.com/workers/wrangler/) v4
 - **Test:** [Vitest](https://vitest.dev) v5 (Workers pool + Node pool)
