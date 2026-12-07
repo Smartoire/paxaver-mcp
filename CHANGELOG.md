@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 - Paid-registration confirmation fails closed without
-  `INTERNAL_SERVICE_SECRET` (#4737). The elicitation `requestState`
+  `INTERNAL_SERVICE_SECRET`. The elicitation `requestState`
   signature fell back to the caller's own bearer token when the secret
   was unset, so an MCP client could mint a valid paid-charge
   confirmation on deployments without it (local `wrangler dev`,
@@ -25,8 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Program registration payments: `register_for_program` accepts
   `payment_method` (`wallet` or `card`) for priced programs and returns
   `paymentStatus`, `paymentMethod` and `paymentUrl` — a card payment
-  yields a Stripe Checkout link to share with the user while the
-  registration stays `pending`. `list_program_registrations` rows now
+  yields a Stripe Checkout link to share with the user while its
+  `paymentStatus` stays `pending`. `list_program_registrations` rows now
   carry `paymentStatus`, `paymentMethod` and `paidAt` (`null` on
   registrations from before program payments). The tool no longer claims
   no wallet charge happens: priced programs debit the wallet by default,
