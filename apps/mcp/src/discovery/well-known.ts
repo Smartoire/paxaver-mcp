@@ -63,7 +63,7 @@ function openidConfigurationHandler(request: Request, env: Env): Response {
   return Response.json({
     ...authorizationServerMetadata(request, env),
     subject_types_supported: ['public'],
-    id_token_signing_alg_values_supported: ['RS256'],
+    id_token_signing_alg_values_supported: ['RS256', 'ML-DSA-44'],
   });
 }
 

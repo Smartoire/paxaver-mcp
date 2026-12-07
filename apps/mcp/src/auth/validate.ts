@@ -1,12 +1,12 @@
 /**
  * OAuth access-token validation for incoming MCP requests.
  *
- * Validates RS256 JWTs from the environment's regional authorization
- * servers via JWKS. Production accepts paxaver.ca/auth, paxaver.com/auth and
- * paxaver.mx/auth; development and staging accept paxaver.dev/auth. The JWT
- * `iss` claim must be one of these issuers (see lib/regions.ts), the `aud`
- * claim must carry this environment's MCP resource audience, and the `scope`
- * claim must include `tools`.
+ * Validates RS256 and ML-DSA-44 JWTs from the environment's regional
+ * authorization servers via JWKS. Production accepts paxaver.ca/auth,
+ * paxaver.com/auth and paxaver.mx/auth; development and staging accept
+ * paxaver.dev/auth. The JWT `iss` claim must be one of these issuers
+ * (see lib/regions.ts), the `aud` claim must carry this environment's MCP
+ * resource audience, and the `scope` claim must include `tools`.
  *
  * User context (permissions, schoolSlug, studentIds, country) is loaded
  * from the backend via the service-binding API client. The user's region
@@ -136,7 +136,7 @@ export async function authenticateRequest(
     };
   }
 
-  // --- RS256 path (regional auth issuers via JWKS) ---
+  // --- Signed-JWT path (RS256 or ML-DSA-44 via JWKS) ---
   // Peek at the unverified payload to get the issuer. Only an issuer of this
   // environment passes; an unknown issuer gets a 401 before any backend call.
   // All regions publish the same key, so the signed `iss` claim (not the
@@ -158,7 +158,9 @@ export async function authenticateRequest(
       // predates that guarantee and gets a 401 — the client refreshes once
       // and recovers.
       const { payload } = await jwtVerify(token, jwks, {
-        algorithms: ['RS256'],
+        // RS256 stays for the tail of tokens minted before the auth
+        // server's ML-DSA-44 signing switch; every other algorithm is refused.
+        algorithms: ['RS256', 'ML-DSA-44'],
         issuer,
         audience: MCP_AUDIENCE[env.ENVIRONMENT],
         requiredClaims: ['exp'],
