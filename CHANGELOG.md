@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Paid-registration confirmation fails closed without
+  `INTERNAL_SERVICE_SECRET` (#4737). The elicitation `requestState`
+  signature fell back to the caller's own bearer token when the secret
+  was unset, so an MCP client could mint a valid paid-charge
+  confirmation on deployments without it (local `wrangler dev`,
+  self-hosted Docker). Paid confirmations now require the server
+  secret: without it `register_for_event` and `register_for_program`
+  return `-32602` and make no charge call, whether the call tries to
+  get a confirmation or submits a forged one. The bearer-token fallback
+  remains for the missing-arguments guided flow only.
+
 ### Added
 
 - Program registration payments: `register_for_program` accepts

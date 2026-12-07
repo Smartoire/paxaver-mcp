@@ -121,11 +121,13 @@ advertised; the retired `order_lunch` tool is removed. Financial and destructive
 tools are labeled for confirmation in `tools/list`. For a paid event,
 `register_for_event` does not charge the wallet until the user accepts a
 confirmation form (MCP elicitation) that shows the total. A client that cannot
-show the form gets an error, and the user registers in the Paxaver app.
-Priced programs follow the same pattern: `register_for_program` takes
-`payment_method` — `wallet` (the default) debits the wallet only after the
-same confirmation form, while `card` returns a `paymentUrl` Stripe Checkout
-link and the registration stays `pending` until the payment settles.
+show the form gets an error, and the user registers in the Paxaver app. A
+server deployed without `INTERNAL_SERVICE_SECRET` cannot confirm paid
+registrations at all — the call fails closed the same way. Priced programs
+follow the same pattern: `register_for_program` takes `payment_method` —
+`wallet` (the default) debits the wallet only after the same confirmation
+form, while `card` returns a `paymentUrl` Stripe Checkout link and its
+`paymentStatus` stays `pending` until the payment settles.
 `list_program_registrations` rows report `paymentStatus`, `paymentMethod` and
 `paidAt`.
 
