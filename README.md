@@ -115,7 +115,9 @@ advertised; the retired `order_lunch` tool is removed. Financial and destructive
 tools are labeled for confirmation in `tools/list`. For a paid event,
 `register_for_event` does not charge the wallet until the user accepts a
 confirmation form (MCP elicitation) that shows the total. A client that cannot
-show the form gets an error, and the user registers in the Paxaver app.
+show the form gets an error, and the user registers in the Paxaver app. A
+server deployed without `INTERNAL_SERVICE_SECRET` cannot confirm paid
+registrations at all — the call fails closed the same way.
 
 ### Privacy
 

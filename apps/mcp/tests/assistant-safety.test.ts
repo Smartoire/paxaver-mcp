@@ -55,6 +55,31 @@ async function rpcError(res: Response): Promise<{ code: number; message: string 
   return json.error ?? { code: 0, message: '' };
 }
 
+// #4737: before the fix, signState/verifyState keyed elicitation states
+// with the caller's own bearer token when INTERNAL_SERVICE_SECRET was
+// unset, so the client could mint a valid paid-charge confirmation.
+// These helpers reproduce that attack — they mirror the module-private
+// b64url/HMAC code in src/tools/elicitation.ts on purpose.
+function b64urlEncode(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function signStateWithKey(payload: Record<string, unknown>, key: string): Promise<string> {
+  const payloadB64 = b64urlEncode(JSON.stringify(payload));
+  const cryptoKey = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(key),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const sig = await crypto.subtle.sign('HMAC', cryptoKey, new TextEncoder().encode(payloadB64));
+  return `${payloadB64}.${b64urlEncode(String.fromCharCode(...new Uint8Array(sig)))}`;
+}
+
 beforeEach(() => {
   backendCalls.length = 0;
 });
@@ -307,7 +332,14 @@ describe('paid registration confirmation (#3805)', () => {
     };
   }
   const backend = eventBackend({ 'e-paid': 1250, 'e-free': 0 });
-  const ENV = { ...TEST_ENV, PAXAVER_API_CA: backend, PAXAVER_API_US: backend };
+  const ENV = {
+    ...TEST_ENV,
+    INTERNAL_SERVICE_SECRET: 'test-internal-secret',
+    PAXAVER_API_CA: backend,
+    PAXAVER_API_US: backend,
+  };
+  // The pre-#4737 posture: no signing secret — the paid gate must fail closed.
+  const NO_SECRET_ENV = { ...TEST_ENV, PAXAVER_API_CA: backend, PAXAVER_API_US: backend };
   const registered = (id: string) => backendCalls.filter((c) => c === `POST /api/events/${id}/register`).length;
 
   type InputRequired = {
@@ -453,6 +485,51 @@ describe('paid registration confirmation (#3805)', () => {
     expect(registered('e-paid')).toBe(0);
   });
 
+  it('without INTERNAL_SERVICE_SECRET no confirmation is issued and nothing charges (#4737)', async () => {
+    const res = await callTool(
+      'register_for_event',
+      { event_id: 'e-paid', quantity: 2 },
+      FULL_TOKEN,
+      { _meta: ELICIT_META },
+      NO_SECRET_ENV,
+    );
+    const err = await rpcError(res);
+    expect(err.code).toBe(-32602);
+    expect(err.message).toContain('Paxaver app');
+    expect(registered('e-paid')).toBe(0);
+  });
+
+  it('a state signed with the caller token is refused without the secret (#4737)', async () => {
+    // The attack the userToken fallback allowed: the client holds its own
+    // bearer token, which was the HMAC key for paid states.
+    const requestState = await signStateWithKey(
+      {
+        v: 1,
+        k: 'paid_registration',
+        u: 'user-full',
+        t: 'register_for_event',
+        i: 'e-paid',
+        q: 2,
+        c: 2500,
+        exp: Date.now() + 15 * 60 * 1000,
+      },
+      FULL_TOKEN,
+    );
+    const res = await callTool(
+      'register_for_event',
+      { event_id: 'e-paid', quantity: 2 },
+      FULL_TOKEN,
+      {
+        _meta: ELICIT_META,
+        requestState,
+        inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
+      },
+      NO_SECRET_ENV,
+    );
+    expect((await rpcError(res)).code).toBe(-32602);
+    expect(registered('e-paid')).toBe(0);
+  });
+
   it('an expired confirmation does not charge', async () => {
     const requestState = await askConfirmation({ event_id: 'e-paid', quantity: 1 });
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -517,7 +594,14 @@ describe('paid program registration confirmation (#4634)', () => {
       return mockBackend.fetch(req);
     },
   };
-  const ENV = { ...TEST_ENV, PAXAVER_API_CA: programBackend, PAXAVER_API_US: programBackend };
+  const ENV = {
+    ...TEST_ENV,
+    INTERNAL_SERVICE_SECRET: 'test-internal-secret',
+    PAXAVER_API_CA: programBackend,
+    PAXAVER_API_US: programBackend,
+  };
+  // The pre-#4737 posture: no signing secret — the paid gate must fail closed.
+  const NO_SECRET_ENV = { ...TEST_ENV, PAXAVER_API_CA: programBackend, PAXAVER_API_US: programBackend };
   const registered = () => backendCalls.filter((c) => c === 'POST /api/programs/registrations').length;
 
   type InputRequired = {
@@ -722,6 +806,46 @@ describe('paid program registration confirmation (#4634)', () => {
         inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
       },
       ENV,
+    );
+    expect((await rpcError(res)).code).toBe(-32602);
+    expect(registered()).toBe(0);
+  });
+
+  it('without INTERNAL_SERVICE_SECRET no confirmation is issued and nothing charges (#4737)', async () => {
+    const res = await callTool('register_for_program', programArgs, FULL_TOKEN, { _meta: ELICIT_META }, NO_SECRET_ENV);
+    const err = await rpcError(res);
+    expect(err.code).toBe(-32602);
+    expect(err.message).toContain('Paxaver app');
+    expect(registered()).toBe(0);
+  });
+
+  it('a state signed with the caller token is refused without the secret (#4737)', async () => {
+    // The attack the userToken fallback allowed: the client holds its own
+    // bearer token, which was the HMAC key for paid states.
+    const requestState = await signStateWithKey(
+      {
+        v: 1,
+        k: 'paid_registration',
+        u: 'user-full',
+        t: 'register_for_program',
+        i: 'p-paid',
+        q: 1,
+        c: 2500,
+        s: 'student-1',
+        exp: Date.now() + 15 * 60 * 1000,
+      },
+      FULL_TOKEN,
+    );
+    const res = await callTool(
+      'register_for_program',
+      programArgs,
+      FULL_TOKEN,
+      {
+        _meta: ELICIT_META,
+        requestState,
+        inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
+      },
+      NO_SECRET_ENV,
     );
     expect((await rpcError(res)).code).toBe(-32602);
     expect(registered()).toBe(0);

@@ -268,6 +268,13 @@ export async function confirmPaidRegistration(
   env: Env,
   elicitation: ElicitationContext,
 ): Promise<Response | null> {
+  // Paid states must be signed with the server-only secret — the
+  // userToken fallback would let the client mint its own confirmation
+  // (#4737). Without it there is no safe key, so fail closed; the
+  // fallback stays for the missing-arguments flow.
+  if (!env.INTERNAL_SERVICE_SECRET) {
+    throw new InvalidParamsError('Paid registration cannot be confirmed on this server. Register in the Paxaver app.');
+  }
   const state = elicitation.requestState;
   const parsed = await verifyState(state, ctx, env);
   // A state of another kind (the missing-args flow) is not a confirmation.
