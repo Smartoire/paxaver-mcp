@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- Tokenless `Alexa.DataStore.*` requests are no longer forwarded to the
+  regional backends. A widget lifecycle request without an account-link
+  access token gets the LinkAccount response like every other
+  unauthenticated request. The path was never verified on a device. A
+  DataStore request that carries a token still routes by issuer, so the
+  linked Echo Show widget is unchanged.
+
 ## [2.7.12] — 2026-12-07
 
 ### Security
