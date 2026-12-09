@@ -69,43 +69,31 @@ pnpm smoke:prod
 
 ## Continuous integration
 
-Three workflows are defined. `ci.yml` and `full.yml` run the same checks and
-differ only in when they run; the full run also runs the API tests.
-`publish-registry.yml` does not run checks: on each `v*` tag (or manual
-dispatch) it validates `server.json` and publishes it to the public MCP
+Two workflows are defined. `ci.yml` runs the quick checks on each pull request
+to `main`. `publish-registry.yml` does not run checks: on each `v*` tag (or
+manual dispatch) it validates `server.json` and publishes it to the public MCP
 registry.
 
-| Workflow               | When                                                    | Runs                                                                                                          |
-| ---------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `ci.yml`, job `check`  | Each pull request to `main`                             | Release manifest version check, `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `pnpm build` |
-| `full.yml`, job `full` | Every 6 hours on `main` (`17 */6 * * *`), and on demand | The same steps as `check`, plus `pnpm wrangler:check`, then `pnpm test:api` against a local `pnpm dev` server |
+The DevForge gate runs the full suite through `scripts/ci.sh`. Its scope
+decides which checks run:
+
+| Run                                          | When                                   | Runs                                                                                                          |
+| -------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `ci.yml`, job `check`                        | Each pull request to `main`            | Release manifest version check, `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `pnpm build` |
+| DevForge `devforge/gate-full` (`scope=full`) | Every 6 hours on `main`, and on demand | The same steps as `check`, plus `pnpm wrangler:check`, then `pnpm test:api` against a local `pnpm dev` server |
 
 The PR check finishes in about a minute. Merge a pull request when `check` is
 green.
 
-`full.yml` skips a scheduled run when its commit already passed a full run.
-A manual run always runs.
+If a full run fails, DevForge opens an issue labelled `ci:full-failed` in the
+team's private issue tracker. The issue is not created in this repository.
 
-If a full run fails, the workflow opens an issue titled "Full test failed on
-main" in the team's private issue tracker, with the label `ci:full-failed`.
-The issue is not created in this repository. The issue lists the run, each
-failed job and its first failed step, the tested commit, and the commits since
-the last green full run. A later failing run adds a comment to the open issue.
-A later green run adds a comment ("green again at ...") and does not close the
-issue. Close the issue by hand after the cause is fixed.
+The full run starts a local `pnpm dev` server, waits until `/health` answers,
+runs `pnpm test:api` against it, then stops the server. The step never uses a
+deployed environment and needs no secret.
 
-The report job needs two settings on this repository:
-
-- the repository secret `PAXAVER_TRACKER_TOKEN`, a token with issue read and
-  write access to the tracker only;
-- the repository variable `PAXAVER_TRACKER_REPO`, the tracker as `owner/repo`.
-
-Without either one, the job writes the report to the run summary and fails. It
-does not fall back to this repository.
-
-`full.yml` starts a local `pnpm dev` server in the job container, waits until
-`/health` answers, runs `pnpm test:api` against it, then stops the server. The
-step never uses a deployed environment and needs no secret.
+To run the full suite by hand, run `DEVFORGE_CI_SCOPE=full bash scripts/ci.sh`
+from the repository root.
 
 The post-deploy smoke tests (`pnpm smoke:staging`, `pnpm smoke:prod`) are not
 in CI. They need live services.

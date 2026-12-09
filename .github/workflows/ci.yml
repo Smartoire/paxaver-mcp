@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 # Quick checks only (about a minute). The full suite runs every 6 hours on
-# main in full.yml, which files a ticket when it fails.
+# main through the DevForge gate (devforge/gate-full).
 
 permissions:
   contents: read
