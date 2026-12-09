@@ -69,21 +69,23 @@ pnpm smoke:prod
 
 ## Continuous integration
 
-Two workflows are defined. `ci.yml` runs the quick checks on each pull request
-to `main`. `publish-registry.yml` does not run checks: on each `v*` tag (or
-manual dispatch) it validates `server.json` and publishes it to the public MCP
-registry.
+One workflow remains: `publish-registry.yml`. It does not run checks: on each
+`v*` tag (or manual dispatch) it validates `server.json` and publishes it to
+the public MCP registry.
 
-The DevForge gate runs the full suite through `scripts/ci.sh`. Its scope
+PR checks do not run in GitHub Actions. The DevForge pull gate runs
+`scripts/ci.sh` on each pull request to `main` in the pinned
+`node:26-bookworm` image and posts the result as the `devforge/gate` commit
+status. The gate also runs the full suite on a schedule; the script's scope
 decides which checks run:
 
-| Run                                          | When                                   | Runs                                                                                                          |
-| -------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `ci.yml`, job `check`                        | Each pull request to `main`            | Release manifest version check, `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `pnpm build` |
-| DevForge `devforge/gate-full` (`scope=full`) | Every 6 hours on `main`, and on demand | The same steps as `check`, plus `pnpm wrangler:check`, then `pnpm test:api` against a local `pnpm dev` server |
+| Run                                          | When                                                  | Runs                                                                                                              |
+| -------------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| DevForge `devforge/gate` (`scope=pr`)        | Each pull request to `main` (same-repo branches only) | Release manifest version check, `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `pnpm build`     |
+| DevForge `devforge/gate-full` (`scope=full`) | Every 6 hours on `main`, and on demand                | The same steps as the PR gate, plus `pnpm wrangler:check`, then `pnpm test:api` against a local `pnpm dev` server |
 
-The PR check finishes in about a minute. Merge a pull request when `check` is
-green.
+The PR check finishes in about a minute. Merge a pull request when
+`devforge/gate` is green.
 
 If a full run fails, DevForge opens an issue labelled `ci:full-failed` in the
 team's private issue tracker. The issue is not created in this repository.
