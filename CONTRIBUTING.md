@@ -69,19 +69,20 @@ pnpm smoke:prod
 
 ## Continuous integration
 
-Three workflows are defined. `ci.yml` and `full.yml` run the same checks and
-differ only in when they run; the full run also runs the API tests.
-`publish-registry.yml` does not run checks: on each `v*` tag (or manual
-dispatch) it validates `server.json` and publishes it to the public MCP
-registry.
+PR checks do not run in GitHub Actions. The DevForge pull gate runs
+`scripts/ci.sh` on each pull request in the pinned `node:26-bookworm` image and
+posts the result as the `devforge/gate` commit status. `full.yml` runs the same
+script on a schedule and also runs the API tests. `publish-registry.yml` does
+not run checks: on each `v*` tag (or manual dispatch) it validates `server.json`
+and publishes it to the public MCP registry.
 
-| Workflow               | When                                                    | Runs                                                                                                          |
-| ---------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `ci.yml`, job `check`  | Each pull request to `main`                             | Release manifest version check, `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `pnpm build` |
-| `full.yml`, job `full` | Every 6 hours on `main` (`17 */6 * * *`), and on demand | The same steps as `check`, plus `pnpm wrangler:check`, then `pnpm test:api` against a local `pnpm dev` server |
+| Workflow               | When                                                    | Runs                                                                                                                           |
+| ---------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| DevForge gate          | Each pull request to `main` (same-repo branches only)   | `scripts/ci.sh`: release manifest version check, `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `pnpm build` |
+| `full.yml`, job `full` | Every 6 hours on `main` (`17 */6 * * *`), and on demand | The same checks as the PR gate, plus `pnpm wrangler:check`, then `pnpm test:api` against a local `pnpm dev` server             |
 
-The PR check finishes in about a minute. Merge a pull request when `check` is
-green.
+The PR check finishes in about a minute. Merge a pull request when
+`devforge/gate` is green.
 
 `full.yml` skips a scheduled run when its commit already passed a full run.
 A manual run always runs.
