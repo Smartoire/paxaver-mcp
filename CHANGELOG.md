@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.13] — 2026-12-09
+
+### Changed
+
+- CI runs in the DevForge pull gate. `scripts/ci.sh` is change-aware and
+  the daily full run replaces the GitHub `full.yml` workflow (#4808–#4814).
+- The registry publish workflow runs on a self-hosted runner (#4814).
+
 ### Removed
 
 - Tokenless `Alexa.DataStore.*` requests are no longer forwarded to the
@@ -14,7 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   access token gets the LinkAccount response like every other
   unauthenticated request. The path was never verified on a device. A
   DataStore request that carries a token still routes by issuer, so the
-  linked Echo Show widget is unchanged.
+  linked Echo Show widget is unchanged (#4828).
 
 ## [2.7.12] — 2026-12-07
 

@@ -6,7 +6,7 @@
     "url": "https://github.com/Smartoire/paxaver-mcp",
     "source": "github"
   },
-  "version": "2.7.12",
+  "version": "2.7.13",
   "remotes": [
     {
       "type": "streamable-http",
