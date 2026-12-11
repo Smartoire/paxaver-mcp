@@ -11,6 +11,7 @@
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/smartoire/paxaver-mcp)
 [![Wellknown](https://wellknown.network/agents/paxaver-mcp/badge.svg)](https://wellknown.network/agents/paxaver-mcp)
 [![mcptry](https://mcptry.com/badge/io.github.Smartoire/paxaver-mcp)](https://mcptry.com/servers/io.github.Smartoire/paxaver-mcp)
+[![Paxaver MCP — listed on Serverdex](https://serverdex.io/brand/badge.svg)](https://serverdex.io/server/io-github-smartoire-paxaver-mcp?utm_source=badge)
 
 ---
 
