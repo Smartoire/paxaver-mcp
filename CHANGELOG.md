@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.14] — 2026-12-11
+
+### Changed
+
+- README: Serverdex listing badge (#4935).
+
 ## [2.7.13] — 2026-12-09
 
 ### Changed
