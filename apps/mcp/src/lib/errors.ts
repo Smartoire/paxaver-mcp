@@ -206,14 +206,21 @@ export function backendToolError(
 }
 
 /** A tool result that reports a failed tool call (`isError: true`). */
-export function toolErrorResult(id: string | number | null, error: PublicToolError) {
+export function toolErrorResult(
+  id: string | number | null,
+  error: PublicToolError,
+  extra: Record<string, unknown> = {},
+) {
   return {
     jsonrpc: '2.0' as const,
     id,
     result: {
       resultType: 'complete' as const,
       content: [{ type: 'text' as const, text: error.message }],
-      structuredContent: { error: { code: error.code, message: error.message, retryable: error.retryable } },
+      structuredContent: {
+        error: { code: error.code, message: error.message, retryable: error.retryable },
+        ...extra,
+      },
       isError: true as const,
     },
   };

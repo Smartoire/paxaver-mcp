@@ -32,6 +32,7 @@ import type { DispatchContext, RpcId } from './shared.js';
 import { InvalidParamsError, ToolRefusedError } from './shared.js';
 import { coerceOutput } from './coerce.js';
 import { handleTool, requiredArgsFor } from './tools.js';
+import { compactState, reconcileConflict, type Reconciliation } from './reconcile.js';
 import { applyElicitedArgs, buildInputRequired, confirmPaidRegistration, missingRequiredArgs } from './elicitation.js';
 import type { ElicitationContext } from './elicitation.js';
 
@@ -54,6 +55,36 @@ function toolError(id: RpcId, code: number, message: string): Response {
 /** A failed tool call reported as a tool result (`isError: true`), not a protocol error. */
 function toolFailure(id: RpcId, error: PublicToolError): Response {
   return Response.json(toolErrorResult(id, error));
+}
+
+/**
+ * A 409 after reconciliation (#5073). `already_done` is a success with the
+ * confirmed current state; `conflict` is an error that carries the state;
+ * an unreadable state is the original conflict, never a success.
+ */
+function reconciledResponse(id: RpcId, args: Record<string, unknown>, r: Reconciliation): Response {
+  if (r.outcome === 'already_done') {
+    return toolResult(id, {
+      outcome: 'already_done',
+      orderId: String(args.order_id),
+      state: compactState(r.state),
+    });
+  }
+  if (r.outcome === 'conflict') {
+    return Response.json(
+      toolErrorResult(id, toolRefusal('CONFLICT', 'This action conflicts with the current state of the order.'), {
+        outcome: 'conflict',
+        state: compactState(r.state),
+      }),
+    );
+  }
+  return toolFailure(
+    id,
+    toolRefusal(
+      'CONFLICT',
+      'This action conflicts with the current state, and the current state could not be confirmed. Check the order before trying again.',
+    ),
+  );
 }
 
 /**
@@ -370,6 +401,10 @@ export async function dispatchTool(
     }
 
     if (!result.ok) {
+      if (result.status === 409) {
+        const reconciled = await reconcileConflict(name, args, { env, ctx, correlationId });
+        if (reconciled) return reconciledResponse(id, args, reconciled);
+      }
       if (result.status !== 401) {
         const consentMessage = assistantConsentMessage(result, name, args);
         if (consentMessage) {
