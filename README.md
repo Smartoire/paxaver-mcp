@@ -19,10 +19,12 @@
 
 The Paxaver MCP server lets AI assistants (ChatGPT, Claude, Perplexity, and any
 MCP-compatible client) act on behalf of a Paxaver user: check a lunch menu, order
-lunch, review wallet balance and transaction history, register for fundraising
-events, enroll students in school programs, volunteer, and — for school
-administrators — manage restaurants, menu items, events, attendee check-in,
-volunteer shifts, program waitlists, and daily orders.
+lunch, review wallet balance and transaction history, register for school events,
+track fundraising campaign progress, enroll students in school programs, and
+volunteer. For school administrators, it can add restaurants, manage restaurant
+menu items, schedule daily menu items, manage events, check in attendees, create
+volunteer shifts, admit waitlisted program registrations, and view school-wide
+lunch orders.
 
 It is a **thin adapter**. It contains no business logic and holds no database,
 payment, or email credentials. Every action runs against the Paxaver backend API

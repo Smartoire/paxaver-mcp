@@ -105,7 +105,13 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         },
       },
     },
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false, title: 'Get My Context' },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Get My Context',
+    },
   },
   {
     name: 'sign_out',
@@ -167,7 +173,13 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         },
       },
     },
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false, title: 'Get My Wallet Balance' },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Get My Wallet Balance',
+    },
   },
   {
     name: 'list_my_wallet_transactions',
@@ -350,6 +362,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
+      idempotentHint: true,
       openWorldHint: false,
       title: 'List My Lunch Orders',
     },
@@ -569,7 +582,13 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         },
       },
     },
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false, title: 'Get Lunch Menu' },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Get Lunch Menu',
+    },
   },
   {
     name: 'create_lunch_order_draft',
@@ -713,7 +732,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     },
     annotations: {
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: false,
       openWorldHint: false,
       title: 'Pay Lunch Order Draft',
@@ -926,7 +945,13 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         },
       },
     },
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false, title: 'List School Events' },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'List School Events',
+    },
   },
   {
     name: 'get_school_event',
@@ -2499,6 +2524,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
+      idempotentHint: true,
       openWorldHint: false,
       title: 'List School Restaurants (Admin)',
     },
@@ -2613,6 +2639,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
+      idempotentHint: true,
       openWorldHint: false,
       title: 'List Restaurant Menu Items (Admin)',
     },
