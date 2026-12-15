@@ -16,7 +16,7 @@
  */
 
 import type { AppVariables, Env } from '../env.js';
-import { mcpError, apiErrorToMcp } from '../lib/errors.js';
+import { mcpError, apiErrorToMcp, backendToolError, toolErrorResult, type PublicToolError } from '../lib/errors.js';
 import { getToolPolicy } from '../lib/policies.js';
 import { regionBaseUrl } from '../lib/regions.js';
 import { ALL_TOOLS } from '../schemas.js';
@@ -42,6 +42,25 @@ function toolResult(id: RpcId, data: unknown): Response {
 
 function toolError(id: RpcId, code: number, message: string): Response {
   return Response.json(mcpError(id, code, message));
+}
+
+/** A failed tool call reported as a tool result (`isError: true`), not a protocol error. */
+function toolFailure(id: RpcId, error: PublicToolError): Response {
+  return Response.json(toolErrorResult(id, error));
+}
+
+/**
+ * A failed backend call (#5073). 401 stays a protocol error: the client
+ * must re-authenticate. Every other status is a tool execution error, a
+ * normal result with `isError: true`, so the model sees the outcome.
+ */
+function backendFailure(id: RpcId, result: ApiCallResult | undefined, trustBackendMessage = false): Response {
+  const status = result?.status ?? 500;
+  if (status === 401) {
+    const err = apiErrorToMcp(401);
+    return toolError(id, err.code, err.message);
+  }
+  return toolFailure(id, backendToolError(status, result?.data, { trustBackendMessage }));
 }
 
 // Wallet-charging tools surface the regional top-up page on insufficient
@@ -70,17 +89,6 @@ const VALIDATION_MESSAGE_TOOLS = new Set([
   'create_event_contribution_booth',
   'update_event_contribution_booth',
 ]);
-
-// The backend already strips its 0X... ref code before sending
-// (AppError.userMessage); strip it again defensively and cap the length so
-// a malformed body cannot dump internals into the tool result.
-function backendValidationMessage(data: unknown): string | undefined {
-  const err = (data as { error?: unknown } | null | undefined)?.error;
-  const message = typeof err === 'string' ? err : (err as { message?: unknown } | undefined)?.message;
-  if (typeof message !== 'string') return undefined;
-  const cleaned = message.replace(/^0X[0-9A-Fa-f]+:\s*/, '').trim();
-  return cleaned ? cleaned.slice(0, 500) : undefined;
-}
 
 /**
  * The backend's structured error object ({success:false, error:{code,
@@ -215,10 +223,7 @@ async function gatePaidRegistration(
     throw new InvalidParamsError('quantity must be a whole number from 1 to 20');
   }
   const detail = await handleTool({ env, ctx, name: 'get_school_event', args });
-  if (!detail?.ok) {
-    const err = apiErrorToMcp(detail?.status ?? 500);
-    return toolError(id, err.code, err.message);
-  }
+  if (!detail?.ok) return backendFailure(id, detail);
   const event = ((detail.data as { data?: unknown })?.data ?? detail.data) as Record<string, unknown> | null;
   const price = event?.ticketPriceCents;
   if (price === 0) return null;
@@ -263,10 +268,7 @@ async function gatePaidProgramRegistration(
 ): Promise<Response | null> {
   if (args.payment_method === 'card') return null;
   const list = await handleTool({ env, ctx, name: 'list_school_programs', args });
-  if (!list?.ok) {
-    const err = apiErrorToMcp(list?.status ?? 500);
-    return toolError(id, err.code, err.message);
-  }
+  if (!list?.ok) return backendFailure(id, list);
   const data = (list.data as { data?: unknown })?.data ?? list.data;
   const inner = Array.isArray(data) ? data : (data as { programs?: unknown })?.programs;
   const rows = Array.isArray(inner) ? inner : [];
@@ -359,24 +361,27 @@ export async function dispatchTool(
     }
 
     if (!result.ok) {
-      const consentMessage = assistantConsentMessage(result, name, args);
-      if (consentMessage) return toolError(id, -32602, consentMessage);
-      // Wallet-charging tools are wallet-only: an insufficient-balance
-      // rejection must direct the user to top up in the panel — the
-      // card-payment link is never surfaced through MCP.
-      if (
-        WALLET_CHARGE_TOOLS.has(name) &&
-        result.status === 422 &&
-        /insufficient/i.test(JSON.stringify(result.data ?? ''))
-      ) {
-        return toolError(id, -32602, walletTopUpMessage(env, ctx));
+      if (result.status !== 401) {
+        const consentMessage = assistantConsentMessage(result, name, args);
+        if (consentMessage) {
+          return toolFailure(id, { code: 'ASSISTANT_PAYMENTS_DISABLED', message: consentMessage, retryable: false });
+        }
+        // Wallet-charging tools are wallet-only: an insufficient-balance
+        // rejection must direct the user to top up in the panel — the
+        // card-payment link is never surfaced through MCP.
+        if (
+          WALLET_CHARGE_TOOLS.has(name) &&
+          result.status === 422 &&
+          /insufficient/i.test(JSON.stringify(result.data ?? ''))
+        ) {
+          return toolFailure(id, {
+            code: 'INSUFFICIENT_FUNDS',
+            message: walletTopUpMessage(env, ctx),
+            retryable: false,
+          });
+        }
       }
-      if (VALIDATION_MESSAGE_TOOLS.has(name) && result.status === 422) {
-        const message = backendValidationMessage(result.data);
-        if (message) return toolError(id, -32602, message);
-      }
-      const err = apiErrorToMcp(result.status);
-      return toolError(id, err.code, err.message);
+      return backendFailure(id, result, VALIDATION_MESSAGE_TOOLS.has(name));
     }
 
     // Extract the backend's `data` envelope if present, then match the

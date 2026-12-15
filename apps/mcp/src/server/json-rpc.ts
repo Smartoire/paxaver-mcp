@@ -95,12 +95,20 @@ export async function handleJsonRpc(c: any, req: JsonRpcRequest): Promise<Respon
   return response;
 }
 
-/** The outcome of a JSON-RPC response: an `error` member means the call failed. */
+/** The outcome of a JSON-RPC response: an `error` member, or `result.isError`, means the call failed. */
 async function responseOutcome(response: Response): Promise<Pick<ToolCallRecord, 'outcome' | 'error_code'>> {
   try {
-    const body = (await response.clone().json()) as { error?: { code?: unknown } };
+    const body = (await response.clone().json()) as {
+      error?: { code?: unknown };
+      result?: { isError?: unknown; structuredContent?: { error?: { code?: unknown } } };
+    };
     if (body?.error) {
       return { outcome: 'error', error_code: typeof body.error.code === 'number' ? body.error.code : null };
+    }
+    // A failed tool call is a result with isError (#5073); its stable string code.
+    if (body?.result?.isError === true) {
+      const code = body.result.structuredContent?.error?.code;
+      return { outcome: 'error', error_code: typeof code === 'string' ? code : null };
     }
     return { outcome: 'ok', error_code: null };
   } catch {

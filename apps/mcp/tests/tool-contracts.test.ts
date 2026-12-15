@@ -90,6 +90,20 @@ async function postTool(
   return res;
 }
 
+/** A failed tool call is a tool result with isError (#5073), not a protocol error. */
+function toolFailure(json: unknown): { code: string; message: string; retryable: boolean } {
+  const result = (
+    json as {
+      result?: {
+        isError?: boolean;
+        structuredContent?: { error?: { code: string; message: string; retryable: boolean } };
+      };
+    }
+  ).result;
+  expect(result?.isError).toBe(true);
+  return result?.structuredContent?.error ?? { code: '', message: '', retryable: false };
+}
+
 async function callTool(name: string, args: Record<string, unknown>, options = {}, env = ENV) {
   await postTool(name, args, env, options);
   return calls.filter((c) => c.path !== '/api/users/me/context').at(-1);
@@ -555,10 +569,10 @@ describe('tool → backend contract', () => {
     };
     const env = { ...TEST_ENV, PAXAVER_API_CA: rejectBackend, PAXAVER_API_US: rejectBackend };
     const res = await postTool(name, args, env);
-    const json = (await res.json()) as { error: { code: number; message: string } };
-    expect(json.error.code).toBe(-32602);
-    expect(json.error.message).toContain('Toppings');
-    expect(json.error.message).not.toContain('0X');
+    const json = await res.json();
+    expect(toolFailure(json).code).toBe('VALIDATION_ERROR');
+    expect(toolFailure(json).message).toContain('Toppings');
+    expect(toolFailure(json).message).not.toContain('0X');
   });
 
   it('pay_lunch_order_draft sends tipCents', async () => {
@@ -794,9 +808,9 @@ describe('tool → backend contract', () => {
       { ...TEST_ENV, PAXAVER_API_CA: insufficientBackend, PAXAVER_API_US: insufficientBackend },
     );
     expect(res.status).toBe(200);
-    const json = (await res.json()) as { error: { code: number; message: string } };
-    expect(json.error.message).toContain('/wallet/top-up');
-    expect(json.error.message).not.toContain('paymentUrl');
+    const json = await res.json();
+    expect(toolFailure(json).message).toContain('/wallet/top-up');
+    expect(toolFailure(json).message).not.toContain('paymentUrl');
   });
 
   it('a 200 awaiting_payment split response never relays paymentUrl', async () => {
@@ -837,8 +851,8 @@ describe('tool → backend contract', () => {
       { ...TEST_ENV, PAXAVER_API_CA: splitBackend, PAXAVER_API_US: splitBackend },
     );
     expect(res.status).toBe(200);
-    const json = await res.json();
-    expect((json as { error?: { message: string } }).error?.message).toContain('/wallet/top-up');
+    const json = (await res.json()) as { error?: { message: string } };
+    expect(json.error?.message).toContain('/wallet/top-up');
     expect(JSON.stringify(json)).not.toContain('checkout.stripe.com');
   });
 
@@ -978,10 +992,10 @@ describe('tool → backend contract', () => {
       { event_id: 'e1' },
       { ...TEST_ENV, PAXAVER_API_CA: insufficientBackend, PAXAVER_API_US: insufficientBackend },
     );
-    const json = (await res.json()) as { error: { code: number; message: string } };
-    expect(json.error.code).toBe(-32602);
-    expect(json.error.message).toContain('http://localhost:8787/wallet/top-up');
-    expect(json.error.message).not.toContain('checkout.stripe.com');
+    const json = await res.json();
+    expect(toolFailure(json).code).toBe('INSUFFICIENT_FUNDS');
+    expect(toolFailure(json).message).toContain('http://localhost:8787/wallet/top-up');
+    expect(toolFailure(json).message).not.toContain('checkout.stripe.com');
   });
 
   it('list_event_attendees hits /api/events/:id/tickets and strips contact and payment fields', async () => {
@@ -1181,8 +1195,8 @@ describe('tool → backend contract', () => {
     };
     const env = { ...TEST_ENV, PAXAVER_API_CA: fullBackend, PAXAVER_API_US: fullBackend };
     const res = await postTool('pledge_event_contribution', { event_id: 'e1', item_id: 'item-1', quantity: 1 }, env);
-    const json = (await res.json()) as { error: { code: number; message: string } };
-    expect(json.error).toEqual({ code: -32602, message: 'Item is full' });
+    const json = await res.json();
+    expect(toolFailure(json)).toEqual({ code: 'VALIDATION_ERROR', message: 'Item is full', retryable: false });
   });
 
   it('cancel_my_contribution posts to the pledge cancel route', async () => {
@@ -1369,10 +1383,10 @@ describe('tool → backend contract', () => {
       { program_id: 'p1', student_id: 'student-1' },
       { ...TEST_ENV, PAXAVER_API_CA: insufficientBackend, PAXAVER_API_US: insufficientBackend },
     );
-    const json = (await res.json()) as { error: { code: number; message: string } };
-    expect(json.error.code).toBe(-32602);
-    expect(json.error.message).toContain('http://localhost:8787/wallet/top-up');
-    expect(json.error.message).not.toContain('checkout.stripe.com');
+    const json = await res.json();
+    expect(toolFailure(json).code).toBe('INSUFFICIENT_FUNDS');
+    expect(toolFailure(json).message).toContain('http://localhost:8787/wallet/top-up');
+    expect(toolFailure(json).message).not.toContain('checkout.stripe.com');
   });
 
   it('register_for_program rejects a student the caller does not own', async () => {

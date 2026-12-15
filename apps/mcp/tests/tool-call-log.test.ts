@@ -139,8 +139,7 @@ describe('mcp.tool_call log line', () => {
     expect(res.status).toBe(200);
 
     const line = onlyLine(spy);
-    expect(line).toMatchObject({ tool: 'get_lunch_menu', outcome: 'error' });
-    expect(typeof line.error_code).toBe('number');
+    expect(line).toMatchObject({ tool: 'get_lunch_menu', outcome: 'error', error_code: 'INTERNAL_SERVER_ERROR' });
     expect(logText(spy)).not.toContain('internal detail');
   });
 

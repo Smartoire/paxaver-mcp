@@ -50,6 +50,15 @@ async function toolData(res: Response): Promise<Record<string, unknown>> {
   return json.result?.structuredContent ?? {};
 }
 
+/** A failed tool call is a tool result with isError (#5073), not a protocol error. */
+async function toolFailure(res: Response): Promise<{ code: string; message: string }> {
+  const json = (await res.json()) as {
+    result?: { isError?: boolean; structuredContent?: { error?: { code: string; message: string } } };
+  };
+  expect(json.result?.isError).toBe(true);
+  return json.result?.structuredContent?.error ?? { code: '', message: '' };
+}
+
 async function rpcError(res: Response): Promise<{ code: number; message: string }> {
   const json = (await res.json()) as { error?: { code: number; message: string } };
   return json.error ?? { code: 0, message: '' };
@@ -163,7 +172,7 @@ describe('get_my_context assistant fields', () => {
 });
 
 describe('ASSISTANT_PAYMENTS_DISABLED', () => {
-  it('maps the consent error to a readable -32602 naming the draft', async () => {
+  it('maps the consent error to a readable tool error naming the draft', async () => {
     const consentBackend = {
       async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
         const req = typeof request === 'string' ? new Request(request, init) : request;
@@ -187,8 +196,8 @@ describe('ASSISTANT_PAYMENTS_DISABLED', () => {
     };
     const env = { ...TEST_ENV, PAXAVER_API_CA: consentBackend, PAXAVER_API_US: consentBackend };
     const res = await callTool('pay_lunch_order_draft', { order_id: 'draft-9' }, FULL_TOKEN, {}, env);
-    const err = await rpcError(res);
-    expect(err.code).toBe(-32602);
+    const err = await toolFailure(res);
+    expect(err.code).toBe('ASSISTANT_PAYMENTS_DISABLED');
     expect(err.message).toContain('draft-9');
     expect(err.message).toMatch(/Paxaver app/i);
     expect(err.message).toMatch(/assistant payments/i);
@@ -212,8 +221,8 @@ describe('ASSISTANT_PAYMENTS_DISABLED', () => {
     };
     const env = { ...TEST_ENV, PAXAVER_API_CA: consentBackend, PAXAVER_API_US: consentBackend };
     const res = await callTool('pay_lunch_order_draft', { order_id: 'draft-7' }, FULL_TOKEN, {}, env);
-    const err = await rpcError(res);
-    expect(err.code).toBe(-32602);
+    const err = await toolFailure(res);
+    expect(err.code).toBe('ASSISTANT_PAYMENTS_DISABLED');
     expect(err.message).toContain('draft-7');
   });
 });
