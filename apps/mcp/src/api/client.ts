@@ -23,6 +23,8 @@ export interface ApiCallOptions {
   query?: Record<string, string | undefined>;
   /** Idempotency key for mutating operations (passed to backend). */
   idempotencyKey?: string;
+  /** Per-call id, sent as X-Correlation-Id so the backend log can be joined (#5093). */
+  correlationId?: string;
 }
 
 export interface ApiCallResult {
@@ -66,6 +68,9 @@ export async function callPaxaverApi(env: Env, ctx: AuthContext, opts: ApiCallOp
   };
   if (opts.idempotencyKey) {
     headers['Idempotency-Key'] = opts.idempotencyKey;
+  }
+  if (opts.correlationId) {
+    headers['X-Correlation-Id'] = opts.correlationId;
   }
 
   let response: Response;

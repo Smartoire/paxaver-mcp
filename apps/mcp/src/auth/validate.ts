@@ -262,6 +262,8 @@ export async function authenticateRequest(
         ctx.childStudentId = childStudentId;
         ctx.assistantMode = childStudentId || (typeof studentLink === 'string' && studentLink) ? 'child' : 'parent';
         ctx.userToken = token;
+        const clientId = (payload as Record<string, unknown>).client_id;
+        ctx.clientId = typeof clientId === 'string' ? clientId : undefined;
         return { ok: true, status: 200, context: ctx };
       }
     } catch (err) {
