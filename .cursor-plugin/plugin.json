@@ -1,0 +1,16 @@
+{
+  "name": "paxaver",
+  "displayName": "Paxaver",
+  "version": "2.7.14",
+  "description": "MCP adapter for the Paxaver school community platform. Streamable HTTP, OAuth 2.1, capability auth.",
+  "author": {
+    "name": "Smartoire"
+  },
+  "homepage": "https://github.com/Smartoire/paxaver-mcp#readme",
+  "repository": "https://github.com/Smartoire/paxaver-mcp",
+  "license": "Apache-2.0",
+  "keywords": ["mcp", "model-context-protocol", "paxaver", "school", "lunch", "education", "oauth"],
+  "logo": "assets/cursor-logo.svg",
+  "mcpServers": "./mcp.json",
+  "skills": "./skills/"
+}

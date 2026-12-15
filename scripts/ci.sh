@@ -49,7 +49,7 @@ fi
 # manifest to agree on the package version — catch drift before the tag.
 echo "==> release manifest versions"
 PKG=$(node -p "require('./package.json').version")
-for f in server.json lhm.plugin.json .codex-plugin/plugin.json certification/microsoft/manifest.json; do
+for f in server.json lhm.plugin.json .codex-plugin/plugin.json .cursor-plugin/plugin.json certification/microsoft/manifest.json; do
   V=$(node -p "require('./$f').version")
   if [ "$PKG" != "$V" ]; then
     echo "version mismatch — package.json=$PKG $f=$V" >&2

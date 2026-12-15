@@ -35,8 +35,12 @@ as the authenticated user, and errors are sanitized before they reach the client
 **ChatGPT:** add Paxaver from the ChatGPT plugin directory:
 <https://chatgpt.com/plugins/plugin_asdk_app_6abf1ac214888191afe622642d0e035f>
 
-Point an MCP-compatible client at the hosted endpoint and sign in with a Paxaver
-account when prompted (OAuth 2.1 Authorization Code + PKCE):
+**Cursor:**
+
+[![Add to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/install-mcp?name=paxaver&config=eyJ1cmwiOiJodHRwczovL21jcC5wYXhhdmVyLmNvbS9tY3AifQ%3D%3D)
+
+Point another MCP-compatible client at the hosted endpoint and sign in with a
+Paxaver account when prompted (OAuth 2.1 Authorization Code + PKCE):
 
 ```text
 https://mcp.paxaver.com/mcp
