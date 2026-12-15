@@ -304,6 +304,7 @@ export async function dispatchTool(
   args: Record<string, unknown>,
   id: RpcId,
   elicitation: ElicitationContext = { form: false },
+  correlationId?: string,
 ): Promise<Response> {
   const env = c.env;
   const ctx = c.var;
@@ -350,6 +351,7 @@ export async function dispatchTool(
       name,
       args,
       idempotencyKey,
+      correlationId,
     });
 
     if (result === undefined) {

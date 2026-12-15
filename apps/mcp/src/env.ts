@@ -91,6 +91,8 @@ export interface AuthContext {
   childStudentId?: string | null;
   /** Original OAuth access token, used to call the Paxaver backend. */
   userToken?: string;
+  /** OAuth client id from the verified token's client_id claim (#5093 log line). */
+  clientId?: string;
   /** Subscription status from the backend (undefined or null if none). */
   subscription?: {
     status: 'active' | 'expired' | 'none';

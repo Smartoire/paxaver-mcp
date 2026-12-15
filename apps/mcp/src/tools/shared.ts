@@ -23,6 +23,8 @@ export interface ToolHandlerArgs {
   name: string;
   args: Record<string, unknown>;
   idempotencyKey?: string;
+  /** Per-call id sent to the backend as X-Correlation-Id (#5093). */
+  correlationId?: string;
 }
 
 /**

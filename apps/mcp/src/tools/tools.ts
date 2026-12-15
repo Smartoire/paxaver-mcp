@@ -809,6 +809,7 @@ export async function handleTool({
   name,
   args,
   idempotencyKey,
+  correlationId,
 }: ToolHandlerArgs): Promise<ApiCallResult | undefined> {
   // sign_out talks to the regional auth server, not the backend API — it
   // has no ToolSpec entry.
@@ -828,6 +829,7 @@ export async function handleTool({
     body: spec.body?.(args, ctx),
     query,
     idempotencyKey,
+    correlationId,
   });
   spec.after?.(result, args, ctx, env);
   return result;

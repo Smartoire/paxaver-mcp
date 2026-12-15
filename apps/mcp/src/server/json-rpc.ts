@@ -19,6 +19,7 @@ import { ALL_TOOLS, ALL_PROMPTS } from '../schemas.js';
 import { dispatchTool } from '../tools/dispatch.js';
 import { permissionsForSchool, targetSchoolFor } from '../auth/school-roles.js';
 import { mcpError } from '../lib/errors.js';
+import { logToolCall, type ToolCallRecord } from '../lib/tool-log.js';
 import { SERVER_VERSION } from '../lib/version.js';
 
 export const PROTOCOL_VERSION = '2025-06-18';
@@ -60,12 +61,58 @@ function hasMcpSubscription(
   return ctx?.anonymousDiscovery || ctx?.isPlatformAdmin || ctx?.subscription?.status === 'active';
 }
 
+type JsonRpcRequest = Parameters<typeof handleJsonRpcRequest>[1];
+
+/**
+ * Exactly one `mcp.tool_call` log line per `tools/call` (#5093), including
+ * calls refused by the gates. Timing starts here, so it excludes the token
+ * verification done in index.ts and auth/validate.ts.
+ */
+/* eslint-disable @typescript-eslint/no-explicit-any */
+export async function handleJsonRpc(c: any, req: JsonRpcRequest): Promise<Response> {
+  if (req.method !== 'tools/call') return handleJsonRpcRequest(c, req, '');
+
+  const callId = crypto.randomUUID();
+  const started = Date.now();
+  const name = typeof req.params?.name === 'string' ? resolveToolName(req.params.name) : undefined;
+  const base = {
+    event: 'mcp.tool_call' as const,
+    tool: name && TOOL_POLICIES[name] ? name : 'unknown',
+    client_id: typeof c.var?.clientId === 'string' ? c.var.clientId : null,
+    verified: Boolean(c.var?.userId),
+    region: c.var?.country === 'ca' || c.var?.country === 'us' || c.var?.country === 'mx' ? c.var.country : null,
+    correlation_id: callId,
+  };
+
+  let response: Response;
+  try {
+    response = await handleJsonRpcRequest(c, req, callId);
+  } catch (err) {
+    logToolCall({ ...base, outcome: 'error', error_code: -32603, latency_ms: Date.now() - started });
+    throw err;
+  }
+  logToolCall({ ...base, ...(await responseOutcome(response)), latency_ms: Date.now() - started });
+  return response;
+}
+
+/** The outcome of a JSON-RPC response: an `error` member means the call failed. */
+async function responseOutcome(response: Response): Promise<Pick<ToolCallRecord, 'outcome' | 'error_code'>> {
+  try {
+    const body = (await response.clone().json()) as { error?: { code?: unknown } };
+    if (body?.error) {
+      return { outcome: 'error', error_code: typeof body.error.code === 'number' ? body.error.code : null };
+    }
+    return { outcome: 'ok', error_code: null };
+  } catch {
+    return { outcome: response.ok ? 'ok' : 'error', error_code: null };
+  }
+}
+
 // ponytail: Hono's Context generic is complex and varies by route path.
 // The fields we use (env, var, req.header, url) are stable across all
 // routes. Ceiling = no compile-time check that callers pass a real Hono
 // context; upgrade path = use Hono's generic Context<Env, AppVariables>.
-/* eslint-disable @typescript-eslint/no-explicit-any */
-export async function handleJsonRpc(
+async function handleJsonRpcRequest(
   c: any,
   req: {
     method: string;
@@ -80,6 +127,7 @@ export async function handleJsonRpc(
     };
     id: string | number | null;
   },
+  callId: string,
 ): Promise<Response> {
   const { method, params, id } = req;
 
@@ -302,11 +350,18 @@ export async function handleJsonRpc(
       );
     }
 
-    return dispatchTool(c, toolName, toolArgs, id, {
-      form: clientSupportsElicitationForm(params?._meta),
-      inputResponses: params?.inputResponses,
-      requestState: params?.requestState,
-    });
+    return dispatchTool(
+      c,
+      toolName,
+      toolArgs,
+      id,
+      {
+        form: clientSupportsElicitationForm(params?._meta),
+        inputResponses: params?.inputResponses,
+        requestState: params?.requestState,
+      },
+      callId,
+    );
   }
 
   if (method === 'resources/read') {
