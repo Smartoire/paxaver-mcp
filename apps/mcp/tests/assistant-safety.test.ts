@@ -107,16 +107,16 @@ describe('child assistant credential', () => {
       { menu_date: '2026-03-10', items: [{ menu_item_id: 'item-1', quantity: 1 }] },
       CHILD_TOKEN,
     );
-    const err = await rpcError(res);
-    expect(err.code).toBe(-32603);
+    const err = await toolFailure(res);
+    expect(err.code).toBe('FORBIDDEN');
     expect(err.message).toMatch(/read-only child assistant/i);
     expect(backendCalls.some((c) => c.includes('/api/lunch/orders/draft'))).toBe(false);
   });
 
   it('refuses a write tool reached through a legacy alias', async () => {
     const res = await callTool('finalize_order', { order_id: 'draft-1' }, CHILD_TOKEN);
-    const err = await rpcError(res);
-    expect(err.code).toBe(-32603);
+    const err = await toolFailure(res);
+    expect(err.code).toBe('FORBIDDEN');
     expect(err.message).toMatch(/read-only child assistant/i);
     expect(backendCalls.some((c) => c.includes('/finalize'))).toBe(false);
   });
@@ -571,7 +571,7 @@ describe('paid registration confirmation (#3805)', () => {
       { _meta: ELICIT_META },
       { ...ENV, PAXAVER_API_CA: unknown, PAXAVER_API_US: unknown },
     );
-    expect((await rpcError(res)).code).toBe(-32602);
+    expect((await toolFailure(res)).code).toBe('UPSTREAM_UNAVAILABLE');
     expect(registered('e-x')).toBe(0);
   });
 
@@ -868,7 +868,7 @@ describe('paid program registration confirmation (#4634)', () => {
       { _meta: ELICIT_META },
       ENV,
     );
-    expect((await rpcError(res)).code).toBe(-32602);
+    expect((await toolFailure(res)).code).toBe('UPSTREAM_UNAVAILABLE');
     expect(registered()).toBe(0);
   });
 });

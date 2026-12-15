@@ -14,7 +14,7 @@ import type { AppVariables, Env } from '../env.js';
 import { getToolPolicy } from '../lib/policies.js';
 import { regionBaseUrl } from '../lib/regions.js';
 import type { ToolHandlerArgs } from './shared.js';
-import { requireArgs, validatePathId, InvalidParamsError } from './shared.js';
+import { requireArgs, validatePathId, ToolRefusedError } from './shared.js';
 import { signOut } from './sign-out.js';
 
 type Args = Record<string, unknown>;
@@ -299,7 +299,7 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
         studentSchool &&
         studentSchool !== String(args.school_slug)
       ) {
-        throw new InvalidParamsError('student does not belong to school_slug');
+        throw new ToolRefusedError('FORBIDDEN', 'student does not belong to school_slug');
       }
       return {
         studentId,

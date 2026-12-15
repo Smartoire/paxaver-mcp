@@ -218,3 +218,11 @@ export function toolErrorResult(id: string | number | null, error: PublicToolErr
     },
   };
 }
+
+/**
+ * A semantic refusal the adapter itself makes (a gate, an ownership check):
+ * the public code and its documented retryable flag, with the given text.
+ */
+export function toolRefusal(code: PublicToolErrorCode, message: string): PublicToolError {
+  return { code, message, retryable: PUBLIC_MESSAGES[code].retryable };
+}

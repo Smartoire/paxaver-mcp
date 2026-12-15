@@ -18,6 +18,7 @@ import {
 } from './jwt-auth.js';
 import { ALL_TOOLS } from '../src/schemas.js';
 import { canSeeTool } from '../src/lib/policies.js';
+import { toolErrorOf } from './tool-result.js';
 
 async function mcpPost(body: unknown, token?: string, mcpMethod?: string) {
   const headers: Record<string, string> = {
@@ -188,9 +189,9 @@ describe('MCP protocol', () => {
       TEST_TOKEN,
     );
     const json = (await res.json()) as unknown as { error: { message: string } };
-    expect(json.error.message).toContain('subscription');
-    expect(json.error.message).toContain('portal');
-    expect(json.error.message).not.toContain('https://');
+    expect(toolErrorOf(json).message).toContain('subscription');
+    expect(toolErrorOf(json).message).toContain('portal');
+    expect(toolErrorOf(json).message).not.toContain('https://');
   });
 
   it('tools/list shows only the exempt sign_out for users without an active MCP subscription', async () => {
@@ -211,8 +212,8 @@ describe('MCP protocol', () => {
       TEST_TOKEN,
     );
     const json = (await res.json()) as unknown as { error: { code: number; message: string } };
-    expect(json.error.code).toBe(-32002);
-    expect(json.error.message).toContain('subscription');
+    expect(toolErrorOf(json).code).toBe('SUBSCRIPTION_REQUIRED');
+    expect(toolErrorOf(json).message).toContain('subscription');
   });
 
   it('unsubscribed event registration is blocked', async () => {
@@ -221,8 +222,8 @@ describe('MCP protocol', () => {
       TEST_TOKEN,
     );
     const json = (await res.json()) as unknown as { error: { code: number; message: string } };
-    expect(json.error.code).toBe(-32002);
-    expect(json.error.message).toContain('subscription');
+    expect(toolErrorOf(json).code).toBe('SUBSCRIPTION_REQUIRED');
+    expect(toolErrorOf(json).message).toContain('subscription');
   });
 
   it('expired subscription is blocked with portal guidance', async () => {
@@ -231,8 +232,8 @@ describe('MCP protocol', () => {
       EXPIRED_TOKEN,
     );
     const json = (await res.json()) as unknown as { error: { code: number; message: string } };
-    expect(json.error.code).toBe(-32002);
-    expect(json.error.message).toContain('portal');
+    expect(toolErrorOf(json).code).toBe('SUBSCRIPTION_REQUIRED');
+    expect(toolErrorOf(json).message).toContain('portal');
   });
 
   it('expired subscription read is blocked', async () => {
@@ -241,7 +242,7 @@ describe('MCP protocol', () => {
       EXPIRED_TOKEN,
     );
     const json = (await res.json()) as unknown as { error: { message: string } };
-    expect(json.error.message).toContain('subscription');
+    expect(toolErrorOf(json).message).toContain('subscription');
   });
 
   it('active parent subscription write executes', async () => {
@@ -259,8 +260,8 @@ describe('MCP protocol', () => {
       ACTIVE_TOKEN,
     );
     const json = (await res.json()) as unknown as { error: { code: number; message: string } };
-    expect(json.error.code).toBe(-32603);
-    expect(json.error.message).toContain('PAC AI');
+    expect(toolErrorOf(json).code).toBe('SUBSCRIPTION_REQUIRED');
+    expect(toolErrorOf(json).message).toContain('PAC AI');
   });
 
   it('full-level subscription can use admin write tools', async () => {

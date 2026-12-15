@@ -16,13 +16,20 @@
  */
 
 import type { AppVariables, Env } from '../env.js';
-import { mcpError, apiErrorToMcp, backendToolError, toolErrorResult, type PublicToolError } from '../lib/errors.js';
+import {
+  mcpError,
+  apiErrorToMcp,
+  backendToolError,
+  toolErrorResult,
+  toolRefusal,
+  type PublicToolError,
+} from '../lib/errors.js';
 import { getToolPolicy } from '../lib/policies.js';
 import { regionBaseUrl } from '../lib/regions.js';
 import { ALL_TOOLS } from '../schemas.js';
 import type { ApiCallResult } from '../api/client.js';
 import type { DispatchContext, RpcId } from './shared.js';
-import { InvalidParamsError } from './shared.js';
+import { InvalidParamsError, ToolRefusedError } from './shared.js';
 import { coerceOutput } from './coerce.js';
 import { handleTool, requiredArgsFor } from './tools.js';
 import { applyElicitedArgs, buildInputRequired, confirmPaidRegistration, missingRequiredArgs } from './elicitation.js';
@@ -177,7 +184,7 @@ export async function makeIdempotencyKey(
 function validateOwnership(args: Record<string, unknown>, ctx: AppVariables, roleGated: boolean): void {
   // Non-admin callers must supply a student_id from their context.
   if (args.student_id !== undefined && !ctx.isPlatformAdmin && !ctx.studentIds?.includes(String(args.student_id))) {
-    throw new InvalidParamsError('student_id is not permitted for this user');
+    throw new ToolRefusedError('FORBIDDEN', 'student_id is not permitted for this user');
   }
   // school_slug: if the caller supplies one, it must be a school the user
   // belongs to. If we don't know the user's schools and they aren't a
@@ -192,14 +199,14 @@ function validateOwnership(args: Record<string, unknown>, ctx: AppVariables, rol
       ctx.assistantMode === 'child' ? [ctx.schoolSlug] : [ctx.schoolSlug, ...(ctx.schoolSlugs ?? [])]
     ).filter(Boolean);
     if (!roleGated && schools.length === 0) {
-      throw new InvalidParamsError('school_slug cannot be verified for this user');
+      throw new ToolRefusedError('FORBIDDEN', 'school_slug cannot be verified for this user');
     }
     if (!roleGated && !schools.includes(slug)) {
-      throw new InvalidParamsError('school_slug does not match the user school');
+      throw new ToolRefusedError('FORBIDDEN', 'school_slug does not match the user school');
     }
     const studentSchool = args.student_id !== undefined ? ctx.studentSchools?.[String(args.student_id)] : undefined;
     if (studentSchool && studentSchool !== slug) {
-      throw new InvalidParamsError('student does not belong to school_slug');
+      throw new ToolRefusedError('FORBIDDEN', 'student does not belong to school_slug');
     }
   }
 }
@@ -228,7 +235,8 @@ async function gatePaidRegistration(
   const price = event?.ticketPriceCents;
   if (price === 0) return null;
   if (typeof price !== 'number' || !Number.isInteger(price) || price < 0) {
-    throw new InvalidParamsError(
+    throw new ToolRefusedError(
+      'UPSTREAM_UNAVAILABLE',
       'The ticket price of this event could not be read, so the charge cannot be confirmed. Register in the Paxaver app.',
     );
   }
@@ -279,7 +287,8 @@ async function gatePaidProgramRegistration(
   const price = program?.priceCents;
   if (price === 0) return null;
   if (typeof price !== 'number' || !Number.isInteger(price) || price < 0) {
-    throw new InvalidParamsError(
+    throw new ToolRefusedError(
+      'UPSTREAM_UNAVAILABLE',
       'The program fee could not be read, so the charge cannot be confirmed. Register in the Paxaver app.',
     );
   }
@@ -399,13 +408,16 @@ export async function dispatchTool(
       data !== null &&
       ('paymentUrl' in data || (data as Record<string, unknown>).status === 'awaiting_payment')
     ) {
-      return toolError(id, -32602, walletTopUpMessage(env, ctx));
+      return toolFailure(id, toolRefusal('INSUFFICIENT_FUNDS', walletTopUpMessage(env, ctx)));
     }
 
     return toolResult(id, data);
   } catch (err) {
     if (err instanceof InvalidParamsError) {
       return toolError(id, -32602, err.message);
+    }
+    if (err instanceof ToolRefusedError) {
+      return toolFailure(id, toolRefusal(err.code, err.message));
     }
     // Never leak internal error details to the AI client.
     console.error(`[dispatchTool] ${name} error:`, err instanceof Error ? err.message : String(err));

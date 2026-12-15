@@ -129,8 +129,7 @@ describe('mcp.tool_call log line', () => {
     await toolCall('create_lunch_order_draft', {}, CHILD_TOKEN);
 
     const line = onlyLine(spy);
-    expect(line).toMatchObject({ tool: 'create_lunch_order_draft', outcome: 'error' });
-    expect(typeof line.error_code).toBe('number');
+    expect(line).toMatchObject({ tool: 'create_lunch_order_draft', outcome: 'error', error_code: 'FORBIDDEN' });
   });
 
   it('logs a backend failure as an error line without the backend error text', async () => {

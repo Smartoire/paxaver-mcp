@@ -12,6 +12,7 @@ import app from '../src/index.js';
 import { request } from './request.js';
 import { FULL_TOKEN, EVENT_COORDINATOR_TOKEN, CHILD_TOKEN, TEST_ENV, mockBackend } from './jwt-auth.js';
 import { ALL_TOOLS } from '../src/schemas.js';
+import { toolErrorOf } from './tool-result.js';
 
 interface BackendCall {
   method: string;
@@ -203,7 +204,7 @@ describe('tool → backend contract', () => {
     async (message, name, args, env) => {
       const res = await postTool(name, args, env);
       const json = (await res.json()) as { error: { code: number; message: string } };
-      expect(json.error).toEqual({ code: -32602, message });
+      expect(toolErrorOf(json)).toEqual({ code: 'FORBIDDEN', message: message, retryable: false });
       expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
     },
   );
@@ -240,7 +241,11 @@ describe('tool → backend contract', () => {
     it('get_lunch_menu rejects a school the user does not belong to', async () => {
       const res = await postTool('get_lunch_menu', { school_slug: 'third-school' }, MULTI_ENV);
       const json = (await res.json()) as { error: { code: number; message: string } };
-      expect(json.error).toEqual({ code: -32602, message: 'school_slug does not match the user school' });
+      expect(toolErrorOf(json)).toEqual({
+        code: 'FORBIDDEN',
+        message: 'school_slug does not match the user school',
+        retryable: false,
+      });
       expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
     });
 
@@ -256,7 +261,11 @@ describe('tool → backend contract', () => {
         MULTI_ENV,
       );
       const json = (await res.json()) as { error: { code: number; message: string } };
-      expect(json.error).toEqual({ code: -32602, message: 'student does not belong to school_slug' });
+      expect(toolErrorOf(json)).toEqual({
+        code: 'FORBIDDEN',
+        message: 'student does not belong to school_slug',
+        retryable: false,
+      });
       expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
     });
 
@@ -287,7 +296,11 @@ describe('tool → backend contract', () => {
         SECOND_ENV,
       );
       const json = (await res.json()) as { error: { code: number; message: string } };
-      expect(json.error).toEqual({ code: -32602, message: 'student does not belong to school_slug' });
+      expect(toolErrorOf(json)).toEqual({
+        code: 'FORBIDDEN',
+        message: 'student does not belong to school_slug',
+        retryable: false,
+      });
       expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
     });
 
@@ -296,7 +309,11 @@ describe('tool → backend contract', () => {
         token: CHILD_TOKEN,
       });
       const json = (await res.json()) as { error: { code: number; message: string } };
-      expect(json.error).toEqual({ code: -32602, message: 'school_slug does not match the user school' });
+      expect(toolErrorOf(json)).toEqual({
+        code: 'FORBIDDEN',
+        message: 'school_slug does not match the user school',
+        retryable: false,
+      });
       expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
     });
   });
@@ -756,7 +773,11 @@ describe('tool → backend contract', () => {
     };
     const res = await postTool('list_my_lunch_orders', { student_id: 'other-student' }, env);
     const json = (await res.json()) as { error: { code: number; message: string } };
-    expect(json.error).toEqual({ code: -32602, message: 'student_id is not permitted for this user' });
+    expect(toolErrorOf(json)).toEqual({
+      code: 'FORBIDDEN',
+      message: 'student_id is not permitted for this user',
+      retryable: false,
+    });
     expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
   });
 
@@ -852,7 +873,7 @@ describe('tool → backend contract', () => {
     );
     expect(res.status).toBe(200);
     const json = (await res.json()) as { error?: { message: string } };
-    expect(json.error?.message).toContain('/wallet/top-up');
+    expect(toolErrorOf(json).message).toContain('/wallet/top-up');
     expect(JSON.stringify(json)).not.toContain('checkout.stripe.com');
   });
 
@@ -1280,8 +1301,8 @@ describe('tool → backend contract', () => {
     ] as const) {
       const res = await postTool(name, args, parentEnv);
       const json = (await res.json()) as { error: { code: number; message: string } };
-      expect(json.error.code).toBe(-32603);
-      expect(json.error.message).toBe('You do not have permission to use this tool.');
+      expect(toolErrorOf(json).code).toBe('FORBIDDEN');
+      expect(toolErrorOf(json).message).toBe('You do not have permission to use this tool.');
       expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
     }
   });
@@ -1392,7 +1413,11 @@ describe('tool → backend contract', () => {
   it('register_for_program rejects a student the caller does not own', async () => {
     const res = await postTool('register_for_program', { program_id: 'p1', student_id: 'other-student' });
     const json = (await res.json()) as { error: { code: number; message: string } };
-    expect(json.error).toEqual({ code: -32602, message: 'student_id is not permitted for this user' });
+    expect(toolErrorOf(json)).toEqual({
+      code: 'FORBIDDEN',
+      message: 'student_id is not permitted for this user',
+      retryable: false,
+    });
     expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
   });
 
@@ -1404,7 +1429,11 @@ describe('tool → backend contract', () => {
     };
     const res = await postTool('register_for_program', { program_id: 'p1', student_id: 'other-student' }, env);
     const json = (await res.json()) as { error: { code: number; message: string } };
-    expect(json.error).toEqual({ code: -32602, message: 'student_id is not permitted for this user' });
+    expect(toolErrorOf(json)).toEqual({
+      code: 'FORBIDDEN',
+      message: 'student_id is not permitted for this user',
+      retryable: false,
+    });
     expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
   });
 
@@ -1521,7 +1550,7 @@ describe('tool → backend contract', () => {
         { token: EVENT_COORDINATOR_TOKEN },
       );
       const json = (await res.json()) as { error: { code: number; message: string } };
-      expect(json.error.code).toBe(-32603);
+      expect(toolErrorOf(json).code).toBe('FORBIDDEN');
       expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
     }
   });

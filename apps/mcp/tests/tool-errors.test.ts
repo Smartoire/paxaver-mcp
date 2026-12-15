@@ -6,8 +6,9 @@
 import { describe, it, expect } from 'vitest';
 import app from '../src/index.js';
 import { request } from './request.js';
-import { TEST_ENV, mockBackend, makeToken } from './jwt-auth.js';
+import { TEST_ENV, TEST_TOKEN, mockBackend, makeToken } from './jwt-auth.js';
 import { backendToolError, PUBLIC_TOOL_ERROR_CODES } from '../src/lib/errors.js';
+import { toolErrorOf } from './tool-result.js';
 
 const FULL_WITH_CLIENT = await makeToken('user-full', undefined, { clientId: 'client-test-1' });
 
@@ -157,5 +158,33 @@ describe('backend failures as tool results (#5073)', () => {
     const text = await res.text();
     expect(text).not.toContain('D1_ERROR');
     expect(text).not.toContain('10.0.0.4');
+  });
+
+  it('an unsubscribed read is a SUBSCRIPTION_REQUIRED tool result, not a protocol error', async () => {
+    const res = await callGetLunchMenu(TEST_ENV, TEST_TOKEN);
+    const json = (await res.json()) as { error?: unknown };
+    expect(json.error).toBeUndefined();
+    expect(toolErrorOf(json).code).toBe('SUBSCRIPTION_REQUIRED');
+    expect(toolErrorOf(json).message).toContain('portal');
+  });
+
+  it('sign_out stays reachable without a subscription', async () => {
+    const res = await request(
+      app,
+      'https://mcp.paxaver.test/mcp',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${TEST_TOKEN}` },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 8,
+          method: 'tools/call',
+          params: { name: 'sign_out', arguments: {} },
+        }),
+      },
+      TEST_ENV as never,
+    );
+    const json = (await res.json()) as { result?: { structuredContent?: { error?: { code: string } } } };
+    expect(json.result?.structuredContent?.error?.code).not.toBe('SUBSCRIPTION_REQUIRED');
   });
 });
