@@ -172,3 +172,131 @@ describe('409 without a registered reconciler (#5073)', () => {
     expect(seen.filter((s) => s.method === 'GET')).toHaveLength(0);
   });
 });
+
+/** A backend that answers each `METHOD /path` from a route table and records the reads. */
+function routedBackend(
+  writeStatus: number,
+  writeBody: unknown,
+  routes: Record<string, { status?: number; body?: unknown }>,
+  seen: { method: string; path: string; query: string }[],
+) {
+  return {
+    async fetch(input: Request | string, init?: RequestInit): Promise<Response> {
+      const req = typeof input === 'string' ? new Request(input, init) : input;
+      const url = new URL(req.url);
+      if (url.pathname === '/api/users/me/context') return mockBackend.fetch(req);
+      seen.push({ method: req.method, path: url.pathname, query: url.search });
+      const key = `${req.method} ${url.pathname}`;
+      if (req.method === 'GET' && routes[key]) {
+        const route = routes[key];
+        return Response.json(route.body ?? {}, { status: route.status ?? 200 });
+      }
+      if (req.method === 'POST' && url.pathname === writeRoute) {
+        return Response.json(writeBody, { status: writeStatus });
+      }
+      return mockBackend.fetch(req);
+    },
+  };
+}
+let writeRoute = '';
+
+const FREE_EVENT = { success: true, data: { id: 'e1', ticketPriceCents: 0 } };
+const FREE_PROGRAM_LIST = { success: true, data: [{ id: 'p1', name: 'Chess', priceCents: 0 }] };
+
+describe('409 reconciliation for programs and events (#5073)', () => {
+  it('register_for_program: an active registration for this student is already_done', async () => {
+    writeRoute = '/api/programs/registrations';
+    const seen: { method: string; path: string; query: string }[] = [];
+    const rows = { success: true, data: [{ id: 'r1', programId: 'p1', studentId: 'student-1', status: 'registered' }] };
+    const env = envFor(
+      routedBackend(
+        409,
+        { success: false, error: { code: 'CONFLICT', message: 'x' } },
+        { 'GET /api/programs': { body: FREE_PROGRAM_LIST }, 'GET /api/programs/registrations': { body: rows } },
+        seen,
+      ),
+    );
+    const json = await call('register_for_program', { program_id: 'p1', student_id: 'student-1' }, env);
+    expect(json.result?.isError).toBeUndefined();
+    expect(json.result?.structuredContent).toMatchObject({
+      outcome: 'already_done',
+      state: { id: 'r1', status: 'registered' },
+    });
+    const read = seen.find((s) => s.method === 'GET' && s.path === '/api/programs/registrations');
+    expect(read?.query).toContain('programId=p1');
+    expect(read?.query).toContain('schoolSlug=');
+  });
+
+  it('cancel_program_registration: a cancelled row is already_done; a live row is a conflict', async () => {
+    writeRoute = '/api/programs/registrations/r1/cancel';
+    const cancelled = { success: true, data: [{ id: 'r1', programId: 'p1', studentId: 's1', status: 'cancelled' }] };
+    const live = { success: true, data: [{ id: 'r1', programId: 'p1', studentId: 's1', status: 'registered' }] };
+    const reg = (rows: unknown) =>
+      envFor(
+        routedBackend(
+          409,
+          { success: false, error: { code: 'CONFLICT', message: 'x' } },
+          { 'GET /api/programs/registrations': { body: rows } },
+          [],
+        ),
+      );
+    const done = await call('cancel_program_registration', { registration_id: 'r1' }, reg(cancelled));
+    expect(done.result?.structuredContent).toMatchObject({ outcome: 'already_done' });
+    const stillLive = await call('cancel_program_registration', { registration_id: 'r1' }, reg(live));
+    expect(stillLive.result?.isError).toBe(true);
+    expect(stillLive.result?.structuredContent).toMatchObject({ outcome: 'conflict' });
+  });
+
+  it('cancel_program_registration: a registration the read cannot show is unconfirmed, never a success', async () => {
+    writeRoute = '/api/programs/registrations/r9/cancel';
+    const env = envFor(
+      routedBackend(
+        409,
+        { success: false, error: { code: 'CONFLICT', message: 'x' } },
+        { 'GET /api/programs/registrations': { body: { success: true, data: [] } } },
+        [],
+      ),
+    );
+    const json = await call('cancel_program_registration', { registration_id: 'r9' }, env);
+    expect(json.result?.isError).toBe(true);
+    expect(json.result?.structuredContent).not.toHaveProperty('outcome');
+    expect(toolErrorOf(json).message).toContain('could not be confirmed');
+  });
+
+  it('register_for_event: a ticket for this event is already_done', async () => {
+    writeRoute = '/api/events/e1/register';
+    const tickets = { success: true, data: [{ id: 't1', eventId: 'e1', status: 'paid' }] };
+    const env = envFor(
+      routedBackend(
+        409,
+        { success: false, error: { code: 'CONFLICT', message: 'x' } },
+        { 'GET /api/events/e1/detail': { body: FREE_EVENT }, 'GET /api/events/tickets/mine': { body: tickets } },
+        [],
+      ),
+    );
+    const json = await call('register_for_event', { event_id: 'e1', quantity: 1 }, env);
+    expect(json.result?.isError).toBeUndefined();
+    expect(json.result?.structuredContent).toMatchObject({
+      outcome: 'already_done',
+      state: { id: 't1', eventId: 'e1' },
+    });
+  });
+
+  it('register_for_event: no ticket visible is unconfirmed, never a success', async () => {
+    writeRoute = '/api/events/e1/register';
+    const env = envFor(
+      routedBackend(
+        409,
+        { success: false, error: { code: 'CONFLICT', message: 'x' } },
+        {
+          'GET /api/events/e1/detail': { body: FREE_EVENT },
+          'GET /api/events/tickets/mine': { body: { success: true, data: [] } },
+        },
+        [],
+      ),
+    );
+    const json = await call('register_for_event', { event_id: 'e1', quantity: 1 }, env);
+    expect(json.result?.isError).toBe(true);
+    expect(json.result?.structuredContent).not.toHaveProperty('outcome');
+  });
+});

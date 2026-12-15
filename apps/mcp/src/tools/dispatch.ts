@@ -66,7 +66,7 @@ function reconciledResponse(id: RpcId, args: Record<string, unknown>, r: Reconci
   if (r.outcome === 'already_done') {
     return toolResult(id, {
       outcome: 'already_done',
-      orderId: String(args.order_id),
+      ...(args.order_id !== undefined ? { orderId: String(args.order_id) } : {}),
       state: compactState(r.state),
     });
   }
