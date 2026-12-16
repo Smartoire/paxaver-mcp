@@ -140,6 +140,7 @@ async function mcpAuth(request: Request, ctx: { env: Env; var: Partial<AppVariab
       ...ctx.var,
       ...(result.context as Partial<AppVariables>),
       subscription: result.context.subscription ?? null,
+      resourceOrigin: origin,
     };
   }
 

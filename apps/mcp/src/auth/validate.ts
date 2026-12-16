@@ -264,6 +264,7 @@ export async function authenticateRequest(
         ctx.userToken = token;
         const clientId = (payload as Record<string, unknown>).client_id;
         ctx.clientId = typeof clientId === 'string' ? clientId : undefined;
+        ctx.grantedScopes = scopes;
         return { ok: true, status: 200, context: ctx };
       }
     } catch (err) {
