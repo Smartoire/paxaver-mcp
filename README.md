@@ -107,6 +107,80 @@ before dispatch, and the backend re-checks data-level access (defense-in-depth).
 | Fundraising             | `list_fundraising_campaigns`                                                                                                                                                                                                                                                                                               |
 | Restaurant / menu admin | `list_school_restaurants`, `create_school_restaurant`, `list_restaurant_menu_items`, `create_restaurant_menu_item`, `update_restaurant_menu_item`, `archive_restaurant_menu_item`, `schedule_lunch_menu_item`                                                                                                              |
 
+### Tool errors
+
+A tool call that fails in Paxaver returns a normal tool result with
+`isError: true`. The model sees the failure and can explain it to the user.
+The result carries a machine-readable object in `structuredContent.error`:
+
+```json
+{
+  "isError": true,
+  "content": [{ "type": "text", "text": "Insufficient wallet balance." }],
+  "structuredContent": {
+    "error": { "code": "INSUFFICIENT_FUNDS", "message": "Insufficient wallet balance.", "retryable": false }
+  }
+}
+```
+
+- `code` is one of the stable codes in the table below. The codes do not
+  change with backend wording.
+- `retryable` is `true` when the same call may succeed if it is sent again
+  later.
+- `message` is short text for the user. For most codes it is fixed text. The
+  adapter writes some refusals itself, for example the regional wallet top-up
+  link. On the tools that pass them through, `VALIDATION_ERROR` messages come
+  from the backend's user-facing text. Backend details, stack text and internal
+  identifiers are never included.
+
+| Code                          | Retryable | Meaning                                                      |
+| ----------------------------- | --------- | ------------------------------------------------------------ |
+| `UNAUTHORIZED`                | no        | Sign-in failed. The user must reconnect (see below).         |
+| `FORBIDDEN`                   | no        | The caller may not perform this action.                      |
+| `NOT_FOUND`                   | no        | The resource does not exist, or the caller cannot access it. |
+| `SUBSCRIPTION_REQUIRED`       | no        | An active subscription is required.                          |
+| `ASSISTANT_PAYMENTS_DISABLED` | no        | Assistant payments are off for this account.                 |
+| `VALIDATION_ERROR`            | no        | The request was invalid. Check the parameters.               |
+| `INSUFFICIENT_FUNDS`          | no        | The wallet balance does not cover the charge.                |
+| `CONFLICT`                    | no        | The action conflicts with the current state.                 |
+| `ALREADY_CANCELLED`           | no        | The item is already cancelled.                               |
+| `LABELS_SENT`                 | no        | The order can no longer change because its labels were sent. |
+| `ORDER_TOTAL_MISMATCH`        | no        | The order total changed. Review the order and try again.     |
+| `ORDER_BATCH_CHECKOUT`        | no        | The order could not be paid.                                 |
+| `PAYMENT_STATE_UNKNOWN`       | yes       | The payment state is not confirmed. Check the order first.   |
+| `IDEMPOTENCY_OUTCOME_UNKNOWN` | yes       | The outcome is not confirmed. Check the current state first. |
+| `RATE_LIMITED`                | yes       | Too many requests. Wait before retrying.                     |
+| `WRONG_TENANT`                | no        | The account is not set up for the region of this request.    |
+| `SCHOOL_UNAVAILABLE`          | yes       | The school service is temporarily unavailable.               |
+| `STRIPE_ACCOUNT_DASHBOARD`    | no        | The school payment setup needs attention before payment.     |
+| `STRIPE_ACCOUNT_FEE_PAYER`    | no        | The school payment setup needs attention before payment.     |
+| `STRIPE_COUNTRY_MISMATCH`     | no        | The payment setup for this region needs attention.           |
+| `GONE`                        | no        | The feature or resource is no longer available.              |
+| `PARSE_ERROR`                 | no        | The Paxaver service could not read the request.              |
+| `INTERNAL_SERVER_ERROR`       | yes       | The Paxaver service failed. Try again later.                 |
+| `UPSTREAM_UNAVAILABLE`        | yes       | The Paxaver service is temporarily unavailable.              |
+| `BACKEND_ERROR`               | no        | The request could not be completed.                          |
+
+**Sign-in failures are protocol errors.** When Paxaver rejects the sign-in,
+the server returns a JSON-RPC error (`-32001`, "Authentication failed") and
+no tool result. The client must ask the user to sign in again.
+
+**Repeated writes.** When a write returns a conflict, the server reads the
+resource again before it reports the failure:
+
+- If the change is already in effect, the call succeeds with
+  `outcome: "already_done"` and the current `state`. The model can report that
+  the action is already done.
+- If the resource is in another state, the call returns `isError: true` with
+  `code: "CONFLICT"`, `outcome: "conflict"` and the current `state`.
+- If the state cannot be read, the call returns `isError: true` with
+  `code: "CONFLICT"` and no state. It never reports success without confirmation.
+
+The re-read covers lunch order cancel and pay, program registration and
+cancellation, and event registration. A repeated cancel of an event ticket,
+volunteer signup or contribution pledge returns the backend's own error
+(`VALIDATION_ERROR`). Those tools do not confirm the state yet.
+
 ### Prompts
 
 The server registers four prompts: `daily_lunch_menu`, `wallet_balance`,
