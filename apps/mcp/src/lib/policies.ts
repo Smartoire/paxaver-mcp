@@ -390,6 +390,26 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     requiresConfirmation: true,
   },
 
+  // --- Admin: announcements ---
+  // A draft never sends from this server: a PAC coordinator approves it in
+  // Paxaver, and only that approval queues the send (#5110).
+  draft_announcement: {
+    capability: null,
+    requiresEntitlement: true,
+    classifications: ['WRITE', 'ADMIN'],
+    requiredRoles: ['pac_cordinator', 'pac_member'],
+    mutates: true,
+    requiresConfirmation: true,
+  },
+  get_operation_status: {
+    capability: null,
+    requiresEntitlement: true,
+    classifications: ['READ', 'ADMIN'],
+    requiredRoles: ['pac_cordinator', 'pac_member'],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+
   // --- Admin: menu ---
   list_restaurant_menu_items: {
     capability: null,

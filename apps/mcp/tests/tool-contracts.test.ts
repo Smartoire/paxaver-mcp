@@ -188,6 +188,8 @@ describe('tool → backend contract', () => {
       list_fundraising_campaigns: true,
       list_school_restaurants: true,
       create_school_restaurant: false,
+      draft_announcement: false,
+      get_operation_status: true,
       list_restaurant_menu_items: true,
       create_restaurant_menu_item: false,
       update_restaurant_menu_item: true,
@@ -702,6 +704,33 @@ describe('tool → backend contract', () => {
     const c = await callTool('sign_up_for_volunteer_shift', { shift_id: 's1', notes: 'not a declared input' });
     expect(`${c?.method} ${c?.path}`).toBe('POST /api/volunteers/signups');
     expect(c?.body).toEqual({ shiftId: 's1' });
+  });
+
+  it('draft_announcement posts a draft and never a send, with camelCase body and an idempotency key', async () => {
+    await postTool('draft_announcement', {
+      audience: 'event_registrants',
+      event_id: 'e1',
+      message: 'Bake sale moved to Friday',
+      translations: [{ language: 'fr', message: 'La vente part vendredi' }],
+      schedule: '2026-12-20T09:00:00Z',
+    });
+    const sent = calls.filter((c) => c.path !== '/api/users/me/context');
+    expect(sent.map((c) => `${c.method} ${c.path}`)).toEqual(['POST /api/announcements/drafts']);
+    expect(sent[0]?.body).toEqual({
+      schoolSlug: 'test-school',
+      audience: 'event_registrants',
+      eventId: 'e1',
+      message: 'Bake sale moved to Friday',
+      translations: [{ language: 'fr', message: 'La vente part vendredi' }],
+      scheduledAt: '2026-12-20T09:00:00Z',
+    });
+    expect(sent[0]?.idempotencyKey).toMatch(/^mcp-draft_announcement-[0-9a-f]{64}$/);
+  });
+
+  it('get_operation_status reads one draft by operation_id', async () => {
+    const c = await callTool('get_operation_status', { operation_id: 'draft-42' });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/announcements/drafts/draft-42');
+    expect(c?.idempotencyKey).toBeNull();
   });
 
   it('create_school_restaurant uses the active school in path and body by default', async () => {

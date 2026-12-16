@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `draft_announcement` drafts a school announcement for families (all families,
+  a grade or division, event registrants or volunteers), with optional
+  translations and a schedule. It returns the stored preview and an approval
+  link. Nothing is sent from the MCP server: a PAC coordinator approves the draft
+  in Paxaver, and only that approval sends it (#5110).
+- `get_operation_status` reports a draft as `pending_approval`, `sent` or
+  `declined`.
+
 ### Fixed
 
 - Corrected public capability copy: the connector registers for school events,
