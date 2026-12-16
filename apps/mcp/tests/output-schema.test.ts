@@ -338,6 +338,10 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
   ],
 ];
 
+// GET /api/confirmations/:id answers the caller's own confirmation status
+// (#5363); the adapter forwards the data envelope as-is.
+const CONFIRMATION_STATUS = { status: 'pending', expiresAt: '2026-11-02T10:05:00Z' };
+
 // Wallet history is an envelope: the adapter reads `data.transactions`.
 const WALLET_TRANSACTIONS = {
   transactions: [
@@ -360,6 +364,9 @@ const fixtureBackend = {
     const url = new URL(req.url);
     if (req.method === 'GET' && url.pathname === '/api/wallet/transactions') {
       return Response.json({ data: WALLET_TRANSACTIONS });
+    }
+    if (req.method === 'GET' && /^\/api\/confirmations\/[^/]+$/.test(url.pathname)) {
+      return Response.json({ data: CONFIRMATION_STATUS });
     }
     // A free event: register_for_event reads the price before it registers
     // (#3805), and a free event needs no charge confirmation.

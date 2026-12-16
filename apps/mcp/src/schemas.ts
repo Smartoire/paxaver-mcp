@@ -415,6 +415,41 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
       title: 'List Pending Approvals (Admin)',
     },
   },
+  {
+    name: 'get_confirmation_status',
+    title: 'Get Confirmation Status',
+    description:
+      "Read-only lookup - never moves funds or has side effects. Returns the status of one of the caller's own pending confirmations: 'pending', 'confirmed', 'cancelled' or 'expired', with its expiry time. Use it to check whether a wallet charge the server asked the user to confirm (a confirmation_required result, or the pending id from an app approval) has already run - for example when the user approved or declined in the Paxaver app instead of answering the in-chat form. confirmation_id is the pending id from that confirmation_required result. An unknown, used, expired-past or foreign id reads as not found - ids cannot be probed.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        confirmation_id: {
+          type: 'string',
+          description: 'Pending confirmation ID from a confirmation_required result',
+        },
+      },
+      required: ['confirmation_id'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        status: {
+          type: 'string',
+          enum: ['pending', 'confirmed', 'cancelled', 'expired'],
+          description: 'Current state of the confirmation',
+        },
+        expiresAt: { type: 'string', description: 'ISO timestamp when the pending confirmation expires' },
+      },
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Get Confirmation Status',
+    },
+  },
   // --- Orders ---
 
   {

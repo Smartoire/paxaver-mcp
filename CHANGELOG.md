@@ -26,6 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   returns HTTP 403 with `WWW-Authenticate: Bearer error="insufficient_scope"` and
   the missing scopes, so a client can ask for them. Protected-resource metadata
   advertises the narrow scopes. Legacy `tools` tokens keep every tool.
+- `get_confirmation_status` (read) reports the status of one of the caller's
+  own pending confirmations — `pending`, `confirmed`, `cancelled` or
+  `expired` — so a client can check whether a wallet charge the user was
+  asked to confirm has already run (#5341, backend route #5363).
 - `get_quick_picks` (read) returns a student's usual lunch items and remembered
   choices for a date window (default: today plus 13 days).
 - Volunteer coordination tools for PAC coordinators (#5113):

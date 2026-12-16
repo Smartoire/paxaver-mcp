@@ -336,6 +336,15 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
     },
   },
 
+  // Confirmation status read (#5341): the backend answers pending,
+  // confirmed, cancelled or expired for the caller's own row, and the same
+  // not-found for unknown, used, expired-past or foreign ids.
+  get_confirmation_status: {
+    method: 'GET',
+    path: '/api/confirmations/:confirmation_id',
+    required: ['confirmation_id'],
+  },
+
   // Order
   list_my_lunch_orders: {
     method: 'GET',
