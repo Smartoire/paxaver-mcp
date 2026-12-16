@@ -44,14 +44,6 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     mutates: true,
     requiresConfirmation: true,
   },
-  get_confirmation_status: {
-    capability: 'view_account',
-    requiresEntitlement: false,
-    classifications: ['READ'],
-    requiredRoles: [],
-    mutates: false,
-    requiresConfirmation: false,
-  },
   // --- Wallet ---
   get_my_wallet_balance: {
     capability: 'view_balance',
@@ -501,6 +493,26 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     requiredRoles: ['pac_cordinator'],
     mutates: true,
     requiresConfirmation: true,
+  },
+
+  // --- Admin: announcements ---
+  // A draft never sends from this server: a PAC coordinator approves it in
+  // Paxaver, and only that approval queues the send (#5110).
+  draft_announcement: {
+    capability: null,
+    requiresEntitlement: true,
+    classifications: ['WRITE', 'ADMIN'],
+    requiredRoles: ['pac_cordinator', 'pac_member'],
+    mutates: true,
+    requiresConfirmation: true,
+  },
+  get_operation_status: {
+    capability: null,
+    requiresEntitlement: true,
+    classifications: ['READ', 'ADMIN'],
+    requiredRoles: ['pac_cordinator', 'pac_member'],
+    mutates: false,
+    requiresConfirmation: false,
   },
 
   // --- Admin: menu ---

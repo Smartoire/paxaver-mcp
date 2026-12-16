@@ -144,51 +144,6 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
       title: 'Sign Out',
     },
   },
-  {
-    name: 'get_confirmation_status',
-    title: 'Get Confirmation Status',
-    description:
-      'Read-only lookup - never moves funds or has side effects. Requires authentication: returns the status of a pending confirmation the backend parked (a confirmation_required result from a mutating tool such as pay_lunch_order_draft). Pass the pendingId from that result as confirmation_id. The status tells whether the user still needs to approve the action in the Paxaver app or it already completed, expired or was cancelled. Call it when the user asks what happened to a pending action, or after they say they approved it in the app.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        confirmation_id: {
-          type: 'string',
-          description: 'The pendingId from a confirmation_required result',
-        },
-      },
-      required: ['confirmation_id'],
-      additionalProperties: false,
-    },
-    outputSchema: {
-      type: 'object',
-      properties: {
-        status: {
-          type: ['string', 'null'],
-          description: 'Confirmation status (for example pending, confirmed, completed, expired, cancelled)',
-        },
-        pendingId: {
-          type: ['string', 'null'],
-          description: 'The confirmation id',
-        },
-        summary: {
-          type: ['string', 'null'],
-          description: 'What the pending action covers',
-        },
-        expiresAt: {
-          type: ['string', 'null'],
-          description: 'ISO timestamp when the confirmation expires',
-        },
-      },
-    },
-    annotations: {
-      readOnlyHint: true,
-      destructiveHint: false,
-      idempotentHint: true,
-      openWorldHint: false,
-      title: 'Get Confirmation Status',
-    },
-  },
   // --- Wallet ---
   {
     name: 'get_my_wallet_balance',
@@ -3193,6 +3148,108 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
       idempotentHint: false,
       openWorldHint: false,
       title: 'Create School Restaurant (Admin)',
+    },
+  },
+
+  // --- Admin: announcements ---
+  {
+    name: 'draft_announcement',
+    title: 'Draft Announcement (Admin)',
+    description:
+      'ADMIN: Drafts a school announcement for families and returns the stored preview and approval_url. Only school news - no ads or sales pitches. Nothing is sent by this call: a PAC coordinator must approve the draft in the Paxaver panel, and only that approval sends it. Show the user the exact message, translations, audience and schedule and get their confirmation before calling. Check the result with get_operation_status. Requires pac_cordinator or pac_member role. WRITE - confirm with the user.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        school_slug: { type: 'string', description: 'School slug - defaults to the active school' },
+        audience: {
+          type: 'string',
+          enum: ['all_families', 'grade_division', 'event_registrants', 'volunteers'],
+          description: 'Who receives it',
+        },
+        grade_or_division: {
+          type: 'string',
+          description: 'Required when audience is grade_division: the grade or division name',
+        },
+        event_id: {
+          type: 'string',
+          description: 'Required when audience is event_registrants: event ID from list_school_events',
+        },
+        message: { type: 'string', description: 'Announcement text, in the language the PAC wrote it' },
+        translations: {
+          type: 'array',
+          maxItems: 8,
+          description:
+            'Optional translations, up to 8. A family gets its own language when one is written, otherwise the source message with a language label. Machine translation is not used.',
+          items: {
+            type: 'object',
+            properties: {
+              language: { type: 'string', description: 'Language code, e.g. fr' },
+              message: { type: 'string', description: 'Translated announcement text' },
+            },
+            required: ['language', 'message'],
+            additionalProperties: false,
+          },
+        },
+        schedule: {
+          type: 'string',
+          description: 'Optional ISO 8601 date-time to send at. Approval is still required.',
+        },
+      },
+      required: ['audience', 'message'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        operation_id: { type: 'string', description: 'Draft ID - pass to get_operation_status' },
+        status: {
+          type: 'string',
+          description: 'pending_approval until a PAC coordinator approves it in Paxaver',
+        },
+        preview: {
+          type: 'object',
+          description: 'The stored draft exactly as it will be sent',
+        },
+        approval_url: { type: 'string', description: 'Paxaver panel link where a coordinator approves the draft' },
+      },
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: 'Draft Announcement (Admin)',
+    },
+  },
+  {
+    name: 'get_operation_status',
+    title: 'Get Operation Status (Admin)',
+    description:
+      'ADMIN: Reports the state of an announcement draft from draft_announcement: pending_approval, sent or declined. Read-only. Requires pac_cordinator or pac_member role. Use the operation_id from draft_announcement.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        operation_id: { type: 'string', description: 'Draft ID from draft_announcement' },
+      },
+      required: ['operation_id'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        operation_id: { type: 'string', description: 'Draft ID' },
+        status: {
+          type: 'string',
+          description: 'pending_approval, sent or declined',
+        },
+      },
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Get Operation Status (Admin)',
     },
   },
 

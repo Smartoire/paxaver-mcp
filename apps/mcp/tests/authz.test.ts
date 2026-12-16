@@ -14,11 +14,11 @@ import {
 } from '../src/lib/policies.js';
 
 describe('Authorization policy', () => {
-  it('canonical catalog exposes exactly 61 tools, 33 parent-visible', () => {
-    expect(ALL_TOOLS.length).toBe(61);
+  it('canonical catalog exposes exactly 62 tools, 32 parent-visible', () => {
+    expect(ALL_TOOLS.length).toBe(62);
     const parent = { isPlatformAdmin: false, permissions: [] };
     const parentVisible = ALL_TOOLS.filter((t) => canSeeTool(t.name, parent));
-    expect(parentVisible.length).toBe(33);
+    expect(parentVisible.length).toBe(32);
   });
 
   it('calendar and notification reads are own-data only: never visible or callable by a child', () => {
@@ -81,6 +81,16 @@ describe('Authorization policy', () => {
     const ctx = { isPlatformAdmin: false, permissions: ['pac_cordinator'] };
     expect(canSeeTool('create_school_restaurant', ctx)).toBe(true);
     expect(canSeeTool('archive_restaurant_menu_item', ctx)).toBe(true);
+  });
+
+  it('announcement drafts are limited to PAC coordinators and members', () => {
+    const member = { isPlatformAdmin: false, permissions: ['pac_member'] };
+    const eventOnly = { isPlatformAdmin: false, permissions: ['event_cordinator'] };
+    expect(checkToolAuthorization('draft_announcement', member)).toBe('ok');
+    expect(checkToolAuthorization('draft_announcement', eventOnly)).toBe('forbidden');
+    expect(canSeeTool('get_operation_status', eventOnly)).toBe(false);
+    expect(getToolPolicy('draft_announcement')?.requiresConfirmation).toBe(true);
+    expect(getToolPolicy('get_operation_status')?.mutates).toBe(false);
   });
 
   it('list_pending_approvals is visible to the two sign-off roles only', () => {

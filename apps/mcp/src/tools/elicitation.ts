@@ -527,8 +527,8 @@ export async function backendConfirmationInputRequired(
  * Form-elicitation clients get an in-chat confirmation bound to the
  * pending id; every other client — and a server without the signing
  * secret — gets a complete result that sends the user to approve in
- * the Paxaver app and points at get_confirmation_status. Neither path
- * completes the operation without the user.
+ * the Paxaver app. Neither path completes the operation without the
+ * user.
  */
 export async function buildBackendConfirmation(
   id: RpcId,
@@ -548,10 +548,9 @@ export async function buildBackendConfirmation(
     summary: conf.summary || null,
     expiresAt: conf.expiresAt,
     approval: 'paxaver_app',
-    statusTool: 'get_confirmation_status',
     message:
       'This action is waiting for the user to approve it in the Paxaver app. ' +
-      'Ask the user to approve it there, then call get_confirmation_status with this pendingId to check the outcome.',
+      'Ask the user to approve it there; the action completes only after that approval.',
   };
   return completeResult(id, payload);
 }

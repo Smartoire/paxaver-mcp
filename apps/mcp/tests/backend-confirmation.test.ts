@@ -45,9 +45,6 @@ const confirmBackend = {
     if (req.method === 'POST' && url.pathname === '/api/confirmations/pend-1/cancel') {
       return Response.json({ data: { cancelled: true } });
     }
-    if (req.method === 'GET' && url.pathname === '/api/confirmations/pend-1') {
-      return Response.json({ data: { status: 'pending', pendingId: 'pend-1', summary: SUMMARY } });
-    }
     return mockBackend.fetch(req);
   },
 };
@@ -176,7 +173,6 @@ describe('backend confirmation relay (#5086)', () => {
     expect(data.status).toBe('confirmation_required');
     expect(data.pendingId).toBe('pend-1');
     expect(data.approval).toBe('paxaver_app');
-    expect(data.statusTool).toBe('get_confirmation_status');
     expect(String(data.message)).toMatch(/Paxaver app/i);
     expect(confirmCalls()).toBe(0);
   });
@@ -197,12 +193,5 @@ describe('backend confirmation relay (#5086)', () => {
     expect(json.result?.resultType).toBe('input_required');
     expect(confirmCalls()).toBe(0);
     expect(cancelCalls()).toBe(0);
-  });
-
-  it('get_confirmation_status reads the backend status', async () => {
-    const res = await callTool('get_confirmation_status', { confirmation_id: 'pend-1' });
-    const json = (await res.json()) as { result?: { structuredContent?: Record<string, unknown> } };
-    expect(calls).toContain('GET /api/confirmations/pend-1');
-    expect(json.result?.structuredContent?.status).toBe('pending');
   });
 });

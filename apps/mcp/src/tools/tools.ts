@@ -220,14 +220,6 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
     },
   },
 
-  // Backend confirmation status (#5086): the pending id comes from a
-  // confirmation_required result; the backend enforces ownership.
-  get_confirmation_status: {
-    method: 'GET',
-    path: '/api/confirmations/:confirmation_id',
-    required: ['confirmation_id'],
-  },
-
   // Wallet
   get_my_wallet_balance: {
     method: 'GET',
@@ -998,6 +990,28 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
       description: args.description,
       taxPercent: args.tax_percent,
     }),
+  },
+
+  // Announcements: the backend stores the draft and returns its preview and
+  // approval link. No send route exists on the MCP side (#5110).
+  draft_announcement: {
+    method: 'POST',
+    path: '/api/announcements/drafts',
+    required: ['audience', 'message'],
+    body: (args, ctx) => ({
+      schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug,
+      audience: args.audience,
+      gradeOrDivision: args.grade_or_division,
+      eventId: args.event_id,
+      message: args.message,
+      translations: args.translations,
+      scheduledAt: args.schedule,
+    }),
+  },
+  get_operation_status: {
+    method: 'GET',
+    path: '/api/announcements/drafts/:operation_id',
+    required: ['operation_id'],
   },
 
   // Menu

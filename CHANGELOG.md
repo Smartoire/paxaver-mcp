@@ -13,8 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   becomes an in-chat confirmation form for elicitation-capable clients, or an
   app-approval result with the pending id for every other client. An accepted
   confirmation relays to the backend confirm endpoint; the server never
-  confirms by itself. New read-only `get_confirmation_status` tool reports a
-  pending confirmation's outcome.
+  confirms by itself.
+- `draft_announcement` drafts a school announcement for families (all families,
+  a grade or division, event registrants or volunteers), with optional
+  translations and a schedule. It returns the stored preview and an approval
+  link. Nothing is sent from the MCP server: a PAC coordinator approves the draft
+  in Paxaver, and only that approval sends it (#5110).
+- `get_operation_status` reports a draft as `pending_approval`, `sent` or
+  `declined`.
 - Tool visibility follows the granted scopes (#5078). `tools/list` shows only
   the tools a connection's narrow scopes cover. A call the grant does not cover
   returns HTTP 403 with `WWW-Authenticate: Bearer error="insufficient_scope"` and
