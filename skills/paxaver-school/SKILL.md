@@ -1,11 +1,11 @@
 ---
 name: paxaver-school
-description: Help PAC members and school staff manage restaurants, menu items, daily menus, events, and school orders.
+description: Help PAC members and school staff add restaurants, manage menu items and events, schedule daily menu items, and view school orders.
 ---
 
 # Paxaver for school staff and PAC members
 
-Use the Paxaver MCP server when the user asks about managing their school, restaurants, menu items, daily menus, events, or orders.
+Use the Paxaver MCP server when the user asks about adding restaurants, managing menu items or events, scheduling daily menu items, or viewing orders.
 
 ## First step
 

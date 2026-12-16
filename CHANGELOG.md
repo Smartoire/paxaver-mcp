@@ -15,6 +15,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   write gets the same key. A new optional `request_id` argument on every
   write tool names one operation explicitly. The server does not forward it.
 
+### Fixed
+
+- Corrected public capability copy: the connector registers for school events,
+  reads fundraising campaign progress, and lets school staff view lunch orders.
+  It does not register for fundraising events or manage daily orders. The server
+  instructions now describe the tool annotations instead of asserting safety
+  (#5074).
+- Corrected tool annotations: `pay_lunch_order_draft` is destructive because
+  it charges the wallet, and every read-only tool carries
+  `idempotentHint: true` (#5074).
+
 ## [2.7.14] — 2026-12-11
 
 ### Changed

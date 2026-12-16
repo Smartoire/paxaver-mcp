@@ -65,6 +65,7 @@
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
+      "idempotentHint": true,
       "openWorldHint": false,
       "title": "Get My Context"
     }
@@ -136,6 +137,7 @@
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
+      "idempotentHint": true,
       "openWorldHint": false,
       "title": "Get My Wallet Balance"
     }
@@ -362,6 +364,7 @@
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
+      "idempotentHint": true,
       "openWorldHint": false,
       "title": "List My Lunch Orders"
     }
@@ -633,6 +636,7 @@
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
+      "idempotentHint": true,
       "openWorldHint": false,
       "title": "Get Lunch Menu"
     }
@@ -801,7 +805,7 @@
     },
     "annotations": {
       "readOnlyHint": false,
-      "destructiveHint": false,
+      "destructiveHint": true,
       "idempotentHint": false,
       "openWorldHint": false,
       "title": "Pay Lunch Order Draft"
@@ -1050,6 +1054,7 @@
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
+      "idempotentHint": true,
       "openWorldHint": false,
       "title": "List School Events"
     }
@@ -3337,6 +3342,7 @@
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
+      "idempotentHint": true,
       "openWorldHint": false,
       "title": "List School Restaurants (Admin)"
     }
@@ -3470,6 +3476,7 @@
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
+      "idempotentHint": true,
       "openWorldHint": false,
       "title": "List Restaurant Menu Items (Admin)"
     }
