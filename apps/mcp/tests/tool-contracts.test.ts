@@ -12,6 +12,8 @@ import app from '../src/index.js';
 import { request } from './request.js';
 import { FULL_TOKEN, EVENT_COORDINATOR_TOKEN, CHILD_TOKEN, TEST_ENV, mockBackend } from './jwt-auth.js';
 import { ALL_TOOLS } from '../src/schemas.js';
+import { getToolPolicy } from '../src/lib/policies.js';
+import { IDEMPOTENCY_BUCKET_MS, makeIdempotencyKey } from '../src/tools/dispatch.js';
 
 interface BackendCall {
   method: string;
@@ -120,6 +122,21 @@ describe('tool → backend contract', () => {
     });
   });
 
+  it('advertises an optional request_id on every mutating tool that takes input, and on no other', () => {
+    for (const tool of ALL_TOOLS) {
+      const mutatesInput = getToolPolicy(tool.name)?.mutates === true && tool.name !== 'sign_out';
+      expect(tool.inputSchema.properties.request_id !== undefined, tool.name).toBe(mutatesInput);
+      if (mutatesInput) {
+        expect(tool.inputSchema.properties.request_id, tool.name).toMatchObject({
+          type: 'string',
+          minLength: 1,
+          maxLength: 128,
+        });
+        expect(tool.inputSchema.required ?? [], tool.name).not.toContain('request_id');
+      }
+    }
+  });
+
   it('applies one annotation rule across all advertised tools', () => {
     const destructiveWrites = new Set([
       'sign_out',
@@ -200,6 +217,9 @@ describe('tool → backend contract', () => {
       cancel_program_registration: false,
       admit_program_registration: false,
       list_fundraising_campaigns: true,
+      get_reconciliation_summary: true,
+      get_sales_stats: true,
+      get_meal_counts: true,
       donate_to_campaign: false,
       list_school_restaurants: true,
       create_school_restaurant: false,
@@ -251,6 +271,85 @@ describe('tool → backend contract', () => {
     expect(`${c?.method} ${c?.path}`).toBe('GET /api/schools/test-school/menu/daily/calendar');
     expect(c?.query.get('year')).toBe('2026');
     expect(c?.query.get('month')).toBe('10');
+  });
+
+  it('get_reconciliation_summary hits /api/schools/:slug/reconciliation with month', async () => {
+    const c = await callTool('get_reconciliation_summary', { school_slug: 'test-school', month: '2026-11' });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/schools/test-school/reconciliation');
+    expect(c?.query.get('month')).toBe('2026-11');
+  });
+
+  it('get_sales_stats hits /api/schools/:slug/sales-stats with date', async () => {
+    const c = await callTool('get_sales_stats', { date: '2026-11-02' });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/schools/test-school/sales-stats');
+    expect(c?.query.get('date')).toBe('2026-11-02');
+  });
+
+  it('get_meal_counts hits /api/exports/meal-counts.json with date and schoolSlug', async () => {
+    const c = await callTool('get_meal_counts', { date: '2026-11-02' });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/exports/meal-counts.json');
+    expect(c?.query.get('date')).toBe('2026-11-02');
+    expect(c?.query.get('schoolSlug')).toBe('test-school');
+  });
+
+  it('get_meal_counts requires date', async () => {
+    const res = await postTool('get_meal_counts', {});
+    const json = (await res.json()) as { error: { code: number; message: string } };
+    expect(json.error.code).toBe(-32602);
+    expect(json.error.message).toContain('date');
+    expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
+  });
+
+  it('report tools pass the payload through and label it with the user region currency', async () => {
+    const reportBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        const path = new URL(req.url).pathname;
+        if (path.endsWith('/reconciliation')) {
+          return Response.json({
+            data: {
+              month: '2026-11',
+              daily: [{ date: '2026-11-02', revenueCents: 1250, netProfitCents: 900 }],
+              totals: { revenueCents: 1250, netProfitCents: 900 },
+            },
+          });
+        }
+        if (path.endsWith('/sales-stats')) {
+          return Response.json({ data: { date: '2026-11-02', totalOrders: 2, totalRevenueCents: 1100 } });
+        }
+        return mockBackend.fetch(req);
+      },
+    };
+    // The user's country comes from /me/context, so the context served for
+    // a token of any region reports the given country.
+    const withCountry = (country: string) => ({
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        if (new URL(req.url).pathname !== '/api/users/me/context') return reportBackend.fetch(req);
+        const payload = (await (await mockBackend.fetch(req)).json()) as { data: Record<string, unknown> };
+        return Response.json({ ...payload, data: { ...payload.data, country } });
+      },
+    });
+    // The tool's backend is the user's region binding; the context binding
+    // reports that region.
+    const REGION_BINDING = { ca: 'PAXAVER_API_CA', us: 'PAXAVER_API_US', mx: 'PAXAVER_API_MX' } as const;
+    for (const [country, currency] of [
+      ['ca', 'CAD'],
+      ['us', 'USD'],
+      ['mx', 'MXN'],
+    ] as const) {
+      const env = { ...ENV, PAXAVER_API_CA: withCountry(country), [REGION_BINDING[country]]: reportBackend };
+      const rec = await postTool('get_reconciliation_summary', { month: '2026-11' }, env);
+      const recBody = (await rec.json()) as { result: { structuredContent: Record<string, unknown> } };
+      expect(recBody.result.structuredContent).toMatchObject({
+        month: '2026-11',
+        currency,
+        totals: { revenueCents: 1250, netProfitCents: 900 },
+      });
+      const sales = await postTool('get_sales_stats', {}, env);
+      const salesBody = (await sales.json()) as { result: { structuredContent: Record<string, unknown> } };
+      expect(salesBody.result.structuredContent).toMatchObject({ totalRevenueCents: 1100, currency });
+    }
   });
 
   describe('multi-school parent', () => {
@@ -1812,21 +1911,73 @@ describe('idempotency key', () => {
     expect(b?.idempotencyKey).toBe(a?.idempotencyKey);
   });
 
-  it('a new JSON-RPC id, session or argument gives a new key', async () => {
+  it('a retry with a new JSON-RPC id or session gets the same key', async () => {
     const base = (await callTool('pay_lunch_order_draft', args, { id: 7, sessionId: 's-1' }))?.idempotencyKey;
     const otherId = (await callTool('pay_lunch_order_draft', args, { id: 8, sessionId: 's-1' }))?.idempotencyKey;
     const otherSession = (await callTool('pay_lunch_order_draft', args, { id: 7, sessionId: 's-2' }))?.idempotencyKey;
-    const otherArgs = (
-      await callTool('pay_lunch_order_draft', { ...args, tip_cents: 101 }, { id: 7, sessionId: 's-1' })
-    )?.idempotencyKey;
-    expect(new Set([base, otherId, otherSession, otherArgs]).size).toBe(4);
+    expect(new Set([base, otherId, otherSession]).size).toBe(1);
   });
 
-  it('without a session id, two requests never share a key', async () => {
+  it('different arguments give a different key', async () => {
+    const base = (await callTool('pay_lunch_order_draft', args))?.idempotencyKey;
+    const otherArgs = (await callTool('pay_lunch_order_draft', { ...args, tip_cents: 101 }))?.idempotencyKey;
+    expect(otherArgs).not.toBe(base);
+  });
+
+  it('without a session id, a retry of the same call shares a key', async () => {
     const a = (await callTool('pay_lunch_order_draft', args))?.idempotencyKey;
     const b = (await callTool('pay_lunch_order_draft', args))?.idempotencyKey;
     expect(a).toBeTruthy();
-    expect(a).not.toBe(b);
+    expect(b).toBe(a);
+  });
+
+  it('a request_id names the operation: same id shares a key, a new id does not', async () => {
+    const first = await callTool('pay_lunch_order_draft', { ...args, request_id: 'pay-1' }, { id: 7 });
+    const retry = await callTool(
+      'pay_lunch_order_draft',
+      { ...args, request_id: 'pay-1' },
+      { id: 9, sessionId: 's-9' },
+    );
+    const second = await callTool('pay_lunch_order_draft', { ...args, request_id: 'pay-2' }, { id: 7 });
+    expect(retry?.idempotencyKey).toBe(first?.idempotencyKey);
+    expect(second?.idempotencyKey).not.toBe(first?.idempotencyKey);
+  });
+
+  it('a request_id is not forwarded to the backend', async () => {
+    const c = await callTool('pay_lunch_order_draft', { ...args, request_id: 'pay-1' });
+    expect(c?.body).not.toHaveProperty('request_id');
+    expect(c?.body).toEqual({ tipCents: 100, walletOnly: true });
+  });
+
+  it('the key bucket is 10 minutes: one bucket shares a key, the next bucket does not', async () => {
+    const ctx = { userId: 'u-1' };
+    const boundary = 1000 * IDEMPOTENCY_BUCKET_MS; // start of a bucket
+    const inBucket = await makeIdempotencyKey('pay_lunch_order_draft', args, ctx, boundary);
+    const lateInBucket = await makeIdempotencyKey(
+      'pay_lunch_order_draft',
+      args,
+      ctx,
+      boundary + IDEMPOTENCY_BUCKET_MS - 1,
+    );
+    const nextBucket = await makeIdempotencyKey('pay_lunch_order_draft', args, ctx, boundary + IDEMPOTENCY_BUCKET_MS);
+    expect(lateInBucket).toBe(inBucket);
+    expect(nextBucket).not.toBe(inBucket);
+  });
+
+  it('an empty request_id falls back to the bucket key instead of one shared key', async () => {
+    const ctx = { userId: 'u-1' };
+    const bucketKey = await makeIdempotencyKey('pay_lunch_order_draft', { ...args }, ctx, 0);
+    const emptyKey = await makeIdempotencyKey('pay_lunch_order_draft', { ...args, request_id: '' }, ctx, 0);
+    const otherEmpty = await makeIdempotencyKey('pay_lunch_order_draft', { order_id: 'o2', request_id: '' }, ctx, 0);
+    expect(emptyKey).not.toBe(otherEmpty);
+    expect(emptyKey).not.toBe(bucketKey);
+  });
+
+  it('a request_id key ignores the bucket and the arguments', async () => {
+    const ctx = { userId: 'u-1' };
+    const a = await makeIdempotencyKey('pay_lunch_order_draft', { request_id: 'r', tip_cents: 1 }, ctx, 0);
+    const b = await makeIdempotencyKey('pay_lunch_order_draft', { request_id: 'r', tip_cents: 2 }, ctx, 10 ** 12);
+    expect(b).toBe(a);
   });
 
   it('non-Latin-1 arguments give a valid header value', async () => {

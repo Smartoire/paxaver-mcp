@@ -26,6 +26,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of at least 100) after the same server-side confirmation form the paid
   registrations use. Wallet-only, with the idempotency key and the
   assistant wallet-spend consent enforced by the backend (#5105).
+- Three read-only admin report tools for school treasurers and PAC/lunch
+  coordinators: `get_reconciliation_summary` (monthly reconciliation),
+  `get_sales_stats` (one day of lunch sales) and `get_meal_counts` (meal
+  counts for one day, PAC coordinators only). Money is integer cents with a
+  `currency` field. Each tool follows its backend route's role guard.
+
+### Changed
+
+- The `Idempotency-Key` for a write no longer depends on the JSON-RPC id,
+  the session or the correlation id. It covers the user, the tool, the
+  canonical arguments and a 10-minute window, so a model retry of the same
+  write gets the same key. A new optional `request_id` argument on every
+  write tool names one operation explicitly. The server does not forward it.
 
 ### Fixed
 

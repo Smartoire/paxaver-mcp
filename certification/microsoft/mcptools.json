@@ -866,6 +866,12 @@
             },
             "required": ["menu_item_id", "menu_item_name", "quantity"]
           }
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["menu_date", "items"],
@@ -930,6 +936,12 @@
           "type": "integer",
           "description": "Tip in cents (donated to school PAC)",
           "default": 0
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["order_id"],
@@ -1027,6 +1039,12 @@
         "menu_date": {
           "type": "string",
           "description": "New date the lunch is served, YYYY-MM-DD"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["order_id"],
@@ -1063,6 +1081,12 @@
         "order_id": {
           "type": "string",
           "description": "Draft order ID from create_lunch_order_draft - must still be in draft status"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["order_id"],
@@ -1099,6 +1123,12 @@
         "order_id": {
           "type": "string",
           "description": "ID of a finalized order - from list_my_lunch_orders; the order must still be finalized and not yet have labels sent"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["order_id"],
@@ -1485,6 +1515,12 @@
         "ticket_price_cents": {
           "type": "integer",
           "description": "Ticket price in cents (0 = free)"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["name", "event_date"],
@@ -1566,6 +1602,12 @@
           "type": "string",
           "enum": ["active", "cancelled", "completed"],
           "description": "Event status - cancelled stops sales, completed closes the event"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["event_id"],
@@ -1610,6 +1652,12 @@
         "event_id": {
           "type": "string",
           "description": "Event ID - from list_school_events; cancelling is permanent and cannot be undone"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["event_id"],
@@ -1650,6 +1698,12 @@
         "school_slug": {
           "type": "string",
           "description": "School slug (defaults to the active school)"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["ticket_id"],
@@ -1697,6 +1751,12 @@
         "school_slug": {
           "type": "string",
           "description": "School slug (defaults to the active school)"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["event_id"],
@@ -1790,6 +1850,12 @@
         "ticket_id": {
           "type": "string",
           "description": "Ticket ID from list_my_event_registrations - must belong to the caller and still be cancellable"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["ticket_id"],
@@ -1852,6 +1918,12 @@
         "signup_id": {
           "type": "string",
           "description": "Signup ID from list_my_volunteer_signups - must belong to the caller and still be active"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["signup_id"],
@@ -1888,6 +1960,12 @@
         "shift_id": {
           "type": "string",
           "description": "Volunteer shift ID - from the event's shifts in get_school_event"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["shift_id"],
@@ -1957,6 +2035,12 @@
           "type": "integer",
           "description": "Number of volunteer slots (default 1)",
           "minimum": 1
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["title", "shift_date", "start_time", "end_time"],
@@ -2317,6 +2401,12 @@
         "school_slug": {
           "type": "string",
           "description": "School slug (defaults to the active school)"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["event_id", "item_id", "quantity"],
@@ -2373,6 +2463,12 @@
         "school_slug": {
           "type": "string",
           "description": "School slug (defaults to the active school)"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["event_id", "pledge_id"],
@@ -2439,6 +2535,12 @@
         "school_slug": {
           "type": "string",
           "description": "School slug (defaults to the active school)"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["event_id", "name"],
@@ -2546,6 +2648,12 @@
         "school_slug": {
           "type": "string",
           "description": "School slug (defaults to the active school)"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["event_id", "item_id"],
@@ -2595,6 +2703,12 @@
         "school_slug": {
           "type": "string",
           "description": "School slug (defaults to the active school)"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["event_id", "name"],
@@ -2665,6 +2779,12 @@
         "school_slug": {
           "type": "string",
           "description": "School slug (defaults to the active school)"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["event_id", "booth_id"],
@@ -3052,6 +3172,12 @@
           "type": "string",
           "enum": ["wallet", "card"],
           "description": "Payment for a priced program: 'wallet' debits the caller's Paxaver wallet (default), 'card' returns a paymentUrl checkout link. Ignored for free programs."
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["program_id", "student_id"],
@@ -3200,6 +3326,12 @@
         "school_slug": {
           "type": "string",
           "description": "School slug (defaults to the active school)"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["registration_id"],
@@ -3254,6 +3386,12 @@
         "school_slug": {
           "type": "string",
           "description": "School slug (defaults to the active school)"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["registration_id"],
@@ -3363,6 +3501,12 @@
           "type": "integer",
           "description": "Donation amount in cents (whole units, minimum 100)",
           "minimum": 100
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["campaign_id", "amount_cents"],
@@ -3387,6 +3531,260 @@
       "idempotentHint": false,
       "openWorldHint": false,
       "title": "Donate to Campaign"
+    }
+  },
+  {
+    "name": "get_reconciliation_summary",
+    "title": "Get Reconciliation Summary (Admin)",
+    "description": "ADMIN: Returns the school financial reconciliation for one calendar month: daily rows and month totals for revenue, program revenue, refunds, vendor cost, card fees, platform fees, donations, donation refunds and net profit. All money is integer cents in the currency field. Defaults to the current month. Requires pac_cordinator, pac_member, lunch_cordinator, or treasurer role. Read-only.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "school_slug": {
+          "type": "string",
+          "description": "School slug (defaults to the active school)"
+        },
+        "month": {
+          "type": "string",
+          "description": "Month as YYYY-MM (defaults to the current month)"
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "month": {
+          "type": "string",
+          "description": "Reported month (YYYY-MM)"
+        },
+        "currency": {
+          "type": "string",
+          "description": "ISO currency code for every *Cents field (CAD, USD or MXN)"
+        },
+        "totals": {
+          "type": "object",
+          "description": "Month totals in integer cents",
+          "properties": {
+            "revenueCents": {
+              "type": "integer"
+            },
+            "programRevenueCents": {
+              "type": "integer"
+            },
+            "refundCents": {
+              "type": "integer"
+            },
+            "vendorCostCents": {
+              "type": "integer"
+            },
+            "cardFeeCents": {
+              "type": "integer"
+            },
+            "platformFeeCents": {
+              "type": "integer"
+            },
+            "donationCents": {
+              "type": "integer"
+            },
+            "donationRefundCents": {
+              "type": "integer"
+            },
+            "netProfitCents": {
+              "type": "integer"
+            }
+          }
+        },
+        "daily": {
+          "type": "array",
+          "description": "One row per day with activity, in integer cents",
+          "items": {
+            "type": "object",
+            "properties": {
+              "date": {
+                "type": "string",
+                "description": "Day (YYYY-MM-DD)"
+              },
+              "revenueCents": {
+                "type": "integer"
+              },
+              "programRevenueCents": {
+                "type": "integer"
+              },
+              "vendorCostCents": {
+                "type": "integer"
+              },
+              "cardFeeCents": {
+                "type": "integer"
+              },
+              "orderCount": {
+                "type": "integer"
+              },
+              "donationCents": {
+                "type": "integer"
+              },
+              "netProfitCents": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "title": "Get Reconciliation Summary (Admin)"
+    }
+  },
+  {
+    "name": "get_sales_stats",
+    "title": "Get Sales Stats (Admin)",
+    "description": "ADMIN: Returns the lunch sales for one day: order count, revenue in integer cents with the currency field, items sold, distinct students, the top items (up to 20) and sales by class. Covers a single day only - there is no date range. Defaults to today. Requires pac_cordinator, pac_member, or lunch_cordinator role. Read-only.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "school_slug": {
+          "type": "string",
+          "description": "School slug (defaults to the active school)"
+        },
+        "date": {
+          "type": "string",
+          "description": "Day as YYYY-MM-DD (defaults to today)"
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "description": "Reported day (YYYY-MM-DD)"
+        },
+        "currency": {
+          "type": "string",
+          "description": "ISO currency code for every *Cents field (CAD, USD or MXN)"
+        },
+        "totalOrders": {
+          "type": "integer"
+        },
+        "totalRevenueCents": {
+          "type": "integer"
+        },
+        "itemsSold": {
+          "type": "integer",
+          "description": "Total quantity of items sold"
+        },
+        "studentCount": {
+          "type": "integer"
+        },
+        "itemBreakdown": {
+          "type": "array",
+          "description": "Top items by quantity (up to 20)",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": ["string", "null"]
+              },
+              "restaurant": {
+                "type": ["string", "null"]
+              },
+              "quantity": {
+                "type": "integer"
+              },
+              "revenueCents": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "classBreakdown": {
+          "type": "array",
+          "description": "Orders and revenue per class, most orders first",
+          "items": {
+            "type": "object",
+            "properties": {
+              "className": {
+                "type": ["string", "null"]
+              },
+              "orderCount": {
+                "type": "integer"
+              },
+              "revenueCents": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "title": "Get Sales Stats (Admin)"
+    }
+  },
+  {
+    "name": "get_meal_counts",
+    "title": "Get Meal Counts (Admin)",
+    "description": "ADMIN: Returns the lunch meal counts for one day: how many of each menu item each restaurant served. Each row has restaurantName, menuItemName and totalQuantity - the same fields as the web meal-counts report, sorted by restaurant then item name. Requires a date (YYYY-MM-DD). Requires pac_cordinator role. Read-only.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "school_slug": {
+          "type": "string",
+          "description": "School slug (defaults to the active school)"
+        },
+        "date": {
+          "type": "string",
+          "description": "Day as YYYY-MM-DD (required)"
+        }
+      },
+      "required": ["date"],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "description": "Reported day (YYYY-MM-DD)"
+        },
+        "items": {
+          "type": "array",
+          "description": "Menu-item totals for the day, sorted by restaurant then item name",
+          "items": {
+            "type": "object",
+            "properties": {
+              "restaurantName": {
+                "type": "string",
+                "description": "Restaurant that served the item"
+              },
+              "menuItemName": {
+                "type": "string",
+                "description": "Menu item name"
+              },
+              "totalQuantity": {
+                "type": "integer",
+                "description": "Total quantity served"
+              }
+            }
+          }
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "title": "Get Meal Counts (Admin)"
     }
   },
   {
@@ -3467,6 +3865,12 @@
         "tax_percent": {
           "type": "number",
           "description": "Sales tax percentage applied to orders (e.g. 5 for 5%)"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["name"],
@@ -3610,6 +4014,12 @@
         "calories": {
           "type": "integer",
           "description": "Calorie count"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["restaurant_id", "name"],
@@ -3689,6 +4099,12 @@
         "price_cents": {
           "type": "integer",
           "description": "Sale price in cents (e.g. 550 = $5.50)"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["restaurant_id", "menu_item_id"],
@@ -3741,6 +4157,12 @@
         "menu_item_id": {
           "type": "string",
           "description": "Menu item ID - from list_restaurant_menu_items"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["restaurant_id", "menu_item_id"],
@@ -3793,6 +4215,12 @@
         "available_qty": {
           "type": "integer",
           "description": "Maximum portions for the day; omit for unlimited"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["restaurant_id", "menu_item_id", "menu_date"],

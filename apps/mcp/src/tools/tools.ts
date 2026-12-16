@@ -119,6 +119,18 @@ function wrapListBody(key: string, result: ApiCallResult): void {
   if (Array.isArray(envelope?.data)) envelope.data = { [key]: envelope.data };
 }
 
+// Settlement currency per region, mirroring the backend's currencyForCountry.
+const REGION_CURRENCY: Record<string, string> = { us: 'USD', mx: 'MXN' };
+
+// Report payloads carry integer cents only; label them with the region's
+// currency. The payload is the envelope's `data` when present, else the body.
+function addCurrency(result: ApiCallResult, country: string | undefined): void {
+  if (!result.ok || !result.data || typeof result.data !== 'object') return;
+  const envelope = result.data as { data?: unknown };
+  const payload = envelope.data && typeof envelope.data === 'object' ? envelope.data : result.data;
+  (payload as Record<string, unknown>).currency = REGION_CURRENCY[country ?? 'ca'] ?? 'CAD';
+}
+
 const TOOL_SPECS: Record<string, ToolSpec> = {
   // User
   get_my_context: {
@@ -820,6 +832,32 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
       campaign_id: args.campaign_id,
       amount_cents: args.amount_cents,
     }),
+  },
+
+  // Reports (admin). Money stays integer cents; `currency` comes from the
+  // user's region, the same mapping as the backend's currencyForCountry.
+  get_reconciliation_summary: {
+    method: 'GET',
+    path: (args, ctx) =>
+      `/api/schools/${validatePathId(args.school_slug || ctx.schoolSlug, 'school_slug')}/reconciliation`,
+    query: (args) => (args.month ? { month: String(args.month) } : {}),
+    after: (result, _args, ctx) => addCurrency(result, ctx.country),
+  },
+  get_sales_stats: {
+    method: 'GET',
+    path: (args, ctx) =>
+      `/api/schools/${validatePathId(args.school_slug || ctx.schoolSlug, 'school_slug')}/sales-stats`,
+    query: (args) => (args.date ? { date: String(args.date) } : {}),
+    after: (result, _args, ctx) => addCurrency(result, ctx.country),
+  },
+  // Meal counts reads the backend's JSON export; `date` is required there.
+  // The role-gated schoolSlug query is injected by handleTool, like the other
+  // report tools.
+  get_meal_counts: {
+    method: 'GET',
+    path: '/api/exports/meal-counts.json',
+    required: ['date'],
+    query: (args) => ({ date: String(args.date) }),
   },
 
   // Restaurant
