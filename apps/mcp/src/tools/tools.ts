@@ -799,32 +799,35 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
   },
   // dailyMenuPatternSchema is camelCase; `replace` is deliberately not
   // exposed — it deletes rows, and no MCP caller asked for that (#5112).
+  // The anchors shape is checked here so a malformed call fails with
+  // -32602 naming the field instead of a generic -32603.
   schedule_menu_pattern: {
     method: 'POST',
     path: (args, ctx) =>
       `/api/schools/${validatePathId(args.school_slug ?? ctx.schoolSlug, 'schoolSlug')}/menu/daily/pattern`,
     required: ['window', 'end_date', 'anchors'],
-    body: (args) => ({
-      window: args.window,
-      endDate: args.end_date,
-      anchors: (args.anchors as Record<string, unknown>[]).map((anchor) => ({
-        date: anchor.date,
-        items: (anchor.items as Record<string, unknown>[]).map((item) => ({
-          restaurantId: item.restaurant_id,
-          menuItemId: item.menu_item_id,
-          availableQty: item.available_qty,
-          notes: item.notes,
-          orderDeadlineUtc: item.order_deadline_utc,
-        })),
-      })),
-    }),
-  },
-  // Publish takes no body — the backend publishes the resolved school's
-  // menu state once per day. The dispatcher's confirmation gate runs
-  // before this spec is reached.
-  publish_menu: {
-    method: 'POST',
-    path: (args, ctx) => `/api/schools/${validatePathId(args.school_slug ?? ctx.schoolSlug, 'schoolSlug')}/publish`,
+    body: (args) => {
+      const anchors = args.anchors;
+      if (!Array.isArray(anchors)) throw new InvalidParamsError('anchors must be an array');
+      return {
+        window: args.window,
+        endDate: args.end_date,
+        anchors: anchors.map((anchor) => {
+          const items = (anchor as Record<string, unknown> | null)?.items;
+          if (!Array.isArray(items)) throw new InvalidParamsError('anchors[].items must be an array');
+          return {
+            date: (anchor as Record<string, unknown>).date,
+            items: items.map((item) => ({
+              restaurantId: (item as Record<string, unknown>).restaurant_id,
+              menuItemId: (item as Record<string, unknown>).menu_item_id,
+              availableQty: (item as Record<string, unknown>).available_qty,
+              notes: (item as Record<string, unknown>).notes,
+              orderDeadlineUtc: (item as Record<string, unknown>).order_deadline_utc,
+            })),
+          };
+        }),
+      };
+    },
   },
 };
 

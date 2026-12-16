@@ -159,7 +159,6 @@ describe('role-gated tools refuse a school the caller does not belong to (#4128)
         anchors: [{ date: '2026-12-07', items: [{ restaurant_id: 'r1', menu_item_id: 'm1' }] }],
       },
     ],
-    ['publish_menu', { school_slug: 'school-c' }],
   ])('%s with school_slug %j is refused before any backend call', async (name, args) => {
     backendRequests.length = 0;
     const token = await makeToken('user-coord');

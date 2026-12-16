@@ -3015,53 +3015,6 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
       title: 'Schedule Menu Pattern (Admin)',
     },
   },
-  {
-    name: 'publish_menu',
-    title: 'Publish Menu (Admin)',
-    description:
-      'ADMIN: Publishes the school menu - generates cutoff reports, marks labels sent, cancels expired orders, and refreshes the calendar. Each school can publish once per day; a second publish the same day is refused. Publishing sends vendor reports and changes what parents can order, so the server requires the user to accept an explicit confirmation form before it runs - a client that cannot show the form gets an error and the user publishes in the Paxaver app. Requires pac_cordinator or lunch_cordinator role. DESTRUCTIVE, high-impact operation - confirm with the user.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        school_slug: { type: 'string', description: 'School slug (defaults to active school)' },
-      },
-      additionalProperties: false,
-    },
-    outputSchema: {
-      type: 'object',
-      properties: {
-        schoolSlug: { type: 'string', description: 'School that was published' },
-        publishedAt: { type: 'string', description: 'Publish timestamp, ISO 8601' },
-        reports: {
-          type: 'object',
-          description: 'Cutoff report generation result',
-          properties: {
-            generated: { type: 'integer' },
-            errors: { type: 'array', items: { type: 'string' } },
-          },
-        },
-        labels: {
-          type: 'object',
-          description: 'Labels-sent marking result',
-          properties: { marked: { type: 'integer' } },
-        },
-        cleanup: {
-          type: 'object',
-          description: 'Expired-order cleanup result',
-          properties: { cancelled: { type: 'integer' } },
-        },
-        calendar: { type: 'object', description: 'Calendar cache regeneration result' },
-        caches: { type: 'object', description: 'User calendar cache invalidation result' },
-      },
-    },
-    annotations: {
-      readOnlyHint: false,
-      destructiveHint: true,
-      idempotentHint: false,
-      openWorldHint: false,
-      title: 'Publish Menu (Admin)',
-    },
-  },
 ];
 
 /**

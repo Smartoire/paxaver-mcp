@@ -447,14 +447,6 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     mutates: true,
     requiresConfirmation: true,
   },
-  publish_menu: {
-    capability: null,
-    requiresEntitlement: true,
-    classifications: ['DESTRUCTIVE', 'ADMIN'],
-    requiredRoles: ['pac_cordinator', 'lunch_cordinator'],
-    mutates: true,
-    requiresConfirmation: true,
-  },
 };
 
 /**

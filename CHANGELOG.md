@@ -9,13 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Three school menu-setup admin tools for PAC/lunch coordinators:
+- Two school menu-setup admin tools for PAC/lunch coordinators:
   `copy_menu_month` copies a month of the daily menu onto the same
   weekdays of another month (skipping closed days and dates past the
-  ordering horizon), `schedule_menu_pattern` applies a recurring
-  daily/weekly/biweekly menu pattern, and `publish_menu` publishes the
-  school menu behind a server-enforced elicitation confirmation that
-  names the school, the day and the day's menu size (#5112).
+  ordering horizon), and `schedule_menu_pattern` applies a recurring
+  daily/weekly/biweekly menu pattern. Publishing the menu stays in the
+  Paxaver app: it is a high-risk action the coordinator approves there,
+  not through the chat (#5112).
 
 ### Fixed
 

@@ -94,7 +94,7 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) for the full development setup.
 
 ## Tools
 
-The server exposes 51 tools grouped into eight categories. Visibility in
+The server exposes 50 tools grouped into eight categories. Visibility in
 `tools/list` is filtered by the caller's roles; every call is re-authorized
 before dispatch, and the backend re-checks data-level access (defense-in-depth).
 
@@ -107,7 +107,7 @@ before dispatch, and the backend re-checks data-level access (defense-in-depth).
 | Sports days             | `list_sports_meets`, `get_sports_results`                                                                                                                                                                                                                                                                                  |
 | Programs                | `list_school_programs`, `register_for_program`, `cancel_program_registration`, `list_program_registrations`, `admit_program_registration`                                                                                                                                                                                  |
 | Fundraising             | `list_fundraising_campaigns`                                                                                                                                                                                                                                                                                               |
-| Restaurant / menu admin | `list_school_restaurants`, `create_school_restaurant`, `list_restaurant_menu_items`, `create_restaurant_menu_item`, `update_restaurant_menu_item`, `archive_restaurant_menu_item`, `schedule_lunch_menu_item`, `copy_menu_month`, `schedule_menu_pattern`, `publish_menu`                                                  |
+| Restaurant / menu admin | `list_school_restaurants`, `create_school_restaurant`, `list_restaurant_menu_items`, `create_restaurant_menu_item`, `update_restaurant_menu_item`, `archive_restaurant_menu_item`, `schedule_lunch_menu_item`, `copy_menu_month`, `schedule_menu_pattern`                                                                  |
 
 ### Prompts
 
@@ -136,11 +136,10 @@ follow the same pattern: `register_for_program` takes `payment_method` —
 form, while `card` returns a `paymentUrl` Stripe Checkout link and its
 `paymentStatus` stays `pending` until the payment settles.
 `list_program_registrations` rows report `paymentStatus`, `paymentMethod` and
-`paidAt`. `publish_menu` sends vendor reports, marks labels sent and cancels
-expired orders, and each school can publish once per day — the server requires
-the user to accept a confirmation form naming the school and day before it
-runs; a client that cannot show the form gets an error and the user publishes
-in the Paxaver app. `copy_menu_month` maps each source day onto the same
+`paidAt`. Publishing the menu is not an MCP tool: it sends vendor reports,
+marks labels sent and cancels expired orders, and each school can publish
+once per day, so the coordinator approves and runs it in the Paxaver app.
+`copy_menu_month` maps each source day onto the same
 weekday in the same week of the target month and skips closed days and dates
 past the ordering horizon itself, since the backend clone route checks
 neither.

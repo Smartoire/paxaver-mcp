@@ -6,10 +6,12 @@
  *   closed days and dates past the ordering horizon itself (the clone
  *   route does neither), and fans out one clone call per remaining day.
  * - schedule_menu_pattern posts the pattern in the backend's camelCase
- *   shape to /api/schools/:slug/menu/daily/pattern.
- * - publish_menu is gated by a server-enforced elicitation confirmation
- *   bound to user, tool, school, publish day and the day's menu size —
- *   no confirmation, no publish call.
+ *   shape to /api/schools/:slug/menu/daily/pattern, and a malformed
+ *   anchors argument fails with -32602 naming the field.
+ *
+ * publish_menu is deliberately not part of this set: publishing is a
+ * high-risk action that the owner requires to be approved in the Paxaver
+ * app, which the chat cannot do (#5112 review).
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -32,9 +34,6 @@ const calls: BackendCall[] = [];
 
 /** Calendar payload the stub serves for the menu calendar route. */
 let calendarPayload: Record<string, unknown> = {};
-let publishStatus = 200;
-/** Menu item count the publish gate's calendar read reports for today. */
-let todayItemCount = 0;
 
 const menuBackend = {
   async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
@@ -51,16 +50,7 @@ const menuBackend = {
     if (url.pathname === '/api/users/me/context') return mockBackend.fetch(req);
 
     if (url.pathname === '/api/schools/test-school/menu/daily/calendar') {
-      const today = new Date().toISOString().slice(0, 10);
-      const start = url.searchParams.get('startDate');
-      const end = url.searchParams.get('endDate');
-      // The publish gate reads only today; copy_menu_month reads a
-      // two-month span. Serve the configured calendar inside the range.
-      const inRange = start && end && start <= end;
-      const scoped =
-        inRange && start === end && end === today
-          ? { calendar: { [today]: { restaurantId: 'r1', items: Array(todayItemCount).fill({}) } } }
-          : { calendar: 'calendar' in calendarPayload ? calendarPayload.calendar : {} };
+      const scoped = { calendar: 'calendar' in calendarPayload ? calendarPayload.calendar : {} };
       return Response.json({
         data: {
           ...scoped,
@@ -107,41 +97,13 @@ const menuBackend = {
       });
     }
 
-    if (url.pathname === '/api/schools/test-school/publish') {
-      if (publishStatus !== 200) {
-        return Response.json(
-          { success: false, error: { code: 'CONFLICT', message: 'already published today' } },
-          { status: publishStatus },
-        );
-      }
-      return Response.json({
-        data: {
-          schoolSlug: 'test-school',
-          publishedAt: '2026-12-01T12:00:00.000Z',
-          reports: { generated: 3, errors: [] },
-          labels: { marked: 5 },
-          cleanup: { cancelled: 1 },
-          calendar: { events: 2, menuDays: 10, cdnMonths: 1 },
-          caches: { userCalendarsInvalidated: 4 },
-        },
-      });
-    }
-
     return mockBackend.fetch(req);
   },
 };
 
 const ENV = { ...TEST_ENV, PAXAVER_API_CA: menuBackend, PAXAVER_API_US: menuBackend };
-const PUBLISH_ENV = { ...ENV, INTERNAL_SERVICE_SECRET: 'test-internal-secret' };
-// TEST_ENV carries no INTERNAL_SERVICE_SECRET — the publish gate must fail closed.
-const NO_SECRET_ENV = ENV;
 
-function mcpPost(
-  name: string,
-  args: Record<string, unknown>,
-  extra: Record<string, unknown> = {},
-  env: Record<string, unknown> = ENV,
-) {
+function mcpPost(name: string, args: Record<string, unknown>, extra: Record<string, unknown> = {}) {
   return request(
     app,
     'https://mcp.paxaver.test/mcp',
@@ -155,7 +117,7 @@ function mcpPost(
         params: { name, arguments: args, ...extra },
       }),
     },
-    env,
+    ENV,
   );
 }
 
@@ -174,8 +136,6 @@ const backendCallsTo = (fragment: string) => calls.filter((c) => `${c.method} ${
 beforeEach(() => {
   calls.length = 0;
   calendarPayload = {};
-  publishStatus = 200;
-  todayItemCount = 0;
 });
 
 describe('copy_menu_month', () => {
@@ -328,115 +288,20 @@ describe('schedule_menu_pattern', () => {
     const items = (call?.body?.anchors as Array<{ items: Record<string, unknown>[] }>)?.[0]?.items ?? [];
     expect(items).toEqual([{ restaurantId: 'r1', menuItemId: 'm1' }]);
   });
-});
-
-describe('publish_menu', () => {
-  const publishCalls = () => backendCallsTo('/publish');
-
-  async function askPublishConfirmation(args: Record<string, unknown> = {}): Promise<string> {
-    const res = await mcpPost('publish_menu', args, { _meta: ELICIT_META }, PUBLISH_ENV);
-    const json = (await res.json()) as {
-      result?: { resultType?: string; requestState?: string; inputRequests?: Record<string, unknown> };
-    };
-    expect(json.result?.resultType).toBe('input_required');
-    return json.result?.requestState ?? '';
-  }
-
-  it('refuses without elicitation support — no publish call', async () => {
-    const res = await mcpPost('publish_menu', {}, {}, PUBLISH_ENV);
-    const err = await rpcError(res);
-    expect(err.code).toBe(-32602);
-    expect(err.message).toMatch(/Paxaver app/i);
-    expect(publishCalls()).toHaveLength(0);
-  });
-
-  it('asks for confirmation naming the school and day — no publish yet', async () => {
-    todayItemCount = 4;
-    const res = await mcpPost('publish_menu', {}, { _meta: ELICIT_META }, PUBLISH_ENV);
-    const json = (await res.json()) as {
-      result?: {
-        resultType?: string;
-        inputRequests?: Record<string, { params?: { message?: string; requestedSchema?: unknown } }>;
-      };
-    };
-    expect(json.result?.resultType).toBe('input_required');
-    const req = json.result?.inputRequests?.confirm_publish;
-    expect(req?.params?.message).toContain('test-school');
-    expect(req?.params?.message).toContain('4 menu items');
-    expect(req?.params?.requestedSchema).toMatchObject({ required: ['confirm'] });
-    expect(publishCalls()).toHaveLength(0);
-  });
-
-  it('an accepted confirmation publishes once', async () => {
-    const requestState = await askPublishConfirmation();
-    const res = await mcpPost(
-      'publish_menu',
-      {},
-      {
-        _meta: ELICIT_META,
-        requestState,
-        inputResponses: { confirm_publish: { action: 'accept', content: { confirm: true } } },
-      },
-      PUBLISH_ENV,
-    );
-    expect(res.status).toBe(200);
-    const out = await toolData(res);
-    expect(out.schoolSlug).toBe('test-school');
-    expect(out.cleanup).toMatchObject({ cancelled: 1 });
-    expect(publishCalls()).toHaveLength(1);
-    expect(publishCalls()[0]?.method).toBe('POST');
-  });
 
   it.each([
-    ['a declined confirmation', { confirm_publish: { action: 'decline' } }],
-    ['an accept without confirm: true', { confirm_publish: { action: 'accept', content: { confirm: false } } }],
-    ['a retry with no response', undefined],
-  ])('%s does not publish', async (_label, inputResponses) => {
-    const requestState = await askPublishConfirmation();
-    const res = await mcpPost('publish_menu', {}, { _meta: ELICIT_META, requestState, inputResponses }, PUBLISH_ENV);
-    expect((await rpcError(res)).code).toBe(-32602);
-    expect(publishCalls()).toHaveLength(0);
-  });
-
-  it('a confirmation does not survive a change in the day’s menu size', async () => {
-    const requestState = await askPublishConfirmation();
-    todayItemCount = 9; // the calendar read now reports a different count
-    const res = await mcpPost(
-      'publish_menu',
-      {},
-      {
-        _meta: ELICIT_META,
-        requestState,
-        inputResponses: { confirm_publish: { action: 'accept', content: { confirm: true } } },
-      },
-      PUBLISH_ENV,
-    );
-    expect((await rpcError(res)).code).toBe(-32602);
-    expect(publishCalls()).toHaveLength(0);
-  });
-
-  it('fails closed when the server has no signing secret', async () => {
-    const res = await mcpPost('publish_menu', {}, { _meta: ELICIT_META }, NO_SECRET_ENV);
+    ['anchors as a string', '2026-12-07'],
+    ['an anchor without items', [{ date: '2026-12-07' }]],
+    ['an anchor with items as a string', [{ date: '2026-12-07', items: 'm1' }]],
+  ])('rejects %s with -32602 and no backend call', async (_label, anchors) => {
+    const res = await mcpPost('schedule_menu_pattern', {
+      window: 'weekly',
+      end_date: '2026-12-31',
+      anchors,
+    });
     const err = await rpcError(res);
     expect(err.code).toBe(-32602);
-    expect(err.message).toMatch(/Paxaver app/i);
-    expect(publishCalls()).toHaveLength(0);
-  });
-
-  it('surfaces the backend once-per-day conflict', async () => {
-    publishStatus = 409;
-    const requestState = await askPublishConfirmation();
-    publishStatus = 409;
-    const res = await mcpPost(
-      'publish_menu',
-      {},
-      {
-        _meta: ELICIT_META,
-        requestState,
-        inputResponses: { confirm_publish: { action: 'accept', content: { confirm: true } } },
-      },
-      PUBLISH_ENV,
-    );
-    expect((await rpcError(res)).code).toBe(-32003);
+    expect(err.message).toMatch(/anchors/);
+    expect(backendCallsTo('/menu/daily/pattern')).toHaveLength(0);
   });
 });

@@ -125,7 +125,6 @@ describe('tool → backend contract', () => {
       'cancel_program_registration',
       'pay_lunch_order_draft',
       'archive_restaurant_menu_item',
-      'publish_menu',
     ]);
 
     const toolNames = new Set(ALL_TOOLS.map((tool) => tool.name));
@@ -196,7 +195,6 @@ describe('tool → backend contract', () => {
       schedule_lunch_menu_item: false,
       copy_menu_month: true,
       schedule_menu_pattern: true,
-      publish_menu: false,
     };
     expect(Object.fromEntries(ALL_TOOLS.map((tool) => [tool.name, tool.annotations?.idempotentHint]))).toEqual(
       expected,

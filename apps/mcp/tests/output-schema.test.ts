@@ -146,8 +146,8 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
   ],
   [
     /^\/api\/schools\/[^/]+\/menu\/daily\/calendar$/,
-    // copy_menu_month and the publish_menu gate read the menu calendar;
-    // an empty calendar yields an empty (but schema-valid) copy.
+    // copy_menu_month reads the menu calendar; an empty calendar yields
+    // an empty (but schema-valid) copy.
     {
       calendar: {},
       closedDays: {},
@@ -274,8 +274,8 @@ const fixtureBackend = {
 
 const ENV = {
   ...TEST_ENV,
-  // publish_menu's confirmation state must be signed with the
-  // server-only secret (#5112) — same posture as paid registrations.
+  // Paid-registration confirmations must be signed with the server-only
+  // secret (#4737) — same posture as the wallet charges.
   INTERNAL_SERVICE_SECRET: 'test-internal-secret',
   PAXAVER_API_CA: fixtureBackend,
   PAXAVER_API_US: fixtureBackend,
@@ -361,31 +361,7 @@ describe('tool outputSchema contract', () => {
       expect(validate([])).toBe(false);
 
       const token = name === 'sign_out' ? SIGNOUT_TOKEN : FULL_TOKEN;
-      let callParams: Json = { name, arguments: sampleArgs(tool) };
-      if (name === 'publish_menu') {
-        // publish_menu is gated by a server-enforced confirmation
-        // elicitation (#5112): run the accept round-trip so the call
-        // reaches the backend like a confirmed client would.
-        const ask = await rpc(
-          'tools/call',
-          {
-            name,
-            arguments: {},
-            _meta: { 'io.modelcontextprotocol/clientCapabilities': { elicitation: { form: {} } } },
-          },
-          2,
-          token,
-        );
-        const requestState = (ask.result as { requestState?: string } | undefined)?.requestState;
-        expect(requestState, 'publish_menu should ask for confirmation').toBeTruthy();
-        callParams = {
-          name,
-          arguments: {},
-          _meta: { 'io.modelcontextprotocol/clientCapabilities': { elicitation: { form: {} } } },
-          requestState,
-          inputResponses: { confirm_publish: { action: 'accept', content: { confirm: true } } },
-        };
-      }
+      const callParams: Json = { name, arguments: sampleArgs(tool) };
       const json = await rpc('tools/call', callParams, 2, token);
       expect(json.error, JSON.stringify(json.error)).toBeUndefined();
       const result = json.result as { structuredContent?: unknown; content?: unknown[] };

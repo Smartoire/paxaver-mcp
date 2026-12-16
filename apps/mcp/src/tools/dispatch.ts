@@ -21,18 +21,11 @@ import { getToolPolicy } from '../lib/policies.js';
 import { regionBaseUrl } from '../lib/regions.js';
 import { ALL_TOOLS } from '../schemas.js';
 import type { ApiCallResult } from '../api/client.js';
-import { callPaxaverApi } from '../api/client.js';
 import type { DispatchContext, RpcId } from './shared.js';
-import { InvalidParamsError, validatePathId } from './shared.js';
+import { InvalidParamsError } from './shared.js';
 import { coerceOutput } from './coerce.js';
 import { handleTool, requiredArgsFor } from './tools.js';
-import {
-  applyElicitedArgs,
-  buildInputRequired,
-  confirmMenuPublish,
-  confirmPaidRegistration,
-  missingRequiredArgs,
-} from './elicitation.js';
+import { applyElicitedArgs, buildInputRequired, confirmPaidRegistration, missingRequiredArgs } from './elicitation.js';
 import type { ElicitationContext } from './elicitation.js';
 
 function toolResult(id: RpcId, data: unknown): Response {
@@ -305,49 +298,6 @@ async function gatePaidProgramRegistration(
   );
 }
 
-/**
- * Menu-publish gate (#5112): publish sends vendor cutoff reports, marks
- * labels sent and cancels expired orders, and the school can publish once
- * per day — the requiresConfirmation flag in tools/list is advisory, so
- * the user must accept a form elicitation first. The confirmation names
- * the school, the UTC publish day and how many items are scheduled for
- * that day; the state binds all of it. An unreadable menu count fails
- * closed — the user can publish in the Paxaver app instead.
- */
-async function gateMenuPublish(
-  id: RpcId,
-  args: Record<string, unknown>,
-  ctx: AppVariables,
-  env: Env,
-  elicitation: ElicitationContext,
-  correlationId?: string,
-): Promise<Response | null> {
-  const slug = validatePathId(args.school_slug ?? ctx.schoolSlug, 'schoolSlug');
-  const today = new Date().toISOString().slice(0, 10);
-  const calendar = await callPaxaverApi(env, ctx, {
-    method: 'GET',
-    path: `/api/schools/${slug}/menu/daily/calendar`,
-    query: { startDate: today, endDate: today },
-    correlationId,
-  });
-  if (!calendar.ok) {
-    const err = apiErrorToMcp(calendar.status);
-    return toolError(id, err.code, err.message);
-  }
-  const payload = ((calendar.data as { data?: unknown })?.data ?? calendar.data ?? {}) as {
-    calendar?: Record<string, { items?: unknown }>;
-  };
-  const day = payload.calendar?.[today];
-  const menuItemCount = Array.isArray(day?.items) ? day.items.length : 0;
-  return confirmMenuPublish(
-    id,
-    { tool: 'publish_menu', schoolSlug: slug, date: today, menuItemCount },
-    ctx,
-    env,
-    elicitation,
-  );
-}
-
 export async function dispatchTool(
   c: DispatchContext,
   name: string,
@@ -394,11 +344,6 @@ export async function dispatchTool(
       const gate = await gatePaidProgramRegistration(id, args, ctx, env, elicitation);
       if (gate) return gate;
     }
-    if (name === 'publish_menu') {
-      const gate = await gateMenuPublish(id, args, ctx, env, elicitation, correlationId);
-      if (gate) return gate;
-    }
-
     const result: ApiCallResult | undefined = await handleTool({
       env,
       ctx,
