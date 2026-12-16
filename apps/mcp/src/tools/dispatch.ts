@@ -52,7 +52,12 @@ function walletTopUpMessage(env: Env, ctx: AppVariables): string {
   return `Insufficient wallet balance. Top up at ${url}, then retry this tool.`;
 }
 
-const WALLET_CHARGE_TOOLS = new Set(['pay_lunch_order_draft', 'register_for_event', 'register_for_program']);
+const WALLET_CHARGE_TOOLS = new Set([
+  'pay_lunch_order_draft',
+  'change_lunch_order',
+  'register_for_event',
+  'register_for_program',
+]);
 
 // Draft create/update and the event-contribution writes surface the
 // backend's validation message: a missing required choice group names the
@@ -63,6 +68,7 @@ const WALLET_CHARGE_TOOLS = new Set(['pay_lunch_order_draft', 'register_for_even
 const VALIDATION_MESSAGE_TOOLS = new Set([
   'create_lunch_order_draft',
   'update_lunch_order_draft',
+  'change_lunch_order',
   'pledge_event_contribution',
   'cancel_my_contribution',
   'create_event_contribution_item',
@@ -125,6 +131,23 @@ function assistantConsentMessage(result: ApiCallResult, name: string, args: Reco
       : '';
   return `${base}${ref}`;
 }
+
+// change_lunch_order refusals name their reason in the backend error code;
+// relay a clear message instead of the generic conflict text. The PAYMENT_*
+// codes mean a card checkout started before the wallet-only contract — the
+// user finishes or cancels it in the Paxaver app; the link never crosses MCP.
+const CHANGE_ORDER_CONFLICTS: Record<string, string> = {
+  ORDER_FROZEN: 'Orders for that menu date are past the ordering deadline and can no longer be changed.',
+  LABELS_SENT: 'Order labels have already been sent, so this order can no longer be changed.',
+  ORDER_NOT_FINALIZED: 'Only a finalized order can be changed; use update_lunch_order_draft for a draft.',
+  ORDER_CANCELLING: 'This order is being changed or cancelled right now. Reload it and try again.',
+  ORDER_CONFLICT: 'This order is being changed or cancelled right now. Reload it and try again.',
+  ORDER_PENDING: 'The order change is still being recorded. Try again in a moment.',
+  PAYMENT_IN_PROGRESS:
+    'A payment for this order change is still in progress. Finish or cancel it in the Paxaver app, then try again.',
+  PAYMENT_VERIFY_FAILED:
+    'The payment for this order change could not be verified. Finish or cancel it in the Paxaver app, then try again.',
+};
 
 // JSON with sorted object keys, so equal arguments give equal text.
 function canonicalJson(value: unknown): string {
@@ -361,6 +384,14 @@ export async function dispatchTool(
     if (!result.ok) {
       const consentMessage = assistantConsentMessage(result, name, args);
       if (consentMessage) return toolError(id, -32602, consentMessage);
+      if (name === 'change_lunch_order') {
+        const code = backendError(result.data)?.code;
+        if (code === 'INSUFFICIENT_BALANCE') {
+          return toolError(id, -32602, walletTopUpMessage(env, ctx));
+        }
+        const conflict = code ? CHANGE_ORDER_CONFLICTS[code] : undefined;
+        if (conflict) return toolError(id, -32003, conflict);
+      }
       // Wallet-charging tools are wallet-only: an insufficient-balance
       // rejection must direct the user to top up in the panel — the
       // card-payment link is never surfaced through MCP.
@@ -395,6 +426,22 @@ export async function dispatchTool(
       ('paymentUrl' in data || (data as Record<string, unknown>).status === 'awaiting_payment')
     ) {
       return toolError(id, -32602, walletTopUpMessage(env, ctx));
+    }
+
+    // Same card-checkout guard for order changes: a backend that does not
+    // yet honor walletOnly can return awaiting_payment with a Stripe link.
+    // Never relay it — the pending change is finished in the Paxaver app.
+    if (
+      name === 'change_lunch_order' &&
+      typeof data === 'object' &&
+      data !== null &&
+      ('paymentUrl' in data || (data as Record<string, unknown>).status === 'awaiting_payment')
+    ) {
+      return toolError(
+        id,
+        -32602,
+        'A card payment for this order change is pending. Finish or cancel it in the Paxaver app, then try again.',
+      );
     }
 
     return toolResult(id, data);

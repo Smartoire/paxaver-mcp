@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `change_lunch_order` changes a finalized lunch order before the ordering
+  freeze. It takes the complete replacement item list, reprices it
+  server-side, and settles the signed wallet difference — wallet-only,
+  with backend-confirmed price deltas once the backend confirmation flow
+  ships.
+
 ### Fixed
 
 - Corrected public capability copy: the connector registers for school events,

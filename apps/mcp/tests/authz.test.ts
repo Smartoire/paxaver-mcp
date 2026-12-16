@@ -14,11 +14,11 @@ import {
 } from '../src/lib/policies.js';
 
 describe('Authorization policy', () => {
-  it('canonical catalog exposes exactly 48 tools, 28 parent-visible', () => {
-    expect(ALL_TOOLS.length).toBe(48);
+  it('canonical catalog exposes exactly 49 tools, 29 parent-visible', () => {
+    expect(ALL_TOOLS.length).toBe(49);
     const parent = { isPlatformAdmin: false, permissions: [] };
     const parentVisible = ALL_TOOLS.filter((t) => canSeeTool(t.name, parent));
-    expect(parentVisible.length).toBe(28);
+    expect(parentVisible.length).toBe(29);
   });
 
   it('every canonical tool has a policy entry', () => {
@@ -87,6 +87,9 @@ describe('Authorization policy', () => {
   it('financial tools are classified FINANCIAL + require confirmation', () => {
     expect(getToolPolicy('pay_lunch_order_draft')?.classifications).toContain('FINANCIAL');
     expect(getToolPolicy('pay_lunch_order_draft')?.requiresConfirmation).toBe(true);
+    expect(getToolPolicy('change_lunch_order')?.classifications).toContain('FINANCIAL');
+    expect(getToolPolicy('change_lunch_order')?.requiresConfirmation).toBe(true);
+    expect(getToolPolicy('change_lunch_order')?.mutates).toBe(true);
     expect(getToolPolicy('register_for_event')?.classifications).toContain('FINANCIAL');
     expect(getToolPolicy('register_for_program')?.classifications).toContain('FINANCIAL');
     expect(getToolPolicy('register_for_program')?.requiresConfirmation).toBe(true);

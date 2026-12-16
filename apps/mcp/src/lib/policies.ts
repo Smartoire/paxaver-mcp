@@ -119,6 +119,14 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     mutates: true,
     requiresConfirmation: true,
   },
+  change_lunch_order: {
+    capability: 'ai_write',
+    requiresEntitlement: true,
+    classifications: ['FINANCIAL', 'WRITE'],
+    requiredRoles: [],
+    mutates: true,
+    requiresConfirmation: true,
+  },
 
   // --- Events ---
   list_school_events: {

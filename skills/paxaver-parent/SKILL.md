@@ -17,6 +17,7 @@ Call `get_my_context` first. This returns the user's active school, students, an
 - "Order lunch for Emma" → Call `get_my_context`, ask which student and date if needed, then build the draft flow: `get_lunch_menu`, `create_lunch_order_draft`, confirm the total, then `pay_lunch_order_draft`.
 - "Check wallet balance" → Call `get_my_wallet_balance`.
 - "Show my orders" → Call `list_my_lunch_orders` (filter by `month` or `menu_date` if needed).
+- "Change Emma's lunch order" → Call `list_my_lunch_orders` for the order ID and its current items, build the COMPLETE replacement `items` list (copy unchanged lines exactly, use `get_lunch_menu` for the order's menu date for new items), confirm the change and the price difference with the user, then call `change_lunch_order`. Only before the ordering freeze; drafts use `update_lunch_order_draft`.
 - "What events are coming up?" → Call `list_school_events`.
 - "Sports day results" → Call `list_sports_meets`, then `get_sports_results` with the meet ID. Student names may be masked — the backend shows a name only with the student's consent or for the caller's own child.
 - "How is the school fundraiser doing?" → Call `list_fundraising_campaigns`.
