@@ -61,6 +61,17 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     mutates: false,
     requiresConfirmation: false,
   },
+  // Staff read of the school's pending wallet approvals — the same queue
+  // the /<slug>/financial page renders. Gated to the two sign-off roles;
+  // approving stays a human action in the Paxaver app.
+  list_pending_approvals: {
+    capability: null,
+    requiresEntitlement: false,
+    classifications: ['READ', 'ADMIN', 'PRIVACY_SENSITIVE'],
+    requiredRoles: ['pac_cordinator', 'treasurer'],
+    mutates: false,
+    requiresConfirmation: false,
+  },
 
   // --- Orders ---
   list_my_lunch_orders: {
