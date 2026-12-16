@@ -15,7 +15,7 @@ import {
 
 describe('Authorization policy', () => {
   it('canonical catalog exposes exactly 55 tools, 31 parent-visible', () => {
-    expect(ALL_TOOLS.length).toBe(55);
+    expect(ALL_TOOLS.length).toBe(59);
     const parent = { isPlatformAdmin: false, permissions: [] };
     const parentVisible = ALL_TOOLS.filter((t) => canSeeTool(t.name, parent));
     expect(parentVisible.length).toBe(31);

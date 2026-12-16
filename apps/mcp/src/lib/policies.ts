@@ -261,6 +261,42 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     requiresConfirmation: true,
   },
 
+  // --- Volunteer coordination ---
+  // The backend volunteer roster/request routes accept pac_cordinator
+  // only — event_cordinator is refused there, so it is not listed here.
+  list_shift_signups: {
+    capability: null,
+    requiresEntitlement: false,
+    classifications: ['READ', 'ADMIN', 'PRIVACY_SENSITIVE'],
+    requiredRoles: ['pac_cordinator'],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  check_in_volunteer: {
+    capability: 'ai_write',
+    requiresEntitlement: true,
+    classifications: ['WRITE', 'ADMIN'],
+    requiredRoles: ['pac_cordinator'],
+    mutates: true,
+    requiresConfirmation: true,
+  },
+  list_volunteer_requests: {
+    capability: null,
+    requiresEntitlement: false,
+    classifications: ['READ', 'ADMIN', 'PRIVACY_SENSITIVE'],
+    requiredRoles: ['pac_cordinator'],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  decide_volunteer_request: {
+    capability: 'ai_write',
+    requiresEntitlement: true,
+    classifications: ['WRITE', 'ADMIN'],
+    requiredRoles: ['pac_cordinator'],
+    mutates: true,
+    requiresConfirmation: true,
+  },
+
   // --- Event contributions ---
   list_event_contributions: {
     capability: 'view_events',
