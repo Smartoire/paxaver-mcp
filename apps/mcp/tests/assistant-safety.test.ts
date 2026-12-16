@@ -104,6 +104,12 @@ describe('child assistant credential', () => {
     expect(backendCalls.some((c) => c.includes('/api/lunch/orders/draft'))).toBe(false);
   });
 
+  it('refuses get_quick_picks before it reaches the backend', async () => {
+    const res = await callTool('get_quick_picks', {}, CHILD_TOKEN);
+    expect((await rpcError(res)).code).toBe(-32603);
+    expect(backendCalls.some((c) => c.includes('/quick-picks'))).toBe(false);
+  });
+
   it('refuses a write tool reached through a legacy alias', async () => {
     const res = await callTool('finalize_order', { order_id: 'draft-1' }, CHILD_TOKEN);
     const err = await rpcError(res);

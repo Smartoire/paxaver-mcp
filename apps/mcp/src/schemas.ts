@@ -374,6 +374,92 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
       title: 'List My Notifications',
     },
   },
+  {
+    name: 'list_pending_approvals',
+    title: 'List Pending Approvals (Admin)',
+    description:
+      "ADMIN: Read-only list of the school's pending wallet approvals - cash and adjustment requests waiting for the dual Treasurer + PAC Coordinator sign-off, the same queue the school's financial page in the Paxaver app shows. Each row carries the amount, requester and target display names, per-line items, which confirmations are already in, and flags marking rows the caller recorded or that move the caller's own wallet (the backend refuses those confirmations). approveUrl is the deep link to the pending-approvals section of the school's financial page - approving or rejecting is always a human action there; no MCP tool can do it, by design (maker/checker control stays human). Requires pac_cordinator or treasurer role. Defaults to the active school; pass school_slug for another school the caller belongs to.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        school_slug: { type: 'string', description: 'School slug (defaults to the active school)' },
+      },
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        approvals: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string', description: 'Approval ID' },
+              transactionType: {
+                type: 'string',
+                description: 'Wallet transaction type the approval covers (e.g. cash_in, cash_out, adjustment)',
+              },
+              amountCents: { type: 'integer', description: 'Approved amount in cents' },
+              description: { type: ['string', 'null'], description: 'Request description' },
+              status: { type: 'string', description: "Approval status - 'pending' for every row" },
+              requestedAt: { type: 'string', description: 'ISO timestamp the request was submitted' },
+              requesterName: { type: 'string', description: 'Display name of the user who recorded the request' },
+              targetName: { type: 'string', description: 'Display name of the wallet owner the request moves' },
+              requesterIsCaller: {
+                type: 'boolean',
+                description: 'True when the caller recorded this request - the backend refuses their confirmation',
+              },
+              targetIsCaller: {
+                type: 'boolean',
+                description:
+                  "True when the request moves the caller's own wallet - the backend refuses their confirmation",
+              },
+              callerIsItemTarget: {
+                type: 'boolean',
+                description: 'True when a batch line credits the caller - the backend refuses their confirmation',
+              },
+              itemCount: { type: 'integer', description: 'Number of line items (1 for a single-wallet request)' },
+              items: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    amountCents: { type: 'integer', description: 'Line amount in cents' },
+                    note: { type: ['string', 'null'], description: 'Optional line note' },
+                    targetName: { type: 'string', description: 'Display name of the wallet owner for this line' },
+                  },
+                },
+                description: 'Line items of a batch approval',
+              },
+              treasurerConfirmed: { type: 'boolean', description: 'Whether a Treasurer already signed off' },
+              coordinatorConfirmed: { type: 'boolean', description: 'Whether a PAC Coordinator already signed off' },
+              treasurerConfirmerName: {
+                type: ['string', 'null'],
+                description: 'Display name of the Treasurer who confirmed; null until then',
+              },
+              coordinatorConfirmerName: {
+                type: ['string', 'null'],
+                description: 'Display name of the Coordinator who confirmed; null until then',
+              },
+            },
+          },
+          description: 'Pending approvals at the school, newest first',
+        },
+        approveUrl: {
+          type: 'string',
+          description:
+            "Deep link to the school's financial page in the Paxaver app at the pending-approvals section - approving or rejecting happens there as a human action; no MCP tool can approve",
+        },
+      },
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'List Pending Approvals (Admin)',
+    },
+  },
   // --- Orders ---
 
   {
@@ -667,6 +753,62 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
       idempotentHint: true,
       openWorldHint: false,
       title: 'Get Lunch Menu',
+    },
+  },
+  {
+    name: 'get_quick_picks',
+    title: 'Get Quick Picks',
+    description:
+      'Read-only. Returns the lunch items and choices the student usually orders (last 90 days), plus the item and date keys that already have an order in the window, so the agent can suggest a repeat order. It does not copy an order, create a draft or charge anything.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        student_id: {
+          type: 'string',
+          description: 'Student ID (must be your own student; from get_my_context); defaults to their only student',
+        },
+        school_slug: {
+          type: 'string',
+          description: 'School slug (from get_my_context); defaults to the active school',
+        },
+        start_date: {
+          type: 'string',
+          format: 'date',
+          description: 'First day of the window, YYYY-MM-DD; defaults to today',
+        },
+        end_date: {
+          type: 'string',
+          format: 'date',
+          description: 'Last day of the window, YYYY-MM-DD; defaults to 13 days after start_date',
+        },
+      },
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        remembered: {
+          type: 'object',
+          description: 'Remembered choices per menu item ID',
+        },
+        usualItemIds: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Menu item IDs the student orders most often',
+        },
+        orderedItemKeys: {
+          type: 'array',
+          items: { type: 'string' },
+          description: "Items already ordered in the window, as 'YYYY-MM-DD|menuItemId'",
+        },
+      },
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Get Quick Picks',
     },
   },
   {
@@ -1702,6 +1844,173 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
       idempotentHint: false,
       openWorldHint: false,
       title: 'Create Volunteer Shift (Admin)',
+    },
+  },
+  {
+    name: 'list_shift_signups',
+    title: 'List Shift Signups (Admin)',
+    description:
+      'ADMIN: Read-only signup roster for one school - every volunteer signup with the shift title, date and times, the volunteer name, status and check-in time. The signup id feeds check_in_volunteer. Contact details, internal user ids and signup notes are intentionally not included - this is the minimum a coordinator needs to staff a shift. Paginate with per_page and offset; hasMore says whether another page exists. Requires pac_cordinator role. Get shift context from get_school_event or list_school_events.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        school_slug: { type: 'string', description: 'School slug (defaults to the active school)' },
+        per_page: {
+          type: 'integer',
+          description: 'Page size, 1-100 (default 50)',
+          minimum: 1,
+          maximum: 100,
+        },
+        offset: { type: 'integer', description: 'Rows to skip for the next page (default 0)', minimum: 0 },
+      },
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        signups: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string', description: 'Signup ID - input to check_in_volunteer' },
+              shiftId: { type: 'string', description: 'Volunteer shift the signup is for' },
+              shiftTitle: { type: ['string', 'null'], description: 'Volunteer shift title' },
+              shiftDate: { type: ['string', 'null'], description: 'Shift date, YYYY-MM-DD' },
+              startTime: { type: ['string', 'null'], description: 'Shift start time, HH:MM' },
+              endTime: { type: ['string', 'null'], description: 'Shift end time, HH:MM' },
+              volunteerName: { type: ['string', 'null'], description: 'Volunteer display name' },
+              status: { type: 'string', description: 'Signup status (signed_up, checked_in, cancelled)' },
+              checkedInAt: {
+                type: ['string', 'null'],
+                description: 'ISO timestamp the volunteer was checked in; null until then',
+              },
+            },
+          },
+          description: 'Volunteer signups at the school, ordered by shift date and time',
+        },
+        hasMore: { type: 'boolean', description: 'Whether more pages exist' },
+        perPage: { type: 'integer', description: 'Page size applied' },
+      },
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'List Shift Signups (Admin)',
+    },
+  },
+  {
+    name: 'check_in_volunteer',
+    title: 'Check In Volunteer (Admin)',
+    description:
+      'ADMIN: Marks one volunteer signup as checked in - use signup ids from list_shift_signups. Only signups in signed_up status can be checked in; a repeat call on an already-checked-in signup is rejected by the backend, so accidental double-calls do not corrupt state. Requires pac_cordinator role. WRITE - confirm the volunteer before checking in.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        signup_id: { type: 'string', description: 'Signup ID - from list_shift_signups' },
+        school_slug: { type: 'string', description: 'School slug (defaults to the active school)' },
+      },
+      required: ['signup_id'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Checked-in signup ID' },
+        status: { type: 'string', description: "Signup status ('checked_in')" },
+      },
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: 'Check In Volunteer (Admin)',
+    },
+  },
+  {
+    name: 'list_volunteer_requests',
+    title: 'List Volunteer Requests (Admin)',
+    description:
+      'ADMIN: Read-only list of volunteer requests for one school - who asked to volunteer, the event they asked about, the request status (pending, approved, rejected) and when it was made. Pending requests sort first. The request id feeds decide_volunteer_request. Contact details and internal user ids are intentionally not included. Paginate with per_page and offset; hasMore says whether another page exists. Requires pac_cordinator role.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        school_slug: { type: 'string', description: 'School slug (defaults to the active school)' },
+        per_page: {
+          type: 'integer',
+          description: 'Page size, 1-100 (default 50)',
+          minimum: 1,
+          maximum: 100,
+        },
+        offset: { type: 'integer', description: 'Rows to skip for the next page (default 0)', minimum: 0 },
+      },
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        requests: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string', description: 'Request ID - input to decide_volunteer_request' },
+              eventId: { type: ['string', 'null'], description: 'Event the request is for' },
+              eventName: { type: ['string', 'null'], description: 'Event name' },
+              status: { type: 'string', description: 'Request status (pending, approved, rejected)' },
+              createdAt: { type: ['string', 'null'], description: 'ISO timestamp the request was made' },
+              volunteerName: { type: ['string', 'null'], description: 'Volunteer display name' },
+            },
+          },
+          description: 'Volunteer requests at the school, pending first',
+        },
+        hasMore: { type: 'boolean', description: 'Whether more pages exist' },
+        perPage: { type: 'integer', description: 'Page size applied' },
+      },
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'List Volunteer Requests (Admin)',
+    },
+  },
+  {
+    name: 'decide_volunteer_request',
+    title: 'Decide Volunteer Request (Admin)',
+    description:
+      'ADMIN: Approves or rejects one pending volunteer request - use request ids from list_volunteer_requests. A request that is no longer pending is rejected by the backend, so accidental double-calls do not corrupt state; the decision is recorded in the school audit log. Requires pac_cordinator role. WRITE - confirm the volunteer and the decision with the user before calling.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        volunteer_request_id: { type: 'string', description: 'Request ID - from list_volunteer_requests' },
+        status: {
+          type: 'string',
+          enum: ['approved', 'rejected'],
+          description: 'Decision: approve or reject the pending request',
+        },
+        school_slug: { type: 'string', description: 'School slug (defaults to the active school)' },
+      },
+      required: ['volunteer_request_id', 'status'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Decided request ID' },
+        status: { type: 'string', description: "Request status after the decision ('approved' or 'rejected')" },
+      },
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: 'Decide Volunteer Request (Admin)',
     },
   },
 

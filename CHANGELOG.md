@@ -15,6 +15,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   confirmation relays to the backend confirm endpoint; the server never
   confirms by itself. New read-only `get_confirmation_status` tool reports a
   pending confirmation's outcome.
+- `get_quick_picks` (read) returns a student's usual lunch items and remembered
+  choices for a date window (default: today plus 13 days).
+- Volunteer coordination tools for PAC coordinators (#5113):
+  `list_shift_signups` reads the school's signup roster (names, shift
+  details, status, check-in time), `check_in_volunteer` marks a signup
+  checked in, `list_volunteer_requests` lists volunteer requests
+  (pending first), and `decide_volunteer_request` approves or rejects a
+  pending request. All four require the
+  `pac_cordinator` role; roster reads strip internal user ids and notes.
 - `get_my_calendar` returns the caller's calendar for one month (`month`,
   `YYYY-MM`, default current month) and `list_my_notifications` returns their
   recent notifications (`limit`, 1-100). Both are own-data reads, hidden from
@@ -23,6 +32,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Lunch draft items accept `selected_toppings` (topping names from
   `get_lunch_menu`) on `create_lunch_order_draft` and `update_lunch_order_draft`.
   The backend prices them.
+- `list_pending_approvals` lists the school's pending wallet approvals — the
+  same dual Treasurer + PAC Coordinator sign-off queue the financial page
+  shows — with an `approveUrl` deep link to approve in the Paxaver app.
+  Approving stays a human action; no approve or reject tool exists (#5114).
 - `donate_to_campaign` tool: debits the caller's wallet for a fundraising
   campaign (`campaign_id` from `list_fundraising_campaigns`, `amount_cents`
   of at least 100) after the same server-side confirmation form the paid
