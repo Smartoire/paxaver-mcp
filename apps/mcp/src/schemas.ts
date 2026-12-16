@@ -1709,6 +1709,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               sortOrder: { type: 'integer', description: 'Display order' },
               status: { type: 'string', description: 'Booth status (active, closed)' },
             },
+            // listContributionBooths selects these columns on every row.
+            required: ['id', 'name', 'sortOrder', 'status'],
           },
           description: 'Contribution booths on the event',
         },
@@ -1733,6 +1735,18 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               sortOrder: { type: 'integer', description: 'Display order' },
               status: { type: 'string', description: 'Item status (open, filled, closed)' },
             },
+            // listContributionItems selects these columns on every row.
+            required: [
+              'id',
+              'boothId',
+              'name',
+              'description',
+              'unit',
+              'quantityNeeded',
+              'pledgedQty',
+              'sortOrder',
+              'status',
+            ],
           },
           description: 'Contribution items on the event, in display order',
         },
@@ -1749,10 +1763,14 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               createdAt: { type: 'string', description: 'When the pledge was made' },
               updatedAt: { type: 'string', description: 'When the pledge was last changed' },
             },
+            // listUserContributionPledges selects these columns on every row.
+            required: ['id', 'itemId', 'quantity', 'note', 'status', 'createdAt', 'updatedAt'],
           },
           description: "Caller's own active pledges on this event",
         },
       },
+      // The route always returns all three keys (results || [] on empty).
+      required: ['booths', 'items', 'myPledges'],
     },
     annotations: {
       readOnlyHint: true,
@@ -1789,6 +1807,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               sortOrder: { type: 'integer', description: 'Display order' },
               status: { type: 'string', description: 'Booth status (active, closed, cancelled)' },
             },
+            // listContributionBooths selects these columns on every row.
+            required: ['id', 'name', 'sortOrder', 'status'],
           },
           description: 'Contribution booths on the event, including cancelled ones',
         },
@@ -1826,14 +1846,33 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                     createdAt: { type: 'string', description: 'When the pledge was made' },
                     updatedAt: { type: 'string', description: 'When the pledge was last changed' },
                   },
+                  // The route attaches a pledges array to every item and the
+                  // MCP mapper writes all eight keys on each pledge.
+                  required: ['id', 'itemId', 'quantity', 'note', 'status', 'pledgerName', 'createdAt', 'updatedAt'],
                 },
                 description: 'Active pledges on this item',
               },
             },
+            // listContributionItems selects these columns on every row, and
+            // the route attaches pledges to every item.
+            required: [
+              'id',
+              'boothId',
+              'name',
+              'description',
+              'unit',
+              'quantityNeeded',
+              'pledgedQty',
+              'sortOrder',
+              'status',
+              'pledges',
+            ],
           },
           description: 'Contribution items on the event, including cancelled ones',
         },
       },
+      // The route always returns both keys (results || [] on empty).
+      required: ['booths', 'items'],
     },
     annotations: {
       readOnlyHint: true,
@@ -1874,6 +1913,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         quantity: { type: 'integer', description: 'Quantity pledged' },
         status: { type: 'string', description: 'Pledge status (pledged)' },
       },
+      // The route returns these keys literally (userId stays undeclared).
+      required: ['id', 'itemId', 'eventId', 'quantity', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -1907,6 +1948,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         id: { type: 'string', description: 'Cancelled pledge ID' },
         status: { type: 'string', description: 'Pledge status (cancelled)' },
       },
+      // The route returns { id, status: 'cancelled' } literally.
+      required: ['id', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -1960,6 +2003,19 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         sortOrder: { type: 'integer', description: 'Display order' },
         status: { type: 'string', description: "Item status ('open')" },
       },
+      // The route returns all ten keys literally.
+      required: [
+        'id',
+        'eventId',
+        'boothId',
+        'name',
+        'description',
+        'unit',
+        'quantityNeeded',
+        'pledgedQty',
+        'sortOrder',
+        'status',
+      ],
     },
     annotations: {
       readOnlyHint: false,
@@ -2008,6 +2064,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         updated: { type: 'boolean', description: 'Whether any field was changed' },
         itemId: { type: 'string', description: 'Updated item ID' },
       },
+      // The route returns { updated, itemId } literally.
+      required: ['updated', 'itemId'],
     },
     annotations: {
       readOnlyHint: false,
@@ -2045,6 +2103,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         sortOrder: { type: 'integer', description: 'Display order' },
         status: { type: 'string', description: "Booth status ('active')" },
       },
+      // The route returns all five keys literally.
+      required: ['id', 'eventId', 'name', 'sortOrder', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -2082,6 +2142,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         updated: { type: 'boolean', description: 'Whether any field was changed' },
         boothId: { type: 'string', description: 'Updated booth ID' },
       },
+      // The route returns { updated, boothId } literally.
+      required: ['updated', 'boothId'],
     },
     annotations: {
       readOnlyHint: false,

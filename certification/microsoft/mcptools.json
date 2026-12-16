@@ -1949,7 +1949,8 @@
                 "type": "string",
                 "description": "Booth status (active, closed)"
               }
-            }
+            },
+            "required": ["id", "name", "sortOrder", "status"]
           },
           "description": "Contribution booths on the event"
         },
@@ -1994,7 +1995,18 @@
                 "type": "string",
                 "description": "Item status (open, filled, closed)"
               }
-            }
+            },
+            "required": [
+              "id",
+              "boothId",
+              "name",
+              "description",
+              "unit",
+              "quantityNeeded",
+              "pledgedQty",
+              "sortOrder",
+              "status"
+            ]
           },
           "description": "Contribution items on the event, in display order"
         },
@@ -2031,11 +2043,13 @@
                 "type": "string",
                 "description": "When the pledge was last changed"
               }
-            }
+            },
+            "required": ["id", "itemId", "quantity", "note", "status", "createdAt", "updatedAt"]
           },
           "description": "Caller's own active pledges on this event"
         }
-      }
+      },
+      "required": ["booths", "items", "myPledges"]
     },
     "annotations": {
       "readOnlyHint": true,
@@ -2088,7 +2102,8 @@
                 "type": "string",
                 "description": "Booth status (active, closed, cancelled)"
               }
-            }
+            },
+            "required": ["id", "name", "sortOrder", "status"]
           },
           "description": "Contribution booths on the event, including cancelled ones"
         },
@@ -2170,15 +2185,29 @@
                       "type": "string",
                       "description": "When the pledge was last changed"
                     }
-                  }
+                  },
+                  "required": ["id", "itemId", "quantity", "note", "status", "pledgerName", "createdAt", "updatedAt"]
                 },
                 "description": "Active pledges on this item"
               }
-            }
+            },
+            "required": [
+              "id",
+              "boothId",
+              "name",
+              "description",
+              "unit",
+              "quantityNeeded",
+              "pledgedQty",
+              "sortOrder",
+              "status",
+              "pledges"
+            ]
           },
           "description": "Contribution items on the event, including cancelled ones"
         }
-      }
+      },
+      "required": ["booths", "items"]
     },
     "annotations": {
       "readOnlyHint": true,
@@ -2244,7 +2273,8 @@
           "type": "string",
           "description": "Pledge status (pledged)"
         }
-      }
+      },
+      "required": ["id", "itemId", "eventId", "quantity", "status"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -2288,7 +2318,8 @@
           "type": "string",
           "description": "Pledge status (cancelled)"
         }
-      }
+      },
+      "required": ["id", "status"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -2386,7 +2417,19 @@
           "type": "string",
           "description": "Item status ('open')"
         }
-      }
+      },
+      "required": [
+        "id",
+        "eventId",
+        "boothId",
+        "name",
+        "description",
+        "unit",
+        "quantityNeeded",
+        "pledgedQty",
+        "sortOrder",
+        "status"
+      ]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -2461,7 +2504,8 @@
           "type": "string",
           "description": "Updated item ID"
         }
-      }
+      },
+      "required": ["updated", "itemId"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -2522,7 +2566,8 @@
           "type": "string",
           "description": "Booth status ('active')"
         }
-      }
+      },
+      "required": ["id", "eventId", "name", "sortOrder", "status"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -2580,7 +2625,8 @@
           "type": "string",
           "description": "Updated booth ID"
         }
-      }
+      },
+      "required": ["updated", "boothId"]
     },
     "annotations": {
       "readOnlyHint": false,

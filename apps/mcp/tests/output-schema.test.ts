@@ -233,6 +233,71 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
       },
     ],
   ],
+  // Event contributions (#4623): booths and items carry the SELECT columns
+  // from events-repository.ts; the parent view adds the caller's pledges,
+  // the staff roster adds every pledge with the pledger's name.
+  [
+    /^\/api\/events\/[^/]+\/contributions\/manage$/,
+    {
+      booths: [{ id: 'booth-1', name: 'Fixture booth', sortOrder: 0, status: 'active' }],
+      items: [
+        {
+          id: 'item-1',
+          boothId: 'booth-1',
+          name: 'Fixture item',
+          description: null,
+          unit: 'item',
+          quantityNeeded: 10,
+          pledgedQty: 2,
+          sortOrder: 0,
+          status: 'open',
+          pledges: [
+            {
+              id: 'pledge-1',
+              itemId: 'item-1',
+              userId: 'user-2',
+              quantity: 2,
+              note: null,
+              status: 'pledged',
+              pledgerName: 'Fixture Parent',
+              createdAt: '2026-11-01T10:00:00Z',
+              updatedAt: '2026-11-01T10:00:00Z',
+            },
+          ],
+        },
+      ],
+    },
+  ],
+  [
+    /^\/api\/events\/[^/]+\/contributions$/,
+    {
+      booths: [{ id: 'booth-1', name: 'Fixture booth', sortOrder: 0, status: 'active' }],
+      items: [
+        {
+          id: 'item-1',
+          boothId: 'booth-1',
+          name: 'Fixture item',
+          description: null,
+          unit: 'item',
+          quantityNeeded: 10,
+          pledgedQty: 2,
+          sortOrder: 0,
+          status: 'open',
+        },
+      ],
+      myPledges: [
+        {
+          id: 'pledge-1',
+          itemId: 'item-1',
+          quantity: 2,
+          note: null,
+          status: 'pledged',
+          createdAt: '2026-11-01T10:00:00Z',
+          updatedAt: '2026-11-01T10:00:00Z',
+        },
+      ],
+    },
+  ],
   [
     /^\/api\/sports\/meets\/[^/]+\/board$/,
     {
@@ -415,6 +480,50 @@ const fixtureBackend = {
           status: 'open',
         },
       });
+    }
+    // Contribution write routes answer with the literal shapes their backend
+    // handlers return (apps/backend routes/events/contributions.ts).
+    if (req.method === 'POST' && /^\/api\/events\/[^/]+\/contributions\/[^/]+\/pledges$/.test(url.pathname)) {
+      return Response.json({
+        data: {
+          id: 'pledge-1',
+          itemId: 'item-1',
+          eventId: 'event-1',
+          userId: 'user-1',
+          quantity: 1,
+          status: 'pledged',
+        },
+      });
+    }
+    if (req.method === 'POST' && /^\/api\/events\/[^/]+\/contributions\/pledges\/[^/]+\/cancel$/.test(url.pathname)) {
+      return Response.json({ data: { id: 'pledge-1', status: 'cancelled' } });
+    }
+    if (req.method === 'POST' && /^\/api\/events\/[^/]+\/contributions\/items$/.test(url.pathname)) {
+      return Response.json({
+        data: {
+          id: 'item-1',
+          eventId: 'event-1',
+          boothId: null,
+          name: 'Fixture item',
+          description: null,
+          unit: 'item',
+          quantityNeeded: null,
+          pledgedQty: 0,
+          sortOrder: 0,
+          status: 'open',
+        },
+      });
+    }
+    if (req.method === 'PATCH' && /^\/api\/events\/[^/]+\/contributions\/items\/[^/]+$/.test(url.pathname)) {
+      return Response.json({ data: { updated: true, itemId: 'item-1' } });
+    }
+    if (req.method === 'POST' && /^\/api\/events\/[^/]+\/contributions\/booths$/.test(url.pathname)) {
+      return Response.json({
+        data: { id: 'booth-1', eventId: 'event-1', name: 'Fixture booth', sortOrder: 0, status: 'active' },
+      });
+    }
+    if (req.method === 'PATCH' && /^\/api\/events\/[^/]+\/contributions\/booths\/[^/]+$/.test(url.pathname)) {
+      return Response.json({ data: { updated: true, boothId: 'booth-1' } });
     }
     if (req.method === 'GET') {
       const match = LIST_FIXTURES.find(([pattern]) => pattern.test(url.pathname));
