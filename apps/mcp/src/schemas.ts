@@ -2265,6 +2265,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
             status: { type: 'string', description: 'Meet status (draft, open, closed)' },
             eventId: { type: ['string', 'null'], description: 'Linked school event ID' },
           },
+          required: ['id', 'name', 'status', 'eventId'],
           description: 'The sports meet',
         },
         teams: {
@@ -2277,6 +2278,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               kind: { type: 'string', description: 'Team kind (class, house, custom)' },
               pointsTotal: { type: 'integer', description: 'Total points across all activities' },
             },
+            required: ['id', 'name', 'kind', 'pointsTotal'],
           },
           description: 'Teams in the meet with their points totals',
         },
@@ -2322,6 +2324,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                           description: "Entrant name per the caller's access - null when masked",
                         },
                       },
+                      required: ['id', 'studentId', 'teamId', 'bibNumber', 'isGuest', 'displayName'],
                       description: 'The entrant; null for team-level results',
                     },
                     team: {
@@ -2333,14 +2336,18 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                       description: 'Team the result belongs to; null for participant-only results',
                     },
                   },
+                  // The board builds every key on each result (null when unset).
+                  required: ['id', 'place', 'scoreValue', 'points', 'participant', 'team'],
                 },
                 description: 'Results recorded for this activity',
               },
             },
+            required: ['id', 'name', 'type', 'scoring', 'startsAt', 'venue', 'results'],
           },
           description: 'Activities in the meet, each with its recorded results',
         },
       },
+      required: ['meet', 'teams', 'activities'],
     },
     annotations: {
       readOnlyHint: true,

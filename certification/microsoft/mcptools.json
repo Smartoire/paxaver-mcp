@@ -2763,6 +2763,7 @@
               "description": "Linked school event ID"
             }
           },
+          "required": ["id", "name", "status", "eventId"],
           "description": "The sports meet"
         },
         "teams": {
@@ -2786,7 +2787,8 @@
                 "type": "integer",
                 "description": "Total points across all activities"
               }
-            }
+            },
+            "required": ["id", "name", "kind", "pointsTotal"]
           },
           "description": "Teams in the meet with their points totals"
         },
@@ -2868,6 +2870,7 @@
                           "description": "Entrant name per the caller's access - null when masked"
                         }
                       },
+                      "required": ["id", "studentId", "teamId", "bibNumber", "isGuest", "displayName"],
                       "description": "The entrant; null for team-level results"
                     },
                     "team": {
@@ -2884,15 +2887,18 @@
                       },
                       "description": "Team the result belongs to; null for participant-only results"
                     }
-                  }
+                  },
+                  "required": ["id", "place", "scoreValue", "points", "participant", "team"]
                 },
                 "description": "Results recorded for this activity"
               }
-            }
+            },
+            "required": ["id", "name", "type", "scoring", "startsAt", "venue", "results"]
           },
           "description": "Activities in the meet, each with its recorded results"
         }
-      }
+      },
+      "required": ["meet", "teams", "activities"]
     },
     "annotations": {
       "readOnlyHint": true,
