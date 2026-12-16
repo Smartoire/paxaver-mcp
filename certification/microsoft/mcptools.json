@@ -4240,12 +4240,7 @@
         },
         "audience": {
           "type": "string",
-          "enum": [
-            "all_families",
-            "grade_division",
-            "event_registrants",
-            "volunteers"
-          ],
+          "enum": ["all_families", "grade_division", "event_registrants", "volunteers"],
           "description": "Who receives it"
         },
         "grade_or_division": {
