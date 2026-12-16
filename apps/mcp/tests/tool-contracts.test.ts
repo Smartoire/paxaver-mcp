@@ -216,6 +216,9 @@ describe('tool → backend contract', () => {
       cancel_program_registration: false,
       admit_program_registration: false,
       list_fundraising_campaigns: true,
+      get_reconciliation_summary: true,
+      get_sales_stats: true,
+      get_meal_counts: true,
       donate_to_campaign: false,
       list_school_restaurants: true,
       create_school_restaurant: false,
@@ -269,6 +272,85 @@ describe('tool → backend contract', () => {
     expect(`${c?.method} ${c?.path}`).toBe('GET /api/schools/test-school/menu/daily/calendar');
     expect(c?.query.get('year')).toBe('2026');
     expect(c?.query.get('month')).toBe('10');
+  });
+
+  it('get_reconciliation_summary hits /api/schools/:slug/reconciliation with month', async () => {
+    const c = await callTool('get_reconciliation_summary', { school_slug: 'test-school', month: '2026-11' });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/schools/test-school/reconciliation');
+    expect(c?.query.get('month')).toBe('2026-11');
+  });
+
+  it('get_sales_stats hits /api/schools/:slug/sales-stats with date', async () => {
+    const c = await callTool('get_sales_stats', { date: '2026-11-02' });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/schools/test-school/sales-stats');
+    expect(c?.query.get('date')).toBe('2026-11-02');
+  });
+
+  it('get_meal_counts hits /api/exports/meal-counts.json with date and schoolSlug', async () => {
+    const c = await callTool('get_meal_counts', { date: '2026-11-02' });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/exports/meal-counts.json');
+    expect(c?.query.get('date')).toBe('2026-11-02');
+    expect(c?.query.get('schoolSlug')).toBe('test-school');
+  });
+
+  it('get_meal_counts requires date', async () => {
+    const res = await postTool('get_meal_counts', {});
+    const json = (await res.json()) as { error: { code: number; message: string } };
+    expect(json.error.code).toBe(-32602);
+    expect(json.error.message).toContain('date');
+    expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
+  });
+
+  it('report tools pass the payload through and label it with the user region currency', async () => {
+    const reportBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        const path = new URL(req.url).pathname;
+        if (path.endsWith('/reconciliation')) {
+          return Response.json({
+            data: {
+              month: '2026-11',
+              daily: [{ date: '2026-11-02', revenueCents: 1250, netProfitCents: 900 }],
+              totals: { revenueCents: 1250, netProfitCents: 900 },
+            },
+          });
+        }
+        if (path.endsWith('/sales-stats')) {
+          return Response.json({ data: { date: '2026-11-02', totalOrders: 2, totalRevenueCents: 1100 } });
+        }
+        return mockBackend.fetch(req);
+      },
+    };
+    // The user's country comes from /me/context, so the context served for
+    // a token of any region reports the given country.
+    const withCountry = (country: string) => ({
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        if (new URL(req.url).pathname !== '/api/users/me/context') return reportBackend.fetch(req);
+        const payload = (await (await mockBackend.fetch(req)).json()) as { data: Record<string, unknown> };
+        return Response.json({ ...payload, data: { ...payload.data, country } });
+      },
+    });
+    // The tool's backend is the user's region binding; the context binding
+    // reports that region.
+    const REGION_BINDING = { ca: 'PAXAVER_API_CA', us: 'PAXAVER_API_US', mx: 'PAXAVER_API_MX' } as const;
+    for (const [country, currency] of [
+      ['ca', 'CAD'],
+      ['us', 'USD'],
+      ['mx', 'MXN'],
+    ] as const) {
+      const env = { ...ENV, PAXAVER_API_CA: withCountry(country), [REGION_BINDING[country]]: reportBackend };
+      const rec = await postTool('get_reconciliation_summary', { month: '2026-11' }, env);
+      const recBody = (await rec.json()) as { result: { structuredContent: Record<string, unknown> } };
+      expect(recBody.result.structuredContent).toMatchObject({
+        month: '2026-11',
+        currency,
+        totals: { revenueCents: 1250, netProfitCents: 900 },
+      });
+      const sales = await postTool('get_sales_stats', {}, env);
+      const salesBody = (await sales.json()) as { result: { structuredContent: Record<string, unknown> } };
+      expect(salesBody.result.structuredContent).toMatchObject({ totalRevenueCents: 1100, currency });
+    }
   });
 
   describe('multi-school parent', () => {
