@@ -234,11 +234,11 @@ const PAID_STATE_KIND = 'paid_registration';
 
 export interface PaidRegistration {
   /** Charging tool — the confirmation state is bound to it. */
-  tool: 'register_for_event' | 'register_for_program';
-  /** Priced item id (event or program). */
+  tool: 'register_for_event' | 'register_for_program' | 'donate_to_campaign';
+  /** Priced item id (event, program or campaign). */
   itemId: string;
   itemName: string;
-  /** Singular unit noun for the confirmation text ('ticket', 'registration'). */
+  /** Singular unit noun for the confirmation text ('ticket', 'registration', 'donation'). */
   unit: string;
   quantity: number;
   totalCents: number;
@@ -247,8 +247,9 @@ export interface PaidRegistration {
 }
 
 /**
- * Server-side confirmation gate for a paid registration (#3805 events,
- * #4634 programs). The requiresConfirmation flag in tools/list is
+ * Server-side confirmation gate for a wallet charge (#3805 events,
+ * #4634 programs, #5105 campaign donations). The requiresConfirmation
+ * flag in tools/list is
  * advisory, so text that reaches the model (for example an event
  * description or a program name) could otherwise make it charge the
  * wallet without the user. Before the charge, the user must accept a
@@ -273,7 +274,7 @@ export async function confirmPaidRegistration(
   // (#4737). Without it there is no safe key, so fail closed; the
   // fallback stays for the missing-arguments flow.
   if (!env.INTERNAL_SERVICE_SECRET) {
-    throw new InvalidParamsError('Paid registration cannot be confirmed on this server. Register in the Paxaver app.');
+    throw new InvalidParamsError('This charge cannot be confirmed on this server. Finish it in the Paxaver app.');
   }
   const state = elicitation.requestState;
   const parsed = await verifyState(state, ctx, env);
@@ -297,7 +298,7 @@ export async function confirmPaidRegistration(
       parsed.exp < Date.now()
     ) {
       throw new InvalidParamsError(
-        `The charge confirmation expired or does not match this registration. Call ${reg.tool} again.`,
+        `The charge confirmation expired or does not match this charge. Call ${reg.tool} again.`,
       );
     }
     const responses = elicitation.inputResponses;
@@ -307,12 +308,12 @@ export async function confirmPaidRegistration(
     const content =
       result.content && typeof result.content === 'object' ? (result.content as Record<string, unknown>) : {};
     if (result.action === 'accept' && content.confirm === true) return null;
-    throw new InvalidParamsError('The user did not confirm the charge. Nothing was registered.');
+    throw new InvalidParamsError('The user did not confirm the charge. Nothing was charged.');
   }
 
   if (!elicitation.form) {
     throw new InvalidParamsError(
-      'Paid registration needs the user to confirm the charge in the client, and this client cannot show the confirmation form. Register in the Paxaver app.',
+      'This charge needs the user to confirm the total in the client, and this client cannot show the confirmation form. Finish it in the Paxaver app.',
     );
   }
 
