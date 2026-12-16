@@ -2830,6 +2830,238 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
       title: 'Schedule Lunch Menu Item (Admin)',
     },
   },
+  {
+    name: 'copy_menu_month',
+    title: 'Copy Menu Month (Admin)',
+    description:
+      'ADMIN: Copies a month of the daily lunch menu to another month ("set up December like November"). Each source day that has menu items maps to the same weekday in the same week of the target month; target days that are closed or past the ordering horizon are skipped and reported, and items already on a target day are left alone, so a retry is safe. Requires pac_cordinator or lunch_cordinator role. WRITE - confirm with the user. Review either month first with get_lunch_menu (month argument) and get IDs from list_school_restaurants and list_restaurant_menu_items.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        school_slug: { type: 'string', description: 'School slug (defaults to active school)' },
+        source_month: {
+          type: 'string',
+          pattern: '^\\d{4}-\\d{2}$',
+          description: 'Month to copy the menu from, YYYY-MM',
+        },
+        target_month: {
+          type: 'string',
+          pattern: '^\\d{4}-\\d{2}$',
+          description: 'Month to copy the menu into, YYYY-MM',
+        },
+        restaurant_id: {
+          type: 'string',
+          description: "Copy only this restaurant's items - from list_school_restaurants; omit for all restaurants",
+        },
+      },
+      required: ['source_month', 'target_month'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        schoolSlug: { type: 'string', description: 'School the copy ran for' },
+        sourceMonth: { type: 'string', description: 'Source month, YYYY-MM' },
+        targetMonth: { type: 'string', description: 'Target month, YYYY-MM' },
+        results: {
+          type: 'array',
+          description: 'One entry per copied source day',
+          items: {
+            type: 'object',
+            properties: {
+              sourceDate: { type: 'string', description: 'Source menu date, YYYY-MM-DD' },
+              targetDate: { type: 'string', description: 'Target menu date, YYYY-MM-DD' },
+              created: { type: 'integer', description: 'Menu rows created on the target date' },
+              skipped: { type: 'integer', description: 'Source rows already on the target date' },
+            },
+          },
+        },
+        skipped: {
+          type: 'array',
+          description: 'Source days not copied, with the reason',
+          items: {
+            type: 'object',
+            properties: {
+              sourceDate: { type: 'string', description: 'Source menu date, YYYY-MM-DD' },
+              targetDate: { type: ['string', 'null'], description: 'Mapped target date, or null when none exists' },
+              reason: {
+                type: 'string',
+                description: 'no_matching_date, closed_day or beyond_ordering_horizon',
+              },
+            },
+          },
+        },
+        failed: {
+          type: 'array',
+          description: 'Source days whose clone call failed; safe to retry',
+          items: {
+            type: 'object',
+            properties: {
+              sourceDate: { type: 'string' },
+              targetDate: { type: 'string' },
+              status: { type: 'integer', description: 'Backend HTTP status' },
+            },
+          },
+        },
+        totals: {
+          type: 'object',
+          properties: {
+            created: { type: 'integer', description: 'Total menu rows created' },
+            skipped: { type: 'integer', description: 'Total rows already present on target dates' },
+            failed: { type: 'integer', description: 'Clone calls that failed' },
+          },
+        },
+      },
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Copy Menu Month (Admin)',
+    },
+  },
+  {
+    name: 'schedule_menu_pattern',
+    title: 'Schedule Menu Pattern (Admin)',
+    description:
+      'ADMIN: Applies a recurring lunch menu pattern - each anchor date repeats at the window interval (daily, weekly or biweekly) through end_date. The backend skips closed days and dates beyond the ordering horizon and reports them, leaves identical rows unchanged, and updates only the fields each item provides. There is no replace mode: rows outside the pattern are never deleted. Requires pac_cordinator or lunch_cordinator role. WRITE - confirm with the user. Get restaurant_id from list_school_restaurants and menu_item_id from list_restaurant_menu_items.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        school_slug: { type: 'string', description: 'School slug (defaults to active school)' },
+        window: {
+          type: 'string',
+          enum: ['daily', 'weekly', 'biweekly'],
+          description: 'Repeat interval: every day, every week, or every two weeks from each anchor date',
+        },
+        end_date: {
+          type: 'string',
+          pattern: '^\\d{4}-\\d{2}-\\d{2}$',
+          description: 'Last date the pattern applies to, YYYY-MM-DD',
+        },
+        anchors: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 10,
+          description: 'Anchor dates with their menu items; each repeats at the window interval. Dates must be unique.',
+          items: {
+            type: 'object',
+            properties: {
+              date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'Anchor date, YYYY-MM-DD' },
+              items: {
+                type: 'array',
+                minItems: 1,
+                maxItems: 50,
+                items: {
+                  type: 'object',
+                  properties: {
+                    restaurant_id: { type: 'string', description: 'Restaurant ID - from list_school_restaurants' },
+                    menu_item_id: { type: 'string', description: 'Menu item ID - from list_restaurant_menu_items' },
+                    available_qty: {
+                      type: 'integer',
+                      description: 'Maximum portions per day; omit for unlimited',
+                    },
+                    notes: { type: 'string', description: 'Note stored on the daily-menu row' },
+                    order_deadline_utc: {
+                      type: 'string',
+                      description: 'Order deadline for the day, ISO 8601 with offset',
+                    },
+                  },
+                  required: ['restaurant_id', 'menu_item_id'],
+                  additionalProperties: false,
+                },
+              },
+            },
+            required: ['date', 'items'],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ['window', 'end_date', 'anchors'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        window: { type: 'string', description: 'Applied repeat interval' },
+        endDate: { type: 'string', description: 'Pattern end date, YYYY-MM-DD' },
+        datesWritten: { type: 'integer', description: 'Dates that received at least one write' },
+        created: { type: 'integer', description: 'Menu rows created' },
+        updated: { type: 'integer', description: 'Existing rows updated' },
+        unchanged: { type: 'integer', description: 'Rows already matching the pattern' },
+        skippedClosed: {
+          type: 'array',
+          description: 'Dates skipped because the school is closed',
+          items: { type: 'object' },
+        },
+        skippedBeyondHorizon: {
+          type: 'array',
+          description: 'Dates skipped because they are past the ordering horizon',
+          items: { type: 'string' },
+        },
+        perDate: {
+          type: 'array',
+          description: 'Per-date created/updated/unchanged counts',
+          items: { type: 'object' },
+        },
+      },
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Schedule Menu Pattern (Admin)',
+    },
+  },
+  {
+    name: 'publish_menu',
+    title: 'Publish Menu (Admin)',
+    description:
+      'ADMIN: Publishes the school menu - generates cutoff reports, marks labels sent, cancels expired orders, and refreshes the calendar. Each school can publish once per day; a second publish the same day is refused. Publishing sends vendor reports and changes what parents can order, so the server requires the user to accept an explicit confirmation form before it runs - a client that cannot show the form gets an error and the user publishes in the Paxaver app. Requires pac_cordinator or lunch_cordinator role. DESTRUCTIVE, high-impact operation - confirm with the user.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        school_slug: { type: 'string', description: 'School slug (defaults to active school)' },
+      },
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        schoolSlug: { type: 'string', description: 'School that was published' },
+        publishedAt: { type: 'string', description: 'Publish timestamp, ISO 8601' },
+        reports: {
+          type: 'object',
+          description: 'Cutoff report generation result',
+          properties: {
+            generated: { type: 'integer' },
+            errors: { type: 'array', items: { type: 'string' } },
+          },
+        },
+        labels: {
+          type: 'object',
+          description: 'Labels-sent marking result',
+          properties: { marked: { type: 'integer' } },
+        },
+        cleanup: {
+          type: 'object',
+          description: 'Expired-order cleanup result',
+          properties: { cancelled: { type: 'integer' } },
+        },
+        calendar: { type: 'object', description: 'Calendar cache regeneration result' },
+        caches: { type: 'object', description: 'User calendar cache invalidation result' },
+      },
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: 'Publish Menu (Admin)',
+    },
+  },
 ];
 
 /**

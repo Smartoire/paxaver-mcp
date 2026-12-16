@@ -16,6 +16,7 @@ import { regionBaseUrl } from '../lib/regions.js';
 import type { ToolHandlerArgs } from './shared.js';
 import { requireArgs, validatePathId, InvalidParamsError } from './shared.js';
 import { signOut } from './sign-out.js';
+import { copyMenuMonth } from './menu-setup.js';
 
 type Args = Record<string, unknown>;
 
@@ -796,11 +797,45 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
       availableQty: args.available_qty,
     }),
   },
+  // dailyMenuPatternSchema is camelCase; `replace` is deliberately not
+  // exposed — it deletes rows, and no MCP caller asked for that (#5112).
+  schedule_menu_pattern: {
+    method: 'POST',
+    path: (args, ctx) =>
+      `/api/schools/${validatePathId(args.school_slug ?? ctx.schoolSlug, 'schoolSlug')}/menu/daily/pattern`,
+    required: ['window', 'end_date', 'anchors'],
+    body: (args) => ({
+      window: args.window,
+      endDate: args.end_date,
+      anchors: (args.anchors as Record<string, unknown>[]).map((anchor) => ({
+        date: anchor.date,
+        items: (anchor.items as Record<string, unknown>[]).map((item) => ({
+          restaurantId: item.restaurant_id,
+          menuItemId: item.menu_item_id,
+          availableQty: item.available_qty,
+          notes: item.notes,
+          orderDeadlineUtc: item.order_deadline_utc,
+        })),
+      })),
+    }),
+  },
+  // Publish takes no body — the backend publishes the resolved school's
+  // menu state once per day. The dispatcher's confirmation gate runs
+  // before this spec is reached.
+  publish_menu: {
+    method: 'POST',
+    path: (args, ctx) => `/api/schools/${validatePathId(args.school_slug ?? ctx.schoolSlug, 'schoolSlug')}/publish`,
+  },
+};
+
+/** Required MCP argument names for tools without a ToolSpec entry. */
+const CUSTOM_REQUIRED_ARGS: Record<string, string[]> = {
+  copy_menu_month: ['source_month', 'target_month'],
 };
 
 /** Required MCP argument names for a canonical tool ([] when none). */
 export function requiredArgsFor(name: string): string[] {
-  return TOOL_SPECS[name]?.required ?? [];
+  return TOOL_SPECS[name]?.required ?? CUSTOM_REQUIRED_ARGS[name] ?? [];
 }
 
 export async function handleTool({
@@ -814,6 +849,9 @@ export async function handleTool({
   // sign_out talks to the regional auth server, not the backend API — it
   // has no ToolSpec entry.
   if (name === 'sign_out') return signOut(env, ctx);
+  // copy_menu_month fans out to one calendar read plus one clone call per
+  // menu day — too much orchestration for the spec table.
+  if (name === 'copy_menu_month') return copyMenuMonth(env, ctx, args, correlationId);
   const spec = TOOL_SPECS[name];
   if (!spec) return undefined;
   if (spec.required) requireArgs(args, ...spec.required);

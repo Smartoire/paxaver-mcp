@@ -17,6 +17,9 @@ Call `get_my_context` first. This returns the user's active school, roles, and p
 - "List menu items" → Call `list_restaurant_menu_items`.
 - "Create a menu item" → Call `create_restaurant_menu_item`.
 - "Set the daily menu" → Call `schedule_lunch_menu_item`.
+- "Copy last month's menu to this month" → Call `copy_menu_month` with `source_month` and `target_month` (YYYY-MM); review either month first with `get_lunch_menu` (`month` argument).
+- "Apply a weekly/biweekly lunch pattern" → Call `schedule_menu_pattern` with `window`, `end_date` and `anchors`.
+- "Publish the menu" → Call `publish_menu`; the user must accept the server's confirmation form — publishing sends vendor reports and cancels expired orders, and each school can publish once per day.
 - "View orders" → Call `list_my_lunch_orders` with `menu_date` for a day or `month` for a month.
 - "Create an event" → Call `create_school_event`.
 - "Update an event" → Call `update_school_event` with the event ID.

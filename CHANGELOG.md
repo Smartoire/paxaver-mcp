@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Three school menu-setup admin tools for PAC/lunch coordinators:
+  `copy_menu_month` copies a month of the daily menu onto the same
+  weekdays of another month (skipping closed days and dates past the
+  ordering horizon), `schedule_menu_pattern` applies a recurring
+  daily/weekly/biweekly menu pattern, and `publish_menu` publishes the
+  school menu behind a server-enforced elicitation confirmation that
+  names the school, the day and the day's menu size (#5112).
+
 ### Fixed
 
 - Corrected public capability copy: the connector registers for school events,

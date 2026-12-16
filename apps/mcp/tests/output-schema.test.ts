@@ -145,6 +145,22 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
     ],
   ],
   [
+    /^\/api\/schools\/[^/]+\/menu\/daily\/calendar$/,
+    // copy_menu_month and the publish_menu gate read the menu calendar;
+    // an empty calendar yields an empty (but schema-valid) copy.
+    {
+      calendar: {},
+      closedDays: {},
+      orderingWindow: {
+        minLeadDays: 0,
+        minDate: null,
+        maxDate: null,
+        orderingPaused: false,
+        timezone: 'America/Toronto',
+      },
+    },
+  ],
+  [
     /^\/api\/restaurants\/[^/]+\/items$/,
     [
       {
@@ -258,6 +274,9 @@ const fixtureBackend = {
 
 const ENV = {
   ...TEST_ENV,
+  // publish_menu's confirmation state must be signed with the
+  // server-only secret (#5112) — same posture as paid registrations.
+  INTERNAL_SERVICE_SECRET: 'test-internal-secret',
   PAXAVER_API_CA: fixtureBackend,
   PAXAVER_API_US: fixtureBackend,
   PAXAVER_API_MX: fixtureBackend,
@@ -292,6 +311,10 @@ function sampleArgs(tool: ToolEntry): Json {
   for (const name of tool.inputSchema.required ?? []) {
     if (name === 'student_id') args[name] = 'student-1';
     else if (name === 'school_slug') args[name] = 'test-school';
+    // Real months — 'fixture-1' fails copy_menu_month's YYYY-MM check, and
+    // the two must differ.
+    else if (name === 'source_month') args[name] = '2026-11';
+    else if (name === 'target_month') args[name] = '2026-12';
     else args[name] = sampleValue(tool.inputSchema.properties[name] ?? {});
   }
   return args;
@@ -338,7 +361,32 @@ describe('tool outputSchema contract', () => {
       expect(validate([])).toBe(false);
 
       const token = name === 'sign_out' ? SIGNOUT_TOKEN : FULL_TOKEN;
-      const json = await rpc('tools/call', { name, arguments: sampleArgs(tool) }, 2, token);
+      let callParams: Json = { name, arguments: sampleArgs(tool) };
+      if (name === 'publish_menu') {
+        // publish_menu is gated by a server-enforced confirmation
+        // elicitation (#5112): run the accept round-trip so the call
+        // reaches the backend like a confirmed client would.
+        const ask = await rpc(
+          'tools/call',
+          {
+            name,
+            arguments: {},
+            _meta: { 'io.modelcontextprotocol/clientCapabilities': { elicitation: { form: {} } } },
+          },
+          2,
+          token,
+        );
+        const requestState = (ask.result as { requestState?: string } | undefined)?.requestState;
+        expect(requestState, 'publish_menu should ask for confirmation').toBeTruthy();
+        callParams = {
+          name,
+          arguments: {},
+          _meta: { 'io.modelcontextprotocol/clientCapabilities': { elicitation: { form: {} } } },
+          requestState,
+          inputResponses: { confirm_publish: { action: 'accept', content: { confirm: true } } },
+        };
+      }
+      const json = await rpc('tools/call', callParams, 2, token);
       expect(json.error, JSON.stringify(json.error)).toBeUndefined();
       const result = json.result as { structuredContent?: unknown; content?: unknown[] };
       expect(result.content?.length).toBeGreaterThan(0);
