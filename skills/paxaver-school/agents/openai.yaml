@@ -1,6 +1,6 @@
 interface:
   display_name: 'Paxaver School'
-  short_description: 'Manage restaurants, menus, events, and orders for Paxaver schools.'
+  short_description: 'Add restaurants, manage menu items and events, and view orders for Paxaver schools.'
   brand_color: '#3B82F6'
   default_prompt: 'Show me the lunch orders for today.'
 

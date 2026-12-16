@@ -110,20 +110,53 @@ describe('tool → backend contract', () => {
     });
   });
 
+  it('applies one annotation rule across all advertised tools', () => {
+    const destructiveWrites = new Set([
+      'sign_out',
+      'update_lunch_order_draft',
+      'discard_lunch_order_draft',
+      'cancel_my_lunch_order',
+      'cancel_school_event',
+      'register_for_event',
+      'cancel_my_event_registration',
+      'cancel_my_volunteer_signup',
+      'cancel_my_contribution',
+      'register_for_program',
+      'cancel_program_registration',
+      'pay_lunch_order_draft',
+      'archive_restaurant_menu_item',
+    ]);
+
+    const toolNames = new Set(ALL_TOOLS.map((tool) => tool.name));
+    expect([...destructiveWrites].filter((name) => !toolNames.has(name))).toEqual([]);
+
+    for (const tool of ALL_TOOLS) {
+      const annotations = tool.annotations ?? {};
+      expect(typeof annotations.readOnlyHint, `${tool.name} readOnlyHint`).toBe('boolean');
+      expect(annotations.openWorldHint, `${tool.name} openWorldHint`).toBe(false);
+      if (annotations.readOnlyHint) {
+        expect(annotations.destructiveHint, `${tool.name} destructiveHint`).toBe(false);
+        expect(annotations.idempotentHint, `${tool.name} idempotentHint`).toBe(true);
+      } else {
+        expect(annotations.destructiveHint, `${tool.name} destructiveHint`).toBe(destructiveWrites.has(tool.name));
+      }
+    }
+  });
+
   it('pins idempotentHint for every advertised tool', () => {
     const expected: Record<string, boolean | undefined> = {
-      get_my_context: undefined,
+      get_my_context: true,
       sign_out: true,
-      get_my_wallet_balance: undefined,
+      get_my_wallet_balance: true,
       list_my_wallet_transactions: true,
-      list_my_lunch_orders: undefined,
-      get_lunch_menu: undefined,
+      list_my_lunch_orders: true,
+      get_lunch_menu: true,
       create_lunch_order_draft: false,
       pay_lunch_order_draft: false,
       update_lunch_order_draft: true,
       discard_lunch_order_draft: true,
       cancel_my_lunch_order: false,
-      list_school_events: undefined,
+      list_school_events: true,
       get_school_event: true,
       list_event_attendees: true,
       create_school_event: false,
@@ -153,9 +186,9 @@ describe('tool → backend contract', () => {
       cancel_program_registration: false,
       admit_program_registration: false,
       list_fundraising_campaigns: true,
-      list_school_restaurants: undefined,
+      list_school_restaurants: true,
       create_school_restaurant: false,
-      list_restaurant_menu_items: undefined,
+      list_restaurant_menu_items: true,
       create_restaurant_menu_item: false,
       update_restaurant_menu_item: true,
       archive_restaurant_menu_item: true,
