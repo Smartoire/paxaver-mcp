@@ -111,6 +111,38 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
       },
     ],
   ],
+  // Daily menu: the row carries every key the backend SELECT and mapper set
+  // (apps/backend lib/daily-menu.ts); isItemAvailable arrives as 0/1.
+  [
+    /^\/api\/schools\/[^/]+\/menu\/daily$/,
+    {
+      items: [
+        {
+          id: 'dm-1',
+          availableQty: 10,
+          notes: null,
+          orderDeadlineUtc: null,
+          menuItemId: 'item-1',
+          name: 'Fixture item',
+          description: null,
+          imageUrl: null,
+          calories: null,
+          sortOrder: 1,
+          dailySortOrder: 1,
+          restaurantName: 'Fixture kitchen',
+          priceCents: 550,
+          isItemAvailable: 1,
+          itemType: 'meal',
+          toppings: [],
+          dietaryTags: [],
+          choiceGroups: [],
+          isCombo: 0,
+          combo: null,
+        },
+      ],
+      orderingWindow: { minLeadDays: 1, minDate: '2026-11-01', maxDate: null, orderingPaused: false },
+    },
+  ],
   // register_for_program reads the fee before it registers (#4634); the
   // fixture id matches the 'fixture-1' string sampleArgs generates, and a
   // free program needs no charge confirmation.

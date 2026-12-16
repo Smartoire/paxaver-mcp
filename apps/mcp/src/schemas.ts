@@ -558,6 +558,32 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               sortOrder: { type: 'integer' },
               dailySortOrder: { type: 'integer' },
             },
+            // The backend SELECT and row mapper always set these keys (null
+            // where there is no value); JSON columns inside (choiceGroups,
+            // combo, toppings) stay undeclared-required because stored rows
+            // can predate a field.
+            required: [
+              'id',
+              'menuItemId',
+              'name',
+              'description',
+              'imageUrl',
+              'calories',
+              'restaurantName',
+              'priceCents',
+              'availableQty',
+              'dietaryTags',
+              'choiceGroups',
+              'isCombo',
+              'combo',
+              'itemType',
+              'toppings',
+              'isItemAvailable',
+              'orderDeadlineUtc',
+              'notes',
+              'sortOrder',
+              'dailySortOrder',
+            ],
           },
           description: 'Items orderable on the requested date (date queries and the default today)',
         },
@@ -570,6 +596,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
             maxDate: { type: ['string', 'null'], description: 'Latest orderable date, YYYY-MM-DD' },
             orderingPaused: { type: 'boolean' },
           },
+          // Both the daily and the calendar route build this payload literally.
+          required: ['minLeadDays', 'minDate', 'maxDate', 'orderingPaused'],
         },
         calendar: {
           type: 'object',
@@ -597,9 +625,22 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                     availableQty: { type: ['integer', 'null'] },
                     orderDeadlineUtc: { type: ['string', 'null'] },
                   },
+                  // The calendar route builds each item object literally.
+                  required: [
+                    'id',
+                    'name',
+                    'itemType',
+                    'priceCents',
+                    'restaurantName',
+                    'orderable',
+                    'orderableReason',
+                    'availableQty',
+                    'orderDeadlineUtc',
+                  ],
                 },
               },
             },
+            required: ['restaurantId', 'items'],
           },
         },
         closedDays: {
@@ -607,6 +648,10 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           description: 'Month queries only: map of YYYY-MM-DD to the reason the school is closed',
         },
       },
+      // The daily route returns { items, orderingWindow }; the calendar route
+      // returns { calendar, closedDays, orderingWindow }. Only orderingWindow
+      // is present on both, so it is the only top-level key safe to require.
+      required: ['orderingWindow'],
     },
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false, title: 'Get Lunch Menu' },
   },

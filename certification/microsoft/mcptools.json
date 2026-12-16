@@ -581,7 +581,29 @@
               "dailySortOrder": {
                 "type": "integer"
               }
-            }
+            },
+            "required": [
+              "id",
+              "menuItemId",
+              "name",
+              "description",
+              "imageUrl",
+              "calories",
+              "restaurantName",
+              "priceCents",
+              "availableQty",
+              "dietaryTags",
+              "choiceGroups",
+              "isCombo",
+              "combo",
+              "itemType",
+              "toppings",
+              "isItemAvailable",
+              "orderDeadlineUtc",
+              "notes",
+              "sortOrder",
+              "dailySortOrder"
+            ]
           },
           "description": "Items orderable on the requested date (date queries and the default today)"
         },
@@ -603,7 +625,8 @@
             "orderingPaused": {
               "type": "boolean"
             }
-          }
+          },
+          "required": ["minLeadDays", "minDate", "maxDate", "orderingPaused"]
         },
         "calendar": {
           "type": "object",
@@ -649,17 +672,30 @@
                     "orderDeadlineUtc": {
                       "type": ["string", "null"]
                     }
-                  }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "itemType",
+                    "priceCents",
+                    "restaurantName",
+                    "orderable",
+                    "orderableReason",
+                    "availableQty",
+                    "orderDeadlineUtc"
+                  ]
                 }
               }
-            }
+            },
+            "required": ["restaurantId", "items"]
           }
         },
         "closedDays": {
           "type": "object",
           "description": "Month queries only: map of YYYY-MM-DD to the reason the school is closed"
         }
-      }
+      },
+      "required": ["orderingWindow"]
     },
     "annotations": {
       "readOnlyHint": true,
