@@ -61,9 +61,28 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     mutates: false,
     requiresConfirmation: false,
   },
+  // Staff read of the school's pending wallet approvals — the same queue
+  // the /<slug>/financial page renders. Gated to the two sign-off roles;
+  // approving stays a human action in the Paxaver app.
+  list_pending_approvals: {
+    capability: null,
+    requiresEntitlement: false,
+    classifications: ['READ', 'ADMIN', 'PRIVACY_SENSITIVE'],
+    requiredRoles: ['pac_cordinator', 'treasurer'],
+    mutates: false,
+    requiresConfirmation: false,
+  },
 
   // --- Orders ---
   list_my_lunch_orders: {
+    capability: 'view_orders',
+    requiresEntitlement: false,
+    classifications: ['READ'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  get_quick_picks: {
     capability: 'view_orders',
     requiresEntitlement: false,
     classifications: ['READ'],
@@ -246,6 +265,42 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     requiresEntitlement: true,
     classifications: ['WRITE', 'ADMIN'],
     requiredRoles: ['pac_cordinator', 'pac_member'],
+    mutates: true,
+    requiresConfirmation: true,
+  },
+
+  // --- Volunteer coordination ---
+  // The backend volunteer roster/request routes accept pac_cordinator
+  // only — event_cordinator is refused there, so it is not listed here.
+  list_shift_signups: {
+    capability: null,
+    requiresEntitlement: false,
+    classifications: ['READ', 'ADMIN', 'PRIVACY_SENSITIVE'],
+    requiredRoles: ['pac_cordinator'],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  check_in_volunteer: {
+    capability: 'ai_write',
+    requiresEntitlement: true,
+    classifications: ['WRITE', 'ADMIN'],
+    requiredRoles: ['pac_cordinator'],
+    mutates: true,
+    requiresConfirmation: true,
+  },
+  list_volunteer_requests: {
+    capability: null,
+    requiresEntitlement: false,
+    classifications: ['READ', 'ADMIN', 'PRIVACY_SENSITIVE'],
+    requiredRoles: ['pac_cordinator'],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  decide_volunteer_request: {
+    capability: 'ai_write',
+    requiresEntitlement: true,
+    classifications: ['WRITE', 'ADMIN'],
+    requiredRoles: ['pac_cordinator'],
     mutates: true,
     requiresConfirmation: true,
   },
