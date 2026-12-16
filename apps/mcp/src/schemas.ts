@@ -2633,6 +2633,165 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     },
   },
 
+  // --- Admin: reports ---
+  {
+    name: 'get_reconciliation_summary',
+    title: 'Get Reconciliation Summary (Admin)',
+    description:
+      'ADMIN: Returns the school financial reconciliation for one calendar month: daily rows and month totals for revenue, program revenue, refunds, vendor cost, card fees, platform fees, donations, donation refunds and net profit. All money is integer cents in the currency field. Defaults to the current month. Requires pac_cordinator, pac_member, lunch_cordinator, or treasurer role. Read-only.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        school_slug: { type: 'string', description: 'School slug (defaults to the active school)' },
+        month: { type: 'string', description: 'Month as YYYY-MM (defaults to the current month)' },
+      },
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        month: { type: 'string', description: 'Reported month (YYYY-MM)' },
+        currency: { type: 'string', description: 'ISO currency code for every *Cents field (CAD, USD or MXN)' },
+        totals: {
+          type: 'object',
+          description: 'Month totals in integer cents',
+          properties: {
+            revenueCents: { type: 'integer' },
+            programRevenueCents: { type: 'integer' },
+            refundCents: { type: 'integer' },
+            vendorCostCents: { type: 'integer' },
+            cardFeeCents: { type: 'integer' },
+            platformFeeCents: { type: 'integer' },
+            donationCents: { type: 'integer' },
+            donationRefundCents: { type: 'integer' },
+            netProfitCents: { type: 'integer' },
+          },
+        },
+        daily: {
+          type: 'array',
+          description: 'One row per day with activity, in integer cents',
+          items: {
+            type: 'object',
+            properties: {
+              date: { type: 'string', description: 'Day (YYYY-MM-DD)' },
+              revenueCents: { type: 'integer' },
+              programRevenueCents: { type: 'integer' },
+              vendorCostCents: { type: 'integer' },
+              cardFeeCents: { type: 'integer' },
+              orderCount: { type: 'integer' },
+              donationCents: { type: 'integer' },
+              netProfitCents: { type: 'integer' },
+            },
+          },
+        },
+      },
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Get Reconciliation Summary (Admin)',
+    },
+  },
+  {
+    name: 'get_sales_stats',
+    title: 'Get Sales Stats (Admin)',
+    description:
+      'ADMIN: Returns the lunch sales for one day: order count, revenue in integer cents with the currency field, items sold, distinct students, the top items (up to 20) and sales by class. Covers a single day only - there is no date range. Defaults to today. Requires pac_cordinator, pac_member, or lunch_cordinator role. Read-only.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        school_slug: { type: 'string', description: 'School slug (defaults to the active school)' },
+        date: { type: 'string', description: 'Day as YYYY-MM-DD (defaults to today)' },
+      },
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        date: { type: 'string', description: 'Reported day (YYYY-MM-DD)' },
+        currency: { type: 'string', description: 'ISO currency code for every *Cents field (CAD, USD or MXN)' },
+        totalOrders: { type: 'integer' },
+        totalRevenueCents: { type: 'integer' },
+        itemsSold: { type: 'integer', description: 'Total quantity of items sold' },
+        studentCount: { type: 'integer' },
+        itemBreakdown: {
+          type: 'array',
+          description: 'Top items by quantity (up to 20)',
+          items: {
+            type: 'object',
+            properties: {
+              name: { type: ['string', 'null'] },
+              restaurant: { type: ['string', 'null'] },
+              quantity: { type: 'integer' },
+              revenueCents: { type: 'integer' },
+            },
+          },
+        },
+        classBreakdown: {
+          type: 'array',
+          description: 'Orders and revenue per class, most orders first',
+          items: {
+            type: 'object',
+            properties: {
+              className: { type: ['string', 'null'] },
+              orderCount: { type: 'integer' },
+              revenueCents: { type: 'integer' },
+            },
+          },
+        },
+      },
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Get Sales Stats (Admin)',
+    },
+  },
+  {
+    name: 'get_meal_counts',
+    title: 'Get Meal Counts (Admin)',
+    description:
+      'ADMIN: Returns the lunch meal counts for one day: how many of each menu item each restaurant served. Each row has restaurantName, menuItemName and totalQuantity - the same fields as the web meal-counts report, sorted by restaurant then item name. Requires a date (YYYY-MM-DD). Requires pac_cordinator role. Read-only.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        school_slug: { type: 'string', description: 'School slug (defaults to the active school)' },
+        date: { type: 'string', description: 'Day as YYYY-MM-DD (required)' },
+      },
+      required: ['date'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        date: { type: 'string', description: 'Reported day (YYYY-MM-DD)' },
+        items: {
+          type: 'array',
+          description: 'Menu-item totals for the day, sorted by restaurant then item name',
+          items: {
+            type: 'object',
+            properties: {
+              restaurantName: { type: 'string', description: 'Restaurant that served the item' },
+              menuItemName: { type: 'string', description: 'Menu item name' },
+              totalQuantity: { type: 'integer', description: 'Total quantity served' },
+            },
+          },
+        },
+      },
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Get Meal Counts (Admin)',
+    },
+  },
+
   // --- Admin: restaurants ---
   {
     name: 'list_school_restaurants',
@@ -2998,11 +3157,34 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
 const WRITE_FLOW_GUIDANCE =
   ' Collect each required input one at a time and confirm the details with the user before calling.';
 
-export const ALL_TOOLS: ToolDefinition[] = TOOL_DEFINITIONS.map((tool) =>
-  tool.annotations?.readOnlyHint === false && tool.name !== 'sign_out'
-    ? { ...tool, description: `${tool.description}${WRITE_FLOW_GUIDANCE}` }
-    : tool,
-);
+/**
+ * Optional `request_id` on every write tool that takes user input. It names
+ * one operation: a retry with the same value is not a second write, and a
+ * new value is a new one (see makeIdempotencyKey). Backend bodies are built
+ * from named fields, so it is never forwarded.
+ */
+const REQUEST_ID_PROPERTY = {
+  type: 'string',
+  minLength: 1,
+  maxLength: 128,
+  description:
+    'Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation.',
+};
+
+// A write tool is one annotated readOnlyHint: false (sign_out takes no input).
+const isWriteTool = (tool: ToolDefinition) => tool.annotations?.readOnlyHint === false && tool.name !== 'sign_out';
+
+export const ALL_TOOLS: ToolDefinition[] = TOOL_DEFINITIONS.map((tool) => {
+  if (!isWriteTool(tool)) return tool;
+  return {
+    ...tool,
+    description: `${tool.description}${WRITE_FLOW_GUIDANCE}`,
+    inputSchema: {
+      ...tool.inputSchema,
+      properties: { ...tool.inputSchema.properties, request_id: REQUEST_ID_PROPERTY },
+    },
+  };
+});
 
 // --- Prompts (predefined templates) ---
 export const ALL_PROMPTS: PromptDefinition[] = [
