@@ -114,7 +114,23 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
   // register_for_program reads the fee before it registers (#4634); the
   // fixture id matches the 'fixture-1' string sampleArgs generates, and a
   // free program needs no charge confirmation.
-  [/^\/api\/programs$/, [{ id: 'fixture-1', name: 'Fixture program', programType: 'enrichment', priceCents: 0 }]],
+  [
+    /^\/api\/programs$/,
+    [
+      {
+        id: 'fixture-1',
+        schoolSlug: 'test-school',
+        name: 'Fixture program',
+        description: null,
+        programType: 'enrichment',
+        startDate: null,
+        endDate: null,
+        priceCents: 0,
+        capacity: null,
+        enrolled: 0,
+      },
+    ],
+  ],
   [
     /^\/api\/programs\/registrations$/,
     [
@@ -367,6 +383,24 @@ const fixtureBackend = {
     }
     if (req.method === 'POST' && /^\/api\/volunteers\/signups\/[^/]+\/cancel$/.test(url.pathname)) {
       return Response.json({ data: { id: 'signup-1', status: 'cancelled' } });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/programs/registrations') {
+      return Response.json({
+        data: {
+          id: 'reg-1',
+          programId: 'fixture-1',
+          status: 'registered',
+          amountCents: 0,
+          paymentStatus: 'not_required',
+          paymentMethod: null,
+        },
+      });
+    }
+    if (req.method === 'POST' && /^\/api\/programs\/registrations\/[^/]+\/cancel$/.test(url.pathname)) {
+      return Response.json({ data: { id: 'reg-1', status: 'cancelled' } });
+    }
+    if (req.method === 'POST' && /^\/api\/programs\/registrations\/[^/]+\/admit$/.test(url.pathname)) {
+      return Response.json({ data: { id: 'reg-1', status: 'registered' } });
     }
     if (req.method === 'POST' && url.pathname === '/api/volunteers/shifts') {
       return Response.json({

@@ -2314,10 +2314,24 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               capacity: { type: ['integer', 'null'], description: 'Maximum registrations; null means unlimited' },
               enrolled: { type: 'integer', description: 'Registrations already counted against capacity' },
             },
+            // The backend SELECT always returns these columns (null when unset).
+            required: [
+              'id',
+              'schoolSlug',
+              'name',
+              'description',
+              'programType',
+              'startDate',
+              'endDate',
+              'priceCents',
+              'capacity',
+              'enrolled',
+            ],
           },
           description: 'Active programs at the school',
         },
       },
+      required: ['programs'],
     },
     annotations: {
       readOnlyHint: true,
@@ -2377,6 +2391,9 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
             'Stripe Checkout URL for a card payment - present it to the user to complete payment; absent for wallet and free registrations',
         },
       },
+      // The backend always sends these; paymentMethod is 'wallet' unless the
+      // caller chose 'card', and null for a free program.
+      required: ['id', 'programId', 'status', 'amountCents', 'paymentStatus', 'paymentMethod'],
     },
     annotations: {
       readOnlyHint: false,
@@ -2430,10 +2447,26 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               notes: { type: ['string', 'null'], description: 'Note attached by the parent' },
               createdAt: { type: 'string', description: 'ISO timestamp the registration was created' },
             },
+            // The backend SELECT always returns these columns (null when unset).
+            required: [
+              'id',
+              'programId',
+              'programName',
+              'studentId',
+              'studentName',
+              'status',
+              'amountCents',
+              'paymentStatus',
+              'paymentMethod',
+              'paidAt',
+              'notes',
+              'createdAt',
+            ],
           },
           description: 'Registrations at the school, newest first',
         },
       },
+      required: ['registrations'],
     },
     annotations: {
       readOnlyHint: true,
@@ -2474,6 +2507,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           description: 'Waitlisted registration automatically promoted to the freed seat, if any',
         },
       },
+      required: ['id', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -2506,6 +2540,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         id: { type: 'string', description: 'Admitted registration ID' },
         status: { type: 'string', description: "Registration status ('registered')" },
       },
+      required: ['id', 'status'],
     },
     annotations: {
       readOnlyHint: false,

@@ -2910,11 +2910,24 @@
                 "type": "integer",
                 "description": "Registrations already counted against capacity"
               }
-            }
+            },
+            "required": [
+              "id",
+              "schoolSlug",
+              "name",
+              "description",
+              "programType",
+              "startDate",
+              "endDate",
+              "priceCents",
+              "capacity",
+              "enrolled"
+            ]
           },
           "description": "Active programs at the school"
         }
-      }
+      },
+      "required": ["programs"]
     },
     "annotations": {
       "readOnlyHint": true,
@@ -2987,7 +3000,8 @@
           "type": ["string", "null"],
           "description": "Stripe Checkout URL for a card payment - present it to the user to complete payment; absent for wallet and free registrations"
         }
-      }
+      },
+      "required": ["id", "programId", "status", "amountCents", "paymentStatus", "paymentMethod"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -3071,11 +3085,26 @@
                 "type": "string",
                 "description": "ISO timestamp the registration was created"
               }
-            }
+            },
+            "required": [
+              "id",
+              "programId",
+              "programName",
+              "studentId",
+              "studentName",
+              "status",
+              "amountCents",
+              "paymentStatus",
+              "paymentMethod",
+              "paidAt",
+              "notes",
+              "createdAt"
+            ]
           },
           "description": "Registrations at the school, newest first"
         }
-      }
+      },
+      "required": ["registrations"]
     },
     "annotations": {
       "readOnlyHint": true,
@@ -3129,7 +3158,8 @@
           },
           "description": "Waitlisted registration automatically promoted to the freed seat, if any"
         }
-      }
+      },
+      "required": ["id", "status"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -3169,7 +3199,8 @@
           "type": "string",
           "description": "Registration status ('registered')"
         }
-      }
+      },
+      "required": ["id", "status"]
     },
     "annotations": {
       "readOnlyHint": false,
