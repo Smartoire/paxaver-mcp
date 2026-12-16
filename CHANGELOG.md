@@ -14,8 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   weekdays of another month (skipping closed days and dates past the
   ordering horizon), and `schedule_menu_pattern` applies a recurring
   daily/weekly/biweekly menu pattern. Publishing the menu stays in the
-  Paxaver app: it is a high-risk action the coordinator approves there,
-  not through the chat (#5112).
+  Paxaver app (#5112).
 - `get_my_calendar` returns the caller's calendar for one month (`month`,
   `YYYY-MM`, default current month) and `list_my_notifications` returns their
   recent notifications (`limit`, 1-100). Both are own-data reads, hidden from

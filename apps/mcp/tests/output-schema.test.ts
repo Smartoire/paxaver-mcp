@@ -287,9 +287,6 @@ const fixtureBackend = {
 
 const ENV = {
   ...TEST_ENV,
-  // Paid-registration confirmations must be signed with the server-only
-  // secret (#4737) — same posture as the wallet charges.
-  INTERNAL_SERVICE_SECRET: 'test-internal-secret',
   PAXAVER_API_CA: fixtureBackend,
   PAXAVER_API_US: fixtureBackend,
   PAXAVER_API_MX: fixtureBackend,

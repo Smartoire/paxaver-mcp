@@ -154,13 +154,11 @@ form, while `card` returns a `paymentUrl` Stripe Checkout link and its
 `list_program_registrations` rows report `paymentStatus`, `paymentMethod` and
 `paidAt`. `donate_to_campaign` debits the wallet for a fundraising campaign
 after the same confirmation form — it is wallet-only and needs no card.
-Publishing the menu is not an MCP tool: it sends vendor reports,
-marks labels sent and cancels expired orders, and each school can publish
-once per day, so the coordinator approves and runs it in the Paxaver app.
-`copy_menu_month` maps each source day onto the same
-weekday in the same week of the target month and skips closed days and dates
-past the ordering horizon itself, since the backend clone route checks
-neither.
+Publishing the menu is not available through this server; the coordinator
+publishes it in the Paxaver app.
+`copy_menu_month` maps each source day onto the same weekday in the same week
+of the target month, skips closed days and dates past the ordering horizon,
+and reports each skipped or failed date.
 
 ### Privacy
 

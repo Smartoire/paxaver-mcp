@@ -19,7 +19,7 @@ Call `get_my_context` first. This returns the user's active school, roles, and p
 - "Set the daily menu" → Call `schedule_lunch_menu_item`.
 - "Copy last month's menu to this month" → Call `copy_menu_month` with `source_month` and `target_month` (YYYY-MM); review either month first with `get_lunch_menu` (`month` argument).
 - "Apply a weekly/biweekly lunch pattern" → Call `schedule_menu_pattern` with `window`, `end_date` and `anchors`.
-- "Publish the menu" → There is no publish tool: publishing sends vendor reports and cancels expired orders, and each school can publish once per day. Tell the user to review and publish in the Paxaver app.
+- "Publish the menu" → There is no publish tool. Tell the user to review and publish the menu in the Paxaver app.
 - "View orders" → Call `list_my_lunch_orders` with `menu_date` for a day or `month` for a month.
 - "Create an event" → Call `create_school_event`.
 - "Update an event" → Call `update_school_event` with the event ID.

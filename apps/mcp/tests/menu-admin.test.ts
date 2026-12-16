@@ -9,9 +9,7 @@
  *   shape to /api/schools/:slug/menu/daily/pattern, and a malformed
  *   anchors argument fails with -32602 naming the field.
  *
- * publish_menu is deliberately not part of this set: publishing is a
- * high-risk action that the owner requires to be approved in the Paxaver
- * app, which the chat cannot do (#5112 review).
+ * Publishing the menu is not an MCP tool; it stays in the Paxaver app.
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';

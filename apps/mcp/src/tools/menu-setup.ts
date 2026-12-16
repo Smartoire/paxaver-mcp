@@ -1,12 +1,11 @@
 /**
  * copy_menu_month (#5112): "set up December like November" in one call.
  *
- * The backend clone route (POST /api/menu/daily/clone) copies one source
- * date onto one or more target dates but performs no closed-day or
- * ordering-horizon check, so this handler reads the school menu calendar
- * first and maps each source day onto the same weekday in the same week
- * of the target month, skipping closed days and dates past the horizon.
- * Clone skips items already on a target date, so a retry is safe.
+ * Reads the school menu calendar once, maps each source day onto the same
+ * weekday in the same week of the target month, and skips closed days and
+ * dates past the ordering horizon. Each remaining day is copied with the
+ * clone route, which skips items already on a target date, so a retry is
+ * safe. Skipped and failed dates are reported per date.
  */
 
 import { callPaxaverApi } from '../api/client.js';
