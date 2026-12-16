@@ -14,8 +14,8 @@ import {
 } from '../src/lib/policies.js';
 
 describe('Authorization policy', () => {
-  it('canonical catalog exposes exactly 56 tools, 31 parent-visible', () => {
-    expect(ALL_TOOLS.length).toBe(56);
+  it('canonical catalog exposes exactly 57 tools, 31 parent-visible', () => {
+    expect(ALL_TOOLS.length).toBe(57);
     const parent = { isPlatformAdmin: false, permissions: [] };
     const parentVisible = ALL_TOOLS.filter((t) => canSeeTool(t.name, parent));
     expect(parentVisible.length).toBe(31);
@@ -81,6 +81,19 @@ describe('Authorization policy', () => {
     const ctx = { isPlatformAdmin: false, permissions: ['pac_cordinator'] };
     expect(canSeeTool('create_school_restaurant', ctx)).toBe(true);
     expect(canSeeTool('archive_restaurant_menu_item', ctx)).toBe(true);
+  });
+
+  it('list_pending_approvals is visible to the two sign-off roles only', () => {
+    for (const role of ['pac_cordinator', 'treasurer']) {
+      const ctx = { isPlatformAdmin: false, permissions: [role] };
+      expect(canSeeTool('list_pending_approvals', ctx), role).toBe(true);
+      expect(checkToolAuthorization('list_pending_approvals', ctx), role).toBe('ok');
+    }
+    for (const permissions of [[], ['event_cordinator'], ['pac_member'], ['lunch_cordinator']]) {
+      const ctx = { isPlatformAdmin: false, permissions };
+      expect(canSeeTool('list_pending_approvals', ctx), permissions.join(',')).toBe(false);
+      expect(checkToolAuthorization('list_pending_approvals', ctx), permissions.join(',')).toBe('forbidden');
+    }
   });
 
   it('read tools are visible to all authenticated users', () => {

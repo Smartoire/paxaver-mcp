@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Lunch draft items accept `selected_toppings` (topping names from
   `get_lunch_menu`) on `create_lunch_order_draft` and `update_lunch_order_draft`.
   The backend prices them.
+- `list_pending_approvals` lists the school's pending wallet approvals — the
+  same dual Treasurer + PAC Coordinator sign-off queue the financial page
+  shows — with an `approveUrl` deep link to approve in the Paxaver app.
+  Approving stays a human action; no approve or reject tool exists (#5114).
 - `donate_to_campaign` tool: debits the caller's wallet for a fundraising
   campaign (`campaign_id` from `list_fundraising_campaigns`, `amount_cents`
   of at least 100) after the same server-side confirmation form the paid
