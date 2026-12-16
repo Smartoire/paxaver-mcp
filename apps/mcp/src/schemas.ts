@@ -2212,10 +2212,23 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                 description: 'Activities in the meet',
               },
             },
+            // Every key is a column of the backend list SELECT, so it is always present.
+            required: [
+              'id',
+              'name',
+              'status',
+              'eventId',
+              'publishedAt',
+              'createdAt',
+              'teamCount',
+              'participantCount',
+              'activityCount',
+            ],
           },
           description: 'Sports meets for the school, newest first',
         },
       },
+      required: ['meets'],
     },
     annotations: {
       readOnlyHint: true,
@@ -2650,10 +2663,13 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               startDate: { type: ['string', 'null'], description: 'Campaign start date, YYYY-MM-DD' },
               endDate: { type: ['string', 'null'], description: 'Campaign end date, YYYY-MM-DD' },
             },
+            // The mapper sets every key; raisedCents defaults to 0 and the nullable ones to null.
+            required: ['id', 'name', 'description', 'goalCents', 'raisedCents', 'percent', 'startDate', 'endDate'],
           },
           description: 'Active fundraising campaigns at the school, newest first',
         },
       },
+      required: ['campaigns'],
     },
     annotations: {
       readOnlyHint: true,

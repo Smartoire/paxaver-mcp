@@ -2694,11 +2694,23 @@
                 "type": "integer",
                 "description": "Activities in the meet"
               }
-            }
+            },
+            "required": [
+              "id",
+              "name",
+              "status",
+              "eventId",
+              "publishedAt",
+              "createdAt",
+              "teamCount",
+              "participantCount",
+              "activityCount"
+            ]
           },
           "description": "Sports meets for the school, newest first"
         }
-      }
+      },
+      "required": ["meets"]
     },
     "annotations": {
       "readOnlyHint": true,
@@ -3310,11 +3322,13 @@
                 "type": ["string", "null"],
                 "description": "Campaign end date, YYYY-MM-DD"
               }
-            }
+            },
+            "required": ["id", "name", "description", "goalCents", "raisedCents", "percent", "startDate", "endDate"]
           },
           "description": "Active fundraising campaigns at the school, newest first"
         }
-      }
+      },
+      "required": ["campaigns"]
     },
     "annotations": {
       "readOnlyHint": true,
