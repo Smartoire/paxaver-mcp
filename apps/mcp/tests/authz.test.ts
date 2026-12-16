@@ -14,11 +14,20 @@ import {
 } from '../src/lib/policies.js';
 
 describe('Authorization policy', () => {
-  it('canonical catalog exposes exactly 48 tools, 28 parent-visible', () => {
-    expect(ALL_TOOLS.length).toBe(48);
+  it('canonical catalog exposes exactly 50 tools, 30 parent-visible', () => {
+    expect(ALL_TOOLS.length).toBe(50);
     const parent = { isPlatformAdmin: false, permissions: [] };
     const parentVisible = ALL_TOOLS.filter((t) => canSeeTool(t.name, parent));
-    expect(parentVisible.length).toBe(28);
+    expect(parentVisible.length).toBe(30);
+  });
+
+  it('calendar and notification reads are own-data only: never visible or callable by a child', () => {
+    const child = { isPlatformAdmin: false, permissions: [], assistantMode: 'child' as const };
+    for (const name of ['get_my_calendar', 'list_my_notifications']) {
+      expect(TOOL_POLICIES[name]?.classifications).toContain('PRIVACY_SENSITIVE');
+      expect(canSeeTool(name, child), `${name} visible to child`).toBe(false);
+      expect(checkToolAuthorization(name, child), `${name} callable by child`).toBe('forbidden');
+    }
   });
 
   it('every canonical tool has a policy entry', () => {

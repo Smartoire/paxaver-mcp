@@ -51,6 +51,8 @@ function mapDraftItems(items: unknown): unknown {
     menuItemName: i.menu_item_name ?? i.menuItemName,
     quantity: i.quantity,
     selectedChoices: mapSelectedChoices(i.selected_choices ?? i.selectedChoices),
+    // Topping names only; the backend prices them. Undefined when absent.
+    selectedToppings: i.selected_toppings ?? i.selectedToppings,
   }));
 }
 
@@ -465,6 +467,19 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
     path: '/api/volunteers/signups',
     required: ['shift_id'],
     body: (args) => ({ shiftId: args.shift_id }),
+  },
+  // Backend reads month (YYYY-MM) and defaults to the current month.
+  get_my_calendar: {
+    method: 'GET',
+    path: '/api/users/me/calendar',
+    query: (args) => ({ month: args.month as string | undefined }),
+  },
+  // Backend reads limit (1-100, default 20) and returns a bare array.
+  list_my_notifications: {
+    method: 'GET',
+    path: '/api/notifications',
+    query: (args) => ({ limit: args.limit === undefined ? undefined : String(args.limit) }),
+    after: (result) => wrapListBody('notifications', result),
   },
   list_my_event_registrations: {
     method: 'GET',

@@ -95,6 +95,11 @@ async function callTool(name: string, args: Record<string, unknown>, options = {
   return calls.filter((c) => c.path !== '/api/users/me/context').at(-1);
 }
 
+// Property map of a tool's input schema, for schema assertions.
+function schemaProps(schema: unknown): Record<string, Record<string, unknown>> {
+  return (schema as { properties: Record<string, Record<string, unknown>> }).properties;
+}
+
 const draftItem = { menu_item_id: 'item-1', menu_item_name: 'Pizza', price_cents: 550, quantity: 2 };
 // The backend prices draft items from the menu — a client-sent
 // price_cents must never be forwarded.
@@ -164,6 +169,8 @@ describe('tool → backend contract', () => {
       cancel_school_event: false,
       check_in_event_ticket: false,
       register_for_event: false,
+      get_my_calendar: true,
+      list_my_notifications: true,
       list_my_event_registrations: true,
       cancel_my_event_registration: false,
       list_my_volunteer_signups: true,
@@ -564,6 +571,71 @@ describe('tool → backend contract', () => {
         selectedChoices: [{ groupId: 'grp-toppings', optionId: 'opt-cheese' }],
       },
     ]);
+  });
+
+  it('draft tools map selected_toppings to selectedToppings and forward no price', async () => {
+    const toppings = ['Pepperoni', 'Mushrooms'];
+    const created = await callTool('create_lunch_order_draft', {
+      menu_date: '2026-10-01',
+      items: [{ menu_item_id: 'item-1', menu_item_name: 'Pizza', quantity: 1, selected_toppings: toppings }],
+    });
+    expect(created?.body?.items).toEqual([
+      { menuItemId: 'item-1', menuItemName: 'Pizza', quantity: 1, selectedToppings: toppings },
+    ]);
+    const updated = await callTool('update_lunch_order_draft', {
+      order_id: 'o1',
+      items: [{ menu_item_id: 'item-1', menu_item_name: 'Pizza', quantity: 1, selected_toppings: toppings }],
+    });
+    expect(updated?.body?.items).toEqual([
+      { menuItemId: 'item-1', menuItemName: 'Pizza', quantity: 1, selectedToppings: toppings },
+    ]);
+    expect(JSON.stringify(updated?.body)).not.toContain('priceCents');
+  });
+
+  it('draft items without toppings send no selectedToppings key', async () => {
+    const c = await callTool('create_lunch_order_draft', { menu_date: '2026-10-01', items: [draftItem] });
+    expect((c?.body as { items: object[] }).items[0]).not.toHaveProperty('selectedToppings');
+  });
+
+  it('draft tools declare selected_toppings as an array of topping names', () => {
+    const create = ALL_TOOLS.find((t) => t.name === 'create_lunch_order_draft');
+    const items = schemaProps(create?.inputSchema).items as { items: { properties: Record<string, unknown> } };
+    expect(items.items.properties.selected_toppings).toEqual(
+      expect.objectContaining({ type: 'array', items: { type: 'string' } }),
+    );
+  });
+
+  it('get_my_calendar hits /api/users/me/calendar and passes month through', async () => {
+    const c = await callTool('get_my_calendar', { month: '2026-11' });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/users/me/calendar');
+    expect(c?.query.get('month')).toBe('2026-11');
+    expect(c?.body).toBeUndefined();
+  });
+
+  it('get_my_calendar without month leaves the backend to pick the current month', async () => {
+    const c = await callTool('get_my_calendar', {});
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/users/me/calendar');
+    expect(c?.query.get('month')).toBeNull();
+  });
+
+  it('get_my_calendar rejects a malformed month in its input schema', () => {
+    const tool = ALL_TOOLS.find((t) => t.name === 'get_my_calendar');
+    const pattern = new RegExp(String(schemaProps(tool?.inputSchema)['month']?.pattern));
+    expect(pattern.test('2026-11')).toBe(true);
+    expect(pattern.test('2026-13')).toBe(false);
+    expect(pattern.test('2026-1')).toBe(false);
+  });
+
+  it('list_my_notifications hits /api/notifications with limit and bounds it 1-100', async () => {
+    const c = await callTool('list_my_notifications', { limit: 5 });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/notifications');
+    expect(c?.query.get('limit')).toBe('5');
+    const tool = ALL_TOOLS.find((t) => t.name === 'list_my_notifications');
+    expect(schemaProps(tool?.inputSchema).limit).toEqual(
+      expect.objectContaining({ type: 'integer', minimum: 1, maximum: 100 }),
+    );
+    const none = await callTool('list_my_notifications', {});
+    expect(none?.query.get('limit')).toBeNull();
   });
 
   it.each([

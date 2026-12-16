@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `get_my_calendar` returns the caller's calendar for one month (`month`,
+  `YYYY-MM`, default current month) and `list_my_notifications` returns their
+  recent notifications (`limit`, 1-100). Both are own-data reads, hidden from
+  child assistant credentials. `list_my_notifications` needs the backend to
+  allow tool tokens on `GET /api/notifications` before it works for them.
+- Lunch draft items accept `selected_toppings` (topping names from
+  `get_lunch_menu`) on `create_lunch_order_draft` and `update_lunch_order_draft`.
+  The backend prices them.
+
 ### Fixed
 
 - Corrected public capability copy: the connector registers for school events,
