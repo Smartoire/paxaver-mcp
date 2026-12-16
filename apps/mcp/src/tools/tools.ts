@@ -51,6 +51,8 @@ function mapDraftItems(items: unknown): unknown {
     menuItemName: i.menu_item_name ?? i.menuItemName,
     quantity: i.quantity,
     selectedChoices: mapSelectedChoices(i.selected_choices ?? i.selectedChoices),
+    // Topping names only; the backend prices them. Undefined when absent.
+    selectedToppings: i.selected_toppings ?? i.selectedToppings,
   }));
 }
 
@@ -466,6 +468,36 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
     required: ['shift_id'],
     body: (args) => ({ shiftId: args.shift_id }),
   },
+  // Backend reads month (YYYY-MM) and defaults to the current month.
+  // The backend falls back to the current month for a malformed value, so
+  // reject it here instead of answering for the wrong month.
+  get_my_calendar: {
+    method: 'GET',
+    path: '/api/users/me/calendar',
+    query: (args) => {
+      if (args.month !== undefined && !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(args.month))) {
+        throw new InvalidParamsError('month must be YYYY-MM');
+      }
+      return { month: args.month as string | undefined };
+    },
+  },
+  // Backend reads limit (1-100, default 20) and returns a bare array. The
+  // inputSchema bounds are not enforced at runtime, so range-check here —
+  // the backend clamps only the upper bound and would pass a negative
+  // limit through to SQL.
+  list_my_notifications: {
+    method: 'GET',
+    path: '/api/notifications',
+    query: (args) => {
+      const limit = args.limit;
+      if (limit === undefined) return {};
+      if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+        throw new InvalidParamsError('limit must be an integer between 1 and 100');
+      }
+      return { limit: String(limit) };
+    },
+    after: (result) => wrapListBody('notifications', result),
+  },
   list_my_event_registrations: {
     method: 'GET',
     path: '/api/events/tickets/mine',
@@ -575,8 +607,8 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
   // and resolves the school from the schoolSlug query.
   decide_volunteer_request: {
     method: 'POST',
-    path: '/api/volunteers/requests/:request_id/status',
-    required: ['request_id', 'status'],
+    path: '/api/volunteers/requests/:volunteer_request_id/status',
+    required: ['volunteer_request_id', 'status'],
     query: (args, ctx) => ({ schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug }),
     body: (args) => ({ status: args.status }),
   },

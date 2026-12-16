@@ -48,6 +48,10 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
     ],
   ],
   [
+    /^\/api\/notifications$/,
+    [{ id: 'notification-1', category: 'shift_reminder', title: 'Fixture', body: '', status: 'sent' }],
+  ],
+  [
     /^\/api\/events\/tickets\/mine$/,
     [{ id: 'ticket-1', eventId: 'event-1', quantity: 1, status: 'paid', checkedInAt: null }],
   ],
