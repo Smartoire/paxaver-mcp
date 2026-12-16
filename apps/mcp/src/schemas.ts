@@ -1360,6 +1360,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         id: { type: 'string', description: 'Checked-in ticket ID' },
         status: { type: 'string', description: "Ticket status ('checked_in')" },
       },
+      required: ['id', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -1406,7 +1407,12 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           type: 'string',
           description: 'Registration status',
         },
+        totalCents: {
+          type: 'integer',
+          description: 'Total charged for the registration, in cents (0 for a free event)',
+        },
       },
+      required: ['id', 'eventId', 'quantity', 'status', 'totalCents'],
     },
     annotations: {
       readOnlyHint: false,
@@ -1491,6 +1497,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           description: 'Ticket status (cancelled)',
         },
       },
+      required: ['id', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -1515,9 +1522,30 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
       properties: {
         signups: {
           type: 'array',
+          items: {
+            type: 'object',
+            // The backend SELECT always returns these columns (null when empty) and
+            // the route always returns an array, so an empty list is signups: [].
+            required: [
+              'id',
+              'shiftId',
+              'status',
+              'notes',
+              'checkedInAt',
+              'createdAt',
+              'shiftTitle',
+              'shiftDate',
+              'startTime',
+              'endTime',
+              'eventId',
+              'eventName',
+              'eventLocation',
+            ],
+          },
           description: "Caller's active volunteer signups",
         },
       },
+      required: ['signups'],
     },
     annotations: {
       readOnlyHint: true,
@@ -1555,6 +1583,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           description: 'Signup status (cancelled)',
         },
       },
+      required: ['id', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -1596,6 +1625,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           description: 'Signup status',
         },
       },
+      required: ['id', 'shiftId', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -1640,6 +1670,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         slots: { type: 'integer', description: 'Number of volunteer slots' },
         status: { type: 'string', description: "Shift status ('open')" },
       },
+      required: ['id', 'schoolSlug', 'title', 'shiftDate', 'startTime', 'endTime', 'slots', 'status'],
     },
     annotations: {
       readOnlyHint: false,

@@ -93,7 +93,23 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
   ],
   [
     /^\/api\/volunteers\/my-signups$/,
-    [{ id: 'signup-1', shiftId: 'shift-1', status: 'confirmed', title: 'Fixture shift' }],
+    [
+      {
+        id: 'signup-1',
+        shiftId: 'shift-1',
+        status: 'signed_up',
+        notes: null,
+        checkedInAt: null,
+        createdAt: '2026-11-01T10:00:00Z',
+        shiftTitle: 'Fixture shift',
+        shiftDate: '2026-11-20',
+        startTime: '09:00',
+        endTime: '11:00',
+        eventId: 'event-1',
+        eventName: 'Fixture event',
+        eventLocation: null,
+      },
+    ],
   ],
   // register_for_program reads the fee before it registers (#4634); the
   // fixture id matches the 'fixture-1' string sampleArgs generates, and a
@@ -331,6 +347,39 @@ const fixtureBackend = {
           },
         ],
         pagination: { perPage: 50, nextCursor: null, hasMore: false },
+      });
+    }
+    // Write routes answer with the shapes their backend handlers return, so
+    // the declared required keys are exercised by the contract test.
+    if (req.method === 'POST' && /^\/api\/events\/[^/]+\/register$/.test(url.pathname)) {
+      return Response.json({
+        data: { id: 'ticket-1', eventId: 'event-1', quantity: 1, totalCents: 0, status: 'paid' },
+      });
+    }
+    if (req.method === 'POST' && /^\/api\/events\/tickets\/[^/]+\/cancel$/.test(url.pathname)) {
+      return Response.json({ data: { id: 'ticket-1', status: 'cancelled' } });
+    }
+    if (req.method === 'POST' && /^\/api\/events\/tickets\/[^/]+\/check-in$/.test(url.pathname)) {
+      return Response.json({ data: { id: 'ticket-1', status: 'checked_in' } });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/volunteers/signups') {
+      return Response.json({ data: { id: 'signup-1', shiftId: 'shift-1', userId: 'user-1', status: 'signed_up' } });
+    }
+    if (req.method === 'POST' && /^\/api\/volunteers\/signups\/[^/]+\/cancel$/.test(url.pathname)) {
+      return Response.json({ data: { id: 'signup-1', status: 'cancelled' } });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/volunteers/shifts') {
+      return Response.json({
+        data: {
+          id: 'shift-1',
+          schoolSlug: 'test-school',
+          title: 'Fixture shift',
+          shiftDate: '2026-11-20',
+          startTime: '09:00',
+          endTime: '11:00',
+          slots: 2,
+          status: 'open',
+        },
       });
     }
     if (req.method === 'GET') {
