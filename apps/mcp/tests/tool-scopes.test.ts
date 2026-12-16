@@ -59,6 +59,7 @@ describe('generated tool scope table', () => {
   it('requires the write scope for a write and wallet:pay for a debit', () => {
     expect(missingToolScopes('create_lunch_order_draft', ['tools', 'lunch:read'])).toEqual(['lunch:write']);
     expect(missingToolScopes('pay_lunch_order_draft', ['tools', 'lunch:write'])).toEqual(['wallet:pay']);
+    expect(missingToolScopes('change_lunch_order', ['tools', 'lunch:write'])).toEqual(['wallet:pay']);
     expect(missingToolScopes('get_lunch_menu', ['tools', 'lunch:read'])).toEqual([]);
   });
 

@@ -25,7 +25,7 @@ import type { ApiCallResult } from '../api/client.js';
 import type { DispatchContext, RpcId } from './shared.js';
 import { InvalidParamsError, validatePathId } from './shared.js';
 import { coerceOutput } from './coerce.js';
-import { handleTool, requiredArgsFor } from './tools.js';
+import { handleTool, requiredArgsFor, REGION_CURRENCY } from './tools.js';
 import {
   applyElicitedArgs,
   backendConfirmationInputRequired,
@@ -66,6 +66,7 @@ function walletTopUpMessage(env: Env, ctx: AppVariables): string {
 // tools as a 422.
 const WALLET_CHARGE_TOOLS = new Set([
   'pay_lunch_order_draft',
+  'change_lunch_order',
   'register_for_event',
   'register_for_program',
   'donate_to_campaign',
@@ -81,6 +82,7 @@ const VALIDATION_MESSAGE_TOOLS = new Set([
   'draft_announcement',
   'create_lunch_order_draft',
   'update_lunch_order_draft',
+  'change_lunch_order',
   'pledge_event_contribution',
   'cancel_my_contribution',
   'create_event_contribution_item',
@@ -133,16 +135,37 @@ function assistantConsentMessage(result: ApiCallResult, name: string, args: Reco
   const draftId =
     (typeof details.orderId === 'string' && details.orderId) ||
     (typeof details.draftId === 'string' && details.draftId) ||
-    (name === 'pay_lunch_order_draft' && typeof args.order_id === 'string' ? args.order_id : '') ||
+    ((name === 'pay_lunch_order_draft' || name === 'change_lunch_order') && typeof args.order_id === 'string'
+      ? args.order_id
+      : '') ||
     '';
   const eventId = typeof details.eventId === 'string' ? details.eventId : '';
   const ref = draftId
-    ? ` Draft order ${draftId} stays saved — the user can pay it in the Paxaver app.`
+    ? name === 'change_lunch_order'
+      ? ` Order ${draftId} can be changed in the Paxaver app.`
+      : ` Draft order ${draftId} stays saved — the user can pay it in the Paxaver app.`
     : eventId
       ? ` Event ${eventId} can be registered in the Paxaver app.`
       : '';
   return `${base}${ref}`;
 }
+
+// change_lunch_order refusals name their reason in the backend error code;
+// relay a clear message instead of the generic conflict text. The PAYMENT_*
+// codes mean a card checkout started before the wallet-only contract — the
+// user finishes or cancels it in the Paxaver app; the link never crosses MCP.
+const CHANGE_ORDER_CONFLICTS: Record<string, string> = {
+  ORDER_FROZEN: 'Orders for that menu date are past the ordering deadline and can no longer be changed.',
+  LABELS_SENT: 'Order labels have already been sent, so this order can no longer be changed.',
+  ORDER_NOT_FINALIZED: 'Only a finalized order can be changed; use update_lunch_order_draft for a draft.',
+  ORDER_CANCELLING: 'This order is being changed or cancelled right now. Reload it and try again.',
+  ORDER_CONFLICT: 'This order is being changed or cancelled right now. Reload it and try again.',
+  ORDER_PENDING: 'The order change is still being recorded. Try again in a moment.',
+  PAYMENT_IN_PROGRESS:
+    'A payment for this order change is still in progress. Finish or cancel it in the Paxaver app, then try again.',
+  PAYMENT_VERIFY_FAILED:
+    'The payment for this order change could not be verified. Finish or cancel it in the Paxaver app, then try again.',
+};
 
 // JSON with sorted object keys, so equal arguments give equal text.
 function canonicalJson(value: unknown): string {
@@ -342,6 +365,14 @@ function mapBackendError(
 ): Response {
   const consentMessage = assistantConsentMessage(result, name, args);
   if (consentMessage) return toolError(id, -32602, consentMessage);
+  if (name === 'change_lunch_order') {
+    const code = backendError(result.data)?.code;
+    if (code === 'INSUFFICIENT_BALANCE') {
+      return toolError(id, -32602, walletTopUpMessage(env, ctx));
+    }
+    const conflict = code ? CHANGE_ORDER_CONFLICTS[code] : undefined;
+    if (conflict) return toolError(id, -32003, conflict);
+  }
   // Wallet-charging tools are wallet-only: an insufficient-balance
   // rejection must direct the user to top up in the panel — the
   // card-payment link is never surfaced through MCP.
@@ -360,6 +391,16 @@ function mapBackendError(
   return toolError(id, err.code, err.message);
 }
 
+// A split-checkout shape: a card payment link or an awaiting_payment
+// status means money would move outside the wallet — never relay it.
+function hasCardPaymentLink(data: unknown): boolean {
+  return (
+    typeof data === 'object' &&
+    data !== null &&
+    ('paymentUrl' in data || (data as Record<string, unknown>).status === 'awaiting_payment')
+  );
+}
+
 /**
  * Shape a successful backend call into the MCP tool result: extract the
  * `data` envelope, coerce to the declared outputSchema, and keep the
@@ -375,16 +416,54 @@ function shapeToolResult(id: RpcId, name: string, env: Env, ctx: AppVariables, r
   // Wallet-only is enforced backend-side, but a backend that does not
   // yet honor the flag can still return a split-checkout shape. Never
   // relay a card payment link through MCP regardless of deploy order.
-  if (
-    name === 'pay_lunch_order_draft' &&
-    typeof data === 'object' &&
-    data !== null &&
-    ('paymentUrl' in data || (data as Record<string, unknown>).status === 'awaiting_payment')
-  ) {
+  if (name === 'pay_lunch_order_draft' && hasCardPaymentLink(data)) {
     return toolError(id, -32602, walletTopUpMessage(env, ctx));
+  }
+  // Same card-checkout guard for order changes: a backend that does not
+  // honor walletOnly can return awaiting_payment with a Stripe link.
+  // Never relay it — the pending change is finished in the Paxaver app.
+  if (name === 'change_lunch_order' && hasCardPaymentLink(data)) {
+    return toolError(
+      id,
+      -32602,
+      'A card payment for this order change is pending. Finish or cancel it in the Paxaver app, then try again.',
+    );
   }
 
   return toolResult(id, data);
+}
+
+// Settlement currency per region, mirroring the backend's
+// currencyForCountry (kept in tools.ts for the report tools).
+function confirmationCurrency(country: string | undefined): string {
+  return REGION_CURRENCY[country ?? 'ca'] ?? 'CAD';
+}
+
+/**
+ * Summary text for a change_lunch_order 202: the backend reports the
+ * signed delta as direction + amountCents + newTotalCents. Returns ''
+ * when the payload does not carry them — the generic confirmation
+ * message then applies.
+ */
+function orderChangeConfirmationSummary(data: unknown, ctx: AppVariables): string {
+  const envelope = data as { data?: unknown } | null;
+  const inner =
+    envelope && typeof envelope === 'object' && envelope.data && typeof envelope.data === 'object'
+      ? envelope.data
+      : data;
+  const p = (inner ?? {}) as Record<string, unknown>;
+  const amount =
+    typeof p.amountCents === 'number'
+      ? p.amountCents
+      : typeof p.deltaCents === 'number'
+        ? Math.abs(p.deltaCents)
+        : null;
+  if (amount === null) return '';
+  const currency = confirmationCurrency(ctx.country);
+  const money = (cents: number) => `${(cents / 100).toFixed(2)} ${currency}`;
+  const verb = p.direction === 'refund' ? 'be refunded to' : 'be charged to';
+  const total = typeof p.newTotalCents === 'number' ? ` The new order total is ${money(p.newTotalCents)}.` : '';
+  return `Confirm the order change: ${money(amount)} will ${verb} your Paxaver wallet.${total}`;
 }
 
 /**
@@ -560,7 +639,15 @@ export async function dispatchTool(
     // result, never the operation result.
     if (result.status === 202) {
       const confirmation = parseBackendConfirmation(result.data);
-      if (confirmation) return buildBackendConfirmation(id, confirmation, name, ctx, env, elicitation);
+      if (confirmation) {
+        // The order-change 202 carries the priced delta but no prose
+        // summary; state the direction and amounts so the in-chat
+        // confirmation shows what the wallet will do (#5103).
+        if (name === 'change_lunch_order' && !confirmation.summary) {
+          confirmation.summary = orderChangeConfirmationSummary(result.data, ctx);
+        }
+        return buildBackendConfirmation(id, confirmation, name, ctx, env, elicitation);
+      }
     }
 
     return shapeToolResult(id, name, env, ctx, result);

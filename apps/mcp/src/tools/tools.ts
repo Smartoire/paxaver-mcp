@@ -67,6 +67,24 @@ function mapSelectedChoices(raw: unknown): unknown {
   });
 }
 
+// change_lunch_order resubmits the whole item list of a finalized order.
+// Same pricing rules as drafts — the backend reprices from the menu and
+// ignores client prices — but priced toppings must round-trip, so
+// selected_toppings passes through where mapDraftItems drops it.
+function mapChangeItems(items: unknown): unknown {
+  if (!Array.isArray(items)) return items;
+  return (items as Record<string, unknown>[]).map((i) => {
+    const toppings = i.selected_toppings ?? i.selectedToppings;
+    return {
+      menuItemId: i.menu_item_id ?? i.menuItemId,
+      menuItemName: i.menu_item_name ?? i.menuItemName,
+      quantity: i.quantity,
+      selectedChoices: mapSelectedChoices(i.selected_choices ?? i.selectedChoices),
+      selectedToppings: Array.isArray(toppings) ? toppings : undefined,
+    };
+  });
+}
+
 // student_id defaults to the user's only student; with several it must be
 // explicit.
 function defaultStudentId(args: Args, ctx: AppVariables): unknown {
@@ -134,7 +152,7 @@ function wrapListBody(key: string, result: ApiCallResult): void {
 }
 
 // Settlement currency per region, mirroring the backend's currencyForCountry.
-const REGION_CURRENCY: Record<string, string> = { us: 'USD', mx: 'MXN' };
+export const REGION_CURRENCY: Record<string, string> = { us: 'USD', mx: 'MXN' };
 
 // Report payloads carry integer cents only; label them with the region's
 // currency. The payload is the envelope's `data` when present, else the body.
@@ -437,6 +455,17 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
     method: 'POST',
     path: '/api/lunch/orders/:order_id/cancel',
     required: ['order_id'],
+  },
+  // Wallet-only change of a finalized order: the backend reprices the
+  // complete replacement list and settles the signed delta against the
+  // wallet. walletOnly refuses the card split before any checkout side
+  // effect; a nonzero delta still needs the backend's confirmation flow
+  // before money moves.
+  change_lunch_order: {
+    method: 'POST',
+    path: '/api/lunch/orders/:order_id/change',
+    required: ['order_id', 'items'],
+    body: (args) => ({ items: mapChangeItems(args.items), walletOnly: true }),
   },
 
   // Event

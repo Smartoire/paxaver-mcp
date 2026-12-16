@@ -18,6 +18,7 @@ Call `get_my_context` first. This returns the user's active school, students, an
 - "What does Emma usually order?" → Call `get_quick_picks`. It only suggests usual items and remembered choices; it does not create or copy an order.
 - "Check wallet balance" → Call `get_my_wallet_balance`.
 - "Show my orders" → Call `list_my_lunch_orders` (filter by `month` or `menu_date` if needed).
+- "Change Emma's lunch order" → Call `list_my_lunch_orders` for the order ID and its current items, build the COMPLETE replacement `items` list (copy unchanged lines exactly, use `get_lunch_menu` for the order's menu date for new items), confirm the change and the price difference with the user, then call `change_lunch_order`. Only before the ordering freeze; drafts use `update_lunch_order_draft`.
 - "What events are coming up?" → Call `list_school_events`.
 - "What's on this week?" → Call `get_my_calendar` with the month (`YYYY-MM`) to show the orders, registrations and school dates for it.
 - "Anything I missed?" → Call `list_my_notifications` (optionally with `limit`). It returns recent notifications; it does not yet mark them read or unread.

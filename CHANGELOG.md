@@ -47,6 +47,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   same dual Treasurer + PAC Coordinator sign-off queue the financial page
   shows — with an `approveUrl` deep link to approve in the Paxaver app.
   Approving stays a human action; no approve or reject tool exists (#5114).
+- `change_lunch_order` changes a finalized lunch order before the ordering
+  freeze. It takes the complete replacement item list, reprices it
+  server-side, and settles the signed wallet difference — wallet-only, and a
+  nonzero delta is confirmed through the backend confirmation flow before
+  money moves (#5103).
 - `donate_to_campaign` tool: debits the caller's wallet for a fundraising
   campaign (`campaign_id` from `list_fundraising_campaigns`, `amount_cents`
   of at least 100) after the same server-side confirmation form the paid

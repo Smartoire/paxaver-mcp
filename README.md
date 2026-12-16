@@ -94,7 +94,7 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) for the full development setup.
 
 ## Tools
 
-The server exposes 62 tools grouped into nine categories. Visibility in
+The server exposes 63 tools grouped into nine categories. Visibility in
 `tools/list` is filtered by the caller's roles and granted scopes (see
 [Scopes](#scopes)); every call is re-authorized before dispatch, and the backend
 re-checks data-level access (defense-in-depth).
@@ -102,7 +102,7 @@ re-checks data-level access (defense-in-depth).
 | Category                | Tools                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | User / wallet           | `get_my_context`, `sign_out`, `get_my_wallet_balance`, `list_my_wallet_transactions`, `list_pending_approvals`, `list_my_notifications`, `get_my_calendar`                                                                                                                                                                                                                                                                    |
-| Lunch ordering          | `get_lunch_menu`, `list_my_lunch_orders`, `get_quick_picks`, `create_lunch_order_draft`, `update_lunch_order_draft`, `discard_lunch_order_draft`, `pay_lunch_order_draft`, `cancel_my_lunch_order`                                                                                                                                                                                                                            |
+| Lunch ordering          | `get_lunch_menu`, `list_my_lunch_orders`, `get_quick_picks`, `create_lunch_order_draft`, `update_lunch_order_draft`, `discard_lunch_order_draft`, `pay_lunch_order_draft`, `cancel_my_lunch_order`, `change_lunch_order`                                                                                                                                                                                                      |
 | Events & volunteering   | `list_school_events`, `get_school_event`, `register_for_event`, `list_my_event_registrations`, `cancel_my_event_registration`, `list_my_volunteer_signups`, `sign_up_for_volunteer_shift`, `cancel_my_volunteer_signup`, `list_event_contributions`, `pledge_event_contribution`, `cancel_my_contribution`                                                                                                                    |
 | Event administration    | `create_school_event`, `update_school_event`, `cancel_school_event`, `list_event_attendees`, `check_in_event_ticket`, `create_volunteer_shift`, `list_shift_signups`, `check_in_volunteer`, `list_volunteer_requests`, `decide_volunteer_request`, `list_event_contribution_roster`, `create_event_contribution_item`, `update_event_contribution_item`, `create_event_contribution_booth`, `update_event_contribution_booth` |
 | Sports days             | `list_sports_meets`, `get_sports_results`                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -124,7 +124,7 @@ so a client that supports re-authorization can ask for the missing scopes.
 | -------------------------------------------- | ------------------------------------------------------------------------------------ |
 | `profile`                                    | Your own context, profile and notifications                                          |
 | `wallet:read`                                | Wallet balance and transactions                                                      |
-| `wallet:pay`                                 | Debiting your wallet: paid orders, paid registrations, donations                     |
+| `wallet:pay`                                 | Debiting your wallet: paid orders, order changes, paid registrations, donations      |
 | `lunch:read` / `lunch:write`                 | Lunch menu and orders / creating, changing and cancelling them                       |
 | `events:read` / `events:write`               | Events, tickets, sports days and contributions / your own sign-ups and cancellations |
 | `school.events:read` / `school.events:write` | Attendee lists, contribution rosters / event administration                          |
@@ -168,6 +168,10 @@ Availability and content are returned by `prompts/list` and `prompts/get`.
 
 Ordering is draft → review → payment: `create_lunch_order_draft`, adjust
 with `update_lunch_order_draft`, then `pay_lunch_order_draft`.
+`change_lunch_order` edits a finalized order before the ordering freeze:
+it takes the complete replacement item list, reprices it server-side, and
+settles the signed wallet difference — wallet-only, never a card payment,
+and a nonzero difference is confirmed before money moves.
 
 `sign_out` ends the caller's sign-in for this MCP connection: the next request
 gets the usual sign-in challenge. An app that holds its own Paxaver credentials

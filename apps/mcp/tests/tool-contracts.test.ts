@@ -152,6 +152,7 @@ describe('tool → backend contract', () => {
       'register_for_program',
       'cancel_program_registration',
       'pay_lunch_order_draft',
+      'change_lunch_order',
       'archive_restaurant_menu_item',
     ]);
 
@@ -183,6 +184,7 @@ describe('tool → backend contract', () => {
       get_lunch_menu: true,
       create_lunch_order_draft: false,
       pay_lunch_order_draft: false,
+      change_lunch_order: true,
       update_lunch_order_draft: true,
       discard_lunch_order_draft: true,
       cancel_my_lunch_order: false,
@@ -1100,6 +1102,197 @@ describe('tool → backend contract', () => {
     const json = await res.json();
     expect((json as { error?: { message: string } }).error?.message).toContain('/wallet/top-up');
     expect(JSON.stringify(json)).not.toContain('checkout.stripe.com');
+  });
+
+  it('change_lunch_order posts the wallet-only change body with camelCase items and toppings', async () => {
+    const c = await callTool('change_lunch_order', {
+      order_id: 'o1',
+      items: [
+        {
+          menu_item_id: 'item-1',
+          menu_item_name: 'Pizza',
+          quantity: 2,
+          price_cents: 550,
+          selected_choices: [{ group_id: 'grp-toppings', option_id: 'opt-cheese' }],
+          selected_toppings: ['Bacon'],
+        },
+      ],
+    });
+    expect(`${c?.method} ${c?.path}`).toBe('POST /api/lunch/orders/o1/change');
+    expect(c?.body).toEqual({
+      items: [
+        {
+          menuItemId: 'item-1',
+          menuItemName: 'Pizza',
+          quantity: 2,
+          selectedChoices: [{ groupId: 'grp-toppings', optionId: 'opt-cheese' }],
+          selectedToppings: ['Bacon'],
+        },
+      ],
+      walletOnly: true,
+    });
+    expect(c?.idempotencyKey).toMatch(/^mcp-change_lunch_order-[0-9a-f]{64}$/);
+  });
+
+  it('change_lunch_order never forwards a client-sent price', async () => {
+    const c = await callTool('change_lunch_order', {
+      order_id: 'o1',
+      items: [{ menu_item_id: 'item-1', menu_item_name: 'Pizza', quantity: 1, price_cents: -5000 }],
+    });
+    expect(c?.body?.items).toEqual([{ menuItemId: 'item-1', menuItemName: 'Pizza', quantity: 1 }]);
+    expect(JSON.stringify(c?.body)).not.toContain('priceCents');
+    expect(JSON.stringify(c?.body)).not.toContain('price_cents');
+  });
+
+  it('change_lunch_order relays the backend validation message on 422', async () => {
+    const rejectBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        if (new URL(req.url).pathname === '/api/lunch/orders/o1/change') {
+          return Response.json(
+            {
+              success: false,
+              error: { code: 'VALIDATION_ERROR', message: '0X1A2B3C: Item is not on the menu that day', details: null },
+            },
+            { status: 422, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return recordingBackend.fetch(req);
+      },
+    };
+    const env = { ...TEST_ENV, PAXAVER_API_CA: rejectBackend, PAXAVER_API_US: rejectBackend };
+    const res = await postTool(
+      'change_lunch_order',
+      { order_id: 'o1', items: [{ menu_item_id: 'item-9', menu_item_name: 'Gone', quantity: 1 }] },
+      env,
+    );
+    const json = (await res.json()) as { error: { code: number; message: string } };
+    expect(json.error.code).toBe(-32602);
+    expect(json.error.message).toBe('Item is not on the menu that day');
+  });
+
+  it.each([
+    ['ORDER_FROZEN', 'past the ordering deadline'],
+    ['LABELS_SENT', 'labels have already been sent'],
+    ['ORDER_NOT_FINALIZED', 'Only a finalized order can be changed'],
+    ['ORDER_PENDING', 'still being recorded'],
+    ['PAYMENT_IN_PROGRESS', 'Paxaver app'],
+  ])('change_lunch_order maps backend conflict code %s to a clear message', async (code, expected) => {
+    const conflictBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        if (new URL(req.url).pathname === '/api/lunch/orders/o1/change') {
+          return Response.json(
+            { success: false, error: { code, message: 'backend detail', details: null } },
+            { status: 409, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return recordingBackend.fetch(req);
+      },
+    };
+    const env = { ...TEST_ENV, PAXAVER_API_CA: conflictBackend, PAXAVER_API_US: conflictBackend };
+    const res = await postTool(
+      'change_lunch_order',
+      { order_id: 'o1', items: [{ menu_item_id: 'item-1', menu_item_name: 'Pizza', quantity: 1 }] },
+      env,
+    );
+    const json = (await res.json()) as { error: { code: number; message: string } };
+    expect(json.error.code).toBe(-32003);
+    expect(json.error.message).toContain(expected);
+    expect(json.error.message).not.toContain('backend detail');
+  });
+
+  it('change_lunch_order INSUFFICIENT_BALANCE returns the top-up URL, never a payment link', async () => {
+    const insufficientBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        if (new URL(req.url).pathname === '/api/lunch/orders/o1/change') {
+          return Response.json(
+            { success: false, error: { code: 'INSUFFICIENT_BALANCE', message: 'Wallet cannot cover the change' } },
+            { status: 409, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return recordingBackend.fetch(req);
+      },
+    };
+    const env = { ...TEST_ENV, PAXAVER_API_CA: insufficientBackend, PAXAVER_API_US: insufficientBackend };
+    const res = await postTool(
+      'change_lunch_order',
+      { order_id: 'o1', items: [{ menu_item_id: 'item-1', menu_item_name: 'Pizza', quantity: 1 }] },
+      env,
+    );
+    const json = (await res.json()) as { error: { code: number; message: string } };
+    expect(json.error.code).toBe(-32602);
+    expect(json.error.message).toContain('http://localhost:8787/wallet/top-up');
+    expect(json.error.message).not.toContain('checkout.stripe.com');
+  });
+
+  it('a 200 awaiting_payment change response never relays paymentUrl', async () => {
+    const splitBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        if (new URL(req.url).pathname === '/api/lunch/orders/o1/change') {
+          return Response.json({
+            data: {
+              orderId: 'o1',
+              status: 'awaiting_payment',
+              itemTotalCents: 1200,
+              deltaCents: 400,
+              paymentUrl: 'https://checkout.stripe.com/c/pay/test-session',
+            },
+          });
+        }
+        return recordingBackend.fetch(req);
+      },
+    };
+    const env = { ...TEST_ENV, PAXAVER_API_CA: splitBackend, PAXAVER_API_US: splitBackend };
+    const res = await postTool(
+      'change_lunch_order',
+      { order_id: 'o1', items: [{ menu_item_id: 'item-1', menu_item_name: 'Pizza', quantity: 1 }] },
+      env,
+    );
+    const json = (await res.json()) as { error?: { message: string }; result?: unknown };
+    expect(json.error?.message).toContain('Paxaver app');
+    expect(JSON.stringify(json)).not.toContain('checkout.stripe.com');
+    expect(json.result).toBeUndefined();
+  });
+
+  it('change_lunch_order returns the wallet delta fields on success', async () => {
+    const changeBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        if (new URL(req.url).pathname === '/api/lunch/orders/o1/change') {
+          return Response.json({
+            data: {
+              orderId: 'o1',
+              status: 'finalized',
+              itemTotalCents: 900,
+              grossItemTotalCents: 900,
+              discountCents: 0,
+              deltaCents: -200,
+              unchanged: 0,
+            },
+          });
+        }
+        return recordingBackend.fetch(req);
+      },
+    };
+    const env = { ...TEST_ENV, PAXAVER_API_CA: changeBackend, PAXAVER_API_US: changeBackend };
+    const res = await postTool(
+      'change_lunch_order',
+      { order_id: 'o1', items: [{ menu_item_id: 'item-1', menu_item_name: 'Pizza', quantity: 1 }] },
+      env,
+    );
+    const json = (await res.json()) as {
+      result: { structuredContent: Record<string, unknown> };
+    };
+    expect(json.result.structuredContent).toMatchObject({
+      orderId: 'o1',
+      status: 'finalized',
+      itemTotalCents: 900,
+      deltaCents: -200,
+      unchanged: false,
+    });
   });
 
   it('list_my_wallet_transactions hits /api/wallet/transactions with safe filters only', async () => {
