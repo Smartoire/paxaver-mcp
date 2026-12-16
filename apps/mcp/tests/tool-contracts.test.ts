@@ -12,6 +12,8 @@ import app from '../src/index.js';
 import { request } from './request.js';
 import { FULL_TOKEN, EVENT_COORDINATOR_TOKEN, CHILD_TOKEN, TEST_ENV, mockBackend } from './jwt-auth.js';
 import { ALL_TOOLS } from '../src/schemas.js';
+import { getToolPolicy } from '../src/lib/policies.js';
+import { IDEMPOTENCY_BUCKET_MS, makeIdempotencyKey } from '../src/tools/dispatch.js';
 
 interface BackendCall {
   method: string;
@@ -108,6 +110,21 @@ describe('tool → backend contract', () => {
       minimum: 1,
       maximum: 20,
     });
+  });
+
+  it('advertises an optional request_id on every mutating tool that takes input, and on no other', () => {
+    for (const tool of ALL_TOOLS) {
+      const mutatesInput = getToolPolicy(tool.name)?.mutates === true && tool.name !== 'sign_out';
+      expect(tool.inputSchema.properties.request_id !== undefined, tool.name).toBe(mutatesInput);
+      if (mutatesInput) {
+        expect(tool.inputSchema.properties.request_id, tool.name).toMatchObject({
+          type: 'string',
+          minLength: 1,
+          maxLength: 128,
+        });
+        expect(tool.inputSchema.required ?? [], tool.name).not.toContain('request_id');
+      }
+    }
   });
 
   it('pins idempotentHint for every advertised tool', () => {
@@ -1530,21 +1547,73 @@ describe('idempotency key', () => {
     expect(b?.idempotencyKey).toBe(a?.idempotencyKey);
   });
 
-  it('a new JSON-RPC id, session or argument gives a new key', async () => {
+  it('a retry with a new JSON-RPC id or session gets the same key', async () => {
     const base = (await callTool('pay_lunch_order_draft', args, { id: 7, sessionId: 's-1' }))?.idempotencyKey;
     const otherId = (await callTool('pay_lunch_order_draft', args, { id: 8, sessionId: 's-1' }))?.idempotencyKey;
     const otherSession = (await callTool('pay_lunch_order_draft', args, { id: 7, sessionId: 's-2' }))?.idempotencyKey;
-    const otherArgs = (
-      await callTool('pay_lunch_order_draft', { ...args, tip_cents: 101 }, { id: 7, sessionId: 's-1' })
-    )?.idempotencyKey;
-    expect(new Set([base, otherId, otherSession, otherArgs]).size).toBe(4);
+    expect(new Set([base, otherId, otherSession]).size).toBe(1);
   });
 
-  it('without a session id, two requests never share a key', async () => {
+  it('different arguments give a different key', async () => {
+    const base = (await callTool('pay_lunch_order_draft', args))?.idempotencyKey;
+    const otherArgs = (await callTool('pay_lunch_order_draft', { ...args, tip_cents: 101 }))?.idempotencyKey;
+    expect(otherArgs).not.toBe(base);
+  });
+
+  it('without a session id, a retry of the same call shares a key', async () => {
     const a = (await callTool('pay_lunch_order_draft', args))?.idempotencyKey;
     const b = (await callTool('pay_lunch_order_draft', args))?.idempotencyKey;
     expect(a).toBeTruthy();
-    expect(a).not.toBe(b);
+    expect(b).toBe(a);
+  });
+
+  it('a request_id names the operation: same id shares a key, a new id does not', async () => {
+    const first = await callTool('pay_lunch_order_draft', { ...args, request_id: 'pay-1' }, { id: 7 });
+    const retry = await callTool(
+      'pay_lunch_order_draft',
+      { ...args, request_id: 'pay-1' },
+      { id: 9, sessionId: 's-9' },
+    );
+    const second = await callTool('pay_lunch_order_draft', { ...args, request_id: 'pay-2' }, { id: 7 });
+    expect(retry?.idempotencyKey).toBe(first?.idempotencyKey);
+    expect(second?.idempotencyKey).not.toBe(first?.idempotencyKey);
+  });
+
+  it('a request_id is not forwarded to the backend', async () => {
+    const c = await callTool('pay_lunch_order_draft', { ...args, request_id: 'pay-1' });
+    expect(c?.body).not.toHaveProperty('request_id');
+    expect(c?.body).toEqual({ tipCents: 100, walletOnly: true });
+  });
+
+  it('the key bucket is 10 minutes: one bucket shares a key, the next bucket does not', async () => {
+    const ctx = { userId: 'u-1' };
+    const boundary = 1000 * IDEMPOTENCY_BUCKET_MS; // start of a bucket
+    const inBucket = await makeIdempotencyKey('pay_lunch_order_draft', args, ctx, boundary);
+    const lateInBucket = await makeIdempotencyKey(
+      'pay_lunch_order_draft',
+      args,
+      ctx,
+      boundary + IDEMPOTENCY_BUCKET_MS - 1,
+    );
+    const nextBucket = await makeIdempotencyKey('pay_lunch_order_draft', args, ctx, boundary + IDEMPOTENCY_BUCKET_MS);
+    expect(lateInBucket).toBe(inBucket);
+    expect(nextBucket).not.toBe(inBucket);
+  });
+
+  it('an empty request_id falls back to the bucket key instead of one shared key', async () => {
+    const ctx = { userId: 'u-1' };
+    const bucketKey = await makeIdempotencyKey('pay_lunch_order_draft', { ...args }, ctx, 0);
+    const emptyKey = await makeIdempotencyKey('pay_lunch_order_draft', { ...args, request_id: '' }, ctx, 0);
+    const otherEmpty = await makeIdempotencyKey('pay_lunch_order_draft', { order_id: 'o2', request_id: '' }, ctx, 0);
+    expect(emptyKey).not.toBe(otherEmpty);
+    expect(emptyKey).not.toBe(bucketKey);
+  });
+
+  it('a request_id key ignores the bucket and the arguments', async () => {
+    const ctx = { userId: 'u-1' };
+    const a = await makeIdempotencyKey('pay_lunch_order_draft', { request_id: 'r', tip_cents: 1 }, ctx, 0);
+    const b = await makeIdempotencyKey('pay_lunch_order_draft', { request_id: 'r', tip_cents: 2 }, ctx, 10 ** 12);
+    expect(b).toBe(a);
   });
 
   it('non-Latin-1 arguments give a valid header value', async () => {

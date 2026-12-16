@@ -2814,11 +2814,34 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
 const WRITE_FLOW_GUIDANCE =
   ' Collect each required input one at a time and confirm the details with the user before calling.';
 
-export const ALL_TOOLS: ToolDefinition[] = TOOL_DEFINITIONS.map((tool) =>
-  tool.annotations?.readOnlyHint === false && tool.name !== 'sign_out'
-    ? { ...tool, description: `${tool.description}${WRITE_FLOW_GUIDANCE}` }
-    : tool,
-);
+/**
+ * Optional `request_id` on every write tool that takes user input. It names
+ * one operation: a retry with the same value is not a second write, and a
+ * new value is a new one (see makeIdempotencyKey). Backend bodies are built
+ * from named fields, so it is never forwarded.
+ */
+const REQUEST_ID_PROPERTY = {
+  type: 'string',
+  minLength: 1,
+  maxLength: 128,
+  description:
+    'Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation.',
+};
+
+// A write tool is one annotated readOnlyHint: false (sign_out takes no input).
+const isWriteTool = (tool: ToolDefinition) => tool.annotations?.readOnlyHint === false && tool.name !== 'sign_out';
+
+export const ALL_TOOLS: ToolDefinition[] = TOOL_DEFINITIONS.map((tool) => {
+  if (!isWriteTool(tool)) return tool;
+  return {
+    ...tool,
+    description: `${tool.description}${WRITE_FLOW_GUIDANCE}`,
+    inputSchema: {
+      ...tool.inputSchema,
+      properties: { ...tool.inputSchema.properties, request_id: REQUEST_ID_PROPERTY },
+    },
+  };
+});
 
 // --- Prompts (predefined templates) ---
 export const ALL_PROMPTS: PromptDefinition[] = [
