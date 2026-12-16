@@ -11,7 +11,6 @@ import { callPaxaverApi } from '../api/client.js';
 import type { ApiCallOptions, ApiCallResult } from '../api/client.js';
 import { targetSchoolFor } from '../auth/school-roles.js';
 import type { AppVariables, Env } from '../env.js';
-import { apiErrorToMcp } from '../lib/errors.js';
 import { getToolPolicy } from '../lib/policies.js';
 import { regionBaseUrl } from '../lib/regions.js';
 import type { ToolHandlerArgs } from './shared.js';
@@ -94,104 +93,6 @@ function isoDay(value: unknown, name: string): string {
 
 function addDays(day: string, days: number): string {
   return new Date(Date.parse(day) + days * 86_400_000).toISOString().slice(0, 10);
-}
-
-// School-tenant order statuses that are not copied into a new order.
-const NOT_LIVE_STATUSES = new Set([
-  'cancelled',
-  'cancelled_by_menu_edit',
-  'failed',
-  'canceled',
-  'refunded',
-  'discarded',
-]);
-
-// Copies the source week's live orders into one new draft per source day,
-// each shifted forward by shift_days. Drafts only: nothing is paid here.
-// A date the backend refuses lands in errors[] and does not stop the others.
-async function createQuickOrder({
-  env,
-  ctx,
-  args,
-  idempotencyKey,
-  correlationId,
-}: ToolHandlerArgs): Promise<ApiCallResult> {
-  requireArgs(args, 'source_start', 'source_end');
-  const sourceStart = isoDay(args.source_start, 'source_start');
-  const sourceEnd = isoDay(args.source_end, 'source_end');
-  if (sourceEnd < sourceStart) throw new InvalidParamsError('source_end must not be before source_start');
-  const shift = args.shift_days ?? 7;
-  if (typeof shift !== 'number' || !Number.isInteger(shift) || shift < 1 || shift > 366) {
-    throw new InvalidParamsError('shift_days must be a whole number from 1 to 366');
-  }
-  const studentId = defaultStudentId(args, ctx);
-
-  const listed = await callPaxaverApi(env, ctx, {
-    method: 'GET',
-    path: '/api/lunch/orders',
-    query: { studentId: studentId === undefined ? undefined : String(studentId), start: sourceStart, end: sourceEnd },
-    correlationId,
-  });
-  if (!listed.ok) return listed;
-  const body = (listed.data as { data?: unknown } | undefined)?.data ?? listed.data;
-  const orders = (Array.isArray(body) ? body : ((body as { orders?: unknown })?.orders ?? [])) as Record<
-    string,
-    unknown
-  >[];
-
-  // One source day → one draft, so every draft can be reviewed and paid alone.
-  const byDay = new Map<string, unknown[]>();
-  for (const order of orders) {
-    if (NOT_LIVE_STATUSES.has(String(order.status))) continue;
-    const day = String(order.menuDate);
-    byDay.set(day, [...(byDay.get(day) ?? []), ...(Array.isArray(order.items) ? order.items : [])]);
-  }
-
-  const drafts: { date: string; orderId: string; itemTotalCents: number }[] = [];
-  const errors: { date: string; message: string }[] = [];
-  for (const [sourceDay, items] of byDay) {
-    const date = addDays(sourceDay, shift);
-    const draft = await handleTool({
-      env,
-      ctx,
-      name: 'create_lunch_order_draft',
-      args: { student_id: studentId, school_slug: args.school_slug, menu_date: date, items },
-      idempotencyKey: idempotencyKey ? `${idempotencyKey}-${date}` : undefined,
-      correlationId,
-    });
-    if (!draft) continue;
-    if (!draft.ok) {
-      // Credential or ownership failures stop the whole call, not one date.
-      if (draft.status === 401 || draft.status === 403) return draft;
-      errors.push({ date, message: draftErrorMessage(draft) });
-      continue;
-    }
-    const created = ((draft.data as { data?: unknown })?.data ?? draft.data) as Record<string, unknown>;
-    if (typeof created.orderId !== 'string' || typeof created.itemTotalCents !== 'number') {
-      errors.push({
-        date,
-        message: 'The draft was created but its total could not be read. Check it in the Paxaver app.',
-      });
-      continue;
-    }
-    drafts.push({ date, orderId: created.orderId, itemTotalCents: created.itemTotalCents });
-  }
-  const totalCents = drafts.reduce((sum, d) => sum + d.itemTotalCents, 0);
-  return { ok: true, status: 200, data: { drafts, errors, totalCents } };
-}
-
-// The backend's user-facing message for a refused draft (validation text
-// such as a missing choice group), else the generic message for its status.
-function draftErrorMessage(result: ApiCallResult): string {
-  const err = (result.data as { error?: unknown } | null | undefined)?.error;
-  const message = typeof err === 'string' ? err : (err as { message?: unknown } | undefined)?.message;
-  if (result.status === 422 && typeof message === 'string' && message.trim()) {
-    return message
-      .replace(/^0X[0-9A-Fa-f]+:\s*/, '')
-      .trim()
-      .slice(0, 500);
-  }
-  return apiErrorToMcp(result.status).message;
 }
 
 // Interpolate `:arg` placeholders in a path template with validated values.
@@ -949,7 +850,6 @@ export async function handleTool({
   // sign_out talks to the regional auth server, not the backend API — it
   // has no ToolSpec entry.
   if (name === 'sign_out') return signOut(env, ctx);
-  if (name === 'create_quick_order') return createQuickOrder({ env, ctx, name, args, idempotencyKey, correlationId });
   const spec = TOOL_SPECS[name];
   if (!spec) return undefined;
   if (spec.required) requireArgs(args, ...spec.required);

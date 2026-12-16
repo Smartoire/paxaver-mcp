@@ -95,15 +95,6 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     mutates: true,
     requiresConfirmation: true,
   },
-  // Copies the create-draft policy: drafts only, never a charge.
-  create_quick_order: {
-    capability: 'ai_write',
-    requiresEntitlement: true,
-    classifications: ['FINANCIAL', 'WRITE'],
-    requiredRoles: [],
-    mutates: true,
-    requiresConfirmation: true,
-  },
   pay_lunch_order_draft: {
     capability: 'ai_write',
     requiresEntitlement: true,

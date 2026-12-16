@@ -11,9 +11,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `get_quick_picks` (read) returns a student's usual lunch items and remembered
   choices for a date window (default: today plus 13 days).
-- `create_quick_order` copies a source week of lunch orders into one unpaid draft
-  per day, shifted by `shift_days` (default 7). Dates the backend refuses are listed
-  in `errors`; nothing is paid. Payment stays in `pay_lunch_order_draft`.
 
 ### Fixed
 
