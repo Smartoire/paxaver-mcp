@@ -16,6 +16,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   daily/weekly/biweekly menu pattern. Publishing the menu stays in the
   Paxaver app: it is a high-risk action the coordinator approves there,
   not through the chat (#5112).
+- `get_my_calendar` returns the caller's calendar for one month (`month`,
+  `YYYY-MM`, default current month) and `list_my_notifications` returns their
+  recent notifications (`limit`, 1-100). Both are own-data reads, hidden from
+  child assistant credentials. `list_my_notifications` needs the backend to
+  allow tool tokens on `GET /api/notifications` before it works for them.
+- Lunch draft items accept `selected_toppings` (topping names from
+  `get_lunch_menu`) on `create_lunch_order_draft` and `update_lunch_order_draft`.
+  The backend prices them.
+- `donate_to_campaign` tool: debits the caller's wallet for a fundraising
+  campaign (`campaign_id` from `list_fundraising_campaigns`, `amount_cents`
+  of at least 100) after the same server-side confirmation form the paid
+  registrations use. Wallet-only, with the idempotency key and the
+  assistant wallet-spend consent enforced by the backend (#5105).
+
+### Changed
+
+- The `Idempotency-Key` for a write no longer depends on the JSON-RPC id,
+  the session or the correlation id. It covers the user, the tool, the
+  canonical arguments and a 10-minute window, so a model retry of the same
+  write gets the same key. A new optional `request_id` argument on every
+  write tool names one operation explicitly. The server does not forward it.
 
 ### Fixed
 

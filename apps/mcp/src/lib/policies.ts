@@ -193,6 +193,22 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     mutates: true,
     requiresConfirmation: true,
   },
+  get_my_calendar: {
+    capability: 'view_events',
+    requiresEntitlement: false,
+    classifications: ['READ', 'PRIVACY_SENSITIVE'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  list_my_notifications: {
+    capability: 'view_account',
+    requiresEntitlement: false,
+    classifications: ['READ', 'PRIVACY_SENSITIVE'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
   list_my_event_registrations: {
     capability: 'view_events',
     requiresEntitlement: false,
@@ -370,6 +386,14 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     requiredRoles: [],
     mutates: false,
     requiresConfirmation: false,
+  },
+  donate_to_campaign: {
+    capability: 'ai_write',
+    requiresEntitlement: true,
+    classifications: ['FINANCIAL', 'WRITE'],
+    requiredRoles: [],
+    mutates: true,
+    requiresConfirmation: true,
   },
 
   // --- Admin: restaurants ---

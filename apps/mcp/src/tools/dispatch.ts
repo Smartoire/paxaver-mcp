@@ -4,9 +4,9 @@
  * business logic — it is a thin adapter.
  *
  * Idempotency: mutating tools receive an idempotency key derived from the
- * user, the tool name, the canonical arguments and a per-call nonce (see
- * makeIdempotencyKey). The backend is expected to honor the Idempotency-Key
- * header for duplicate suppression.
+ * user, the tool name and either the canonical arguments inside a 10-minute
+ * bucket or an explicit `request_id` (see makeIdempotencyKey). The backend
+ * is expected to honor the Idempotency-Key header for duplicate suppression.
  *
  * The tool → backend route mapping lives in `tools.ts` as a declarative
  * spec table (`TOOL_SPECS`). This module is the orchestrator: it resolves
@@ -52,7 +52,14 @@ function walletTopUpMessage(env: Env, ctx: AppVariables): string {
   return `Insufficient wallet balance. Top up at ${url}, then retry this tool.`;
 }
 
-const WALLET_CHARGE_TOOLS = new Set(['pay_lunch_order_draft', 'register_for_event', 'register_for_program']);
+// Donations report the shortage as a 409 conflict; the other wallet
+// tools as a 422.
+const WALLET_CHARGE_TOOLS = new Set([
+  'pay_lunch_order_draft',
+  'register_for_event',
+  'register_for_program',
+  'donate_to_campaign',
+]);
 
 // Draft create/update and the event-contribution writes surface the
 // backend's validation message: a missing required choice group names the
@@ -138,22 +145,33 @@ function canonicalJson(value: unknown): string {
   return JSON.stringify(value) ?? 'null';
 }
 
+/** Width of the window in which an identical write shares one key. */
+export const IDEMPOTENCY_BUCKET_MS = 10 * 60 * 1000;
+
 /**
- * Idempotency key: `mcp-<tool>-<sha256 hex>`. The hash covers the user, a
- * per-call nonce and the canonical arguments. The nonce is the session id
- * plus the JSON-RPC id, so a client that resends the same call in the same
- * session gets the same key. Without a session id the nonce is the
- * per-request correlation id, so two calls never share a key by accident.
- * The key is ASCII only, so it is always a valid header value.
+ * Idempotency key: `mcp-<tool>-<sha256 hex>`. It depends on what the
+ * operation is, not on how the request arrived: the JSON-RPC id, session and
+ * correlation id stay out of the hash, so a model retry gets the same key.
+ * A non-empty string `request_id` argument names the operation explicitly and replaces
+ * the bucket and arguments. Otherwise the key covers the user, the tool, the
+ * canonical arguments and a 10-minute time bucket, so an identical call in
+ * the same bucket is one operation and a later one is new. The key is ASCII
+ * only, so it is always a valid header value.
  */
 export async function makeIdempotencyKey(
   toolName: string,
   args: Record<string, unknown>,
-  ctx: Pick<AppVariables, 'userId' | 'sessionId' | 'correlationId'>,
-  id: RpcId,
+  ctx: Pick<AppVariables, 'userId'>,
+  now: number = Date.now(),
 ): Promise<string> {
-  const nonce = ctx.sessionId ? `session:${ctx.sessionId}:${JSON.stringify(id)}` : `request:${ctx.correlationId}`;
-  const material = JSON.stringify([ctx.userId, toolName, nonce, canonicalJson(args)]);
+  const requestId = args.request_id;
+  // An empty string names no operation: it must not turn every write of
+  // this tool into one shared key.
+  const scope =
+    typeof requestId === 'string' && requestId.length > 0
+      ? ['request', requestId]
+      : ['bucket', Math.floor(now / IDEMPOTENCY_BUCKET_MS), canonicalJson(args)];
+  const material = JSON.stringify([ctx.userId, toolName, ...scope]);
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(material));
   const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
   return `mcp-${toolName}-${hex}`;
@@ -298,6 +316,52 @@ async function gatePaidProgramRegistration(
   );
 }
 
+/**
+ * Paid-donation gate (#5105): the same server-side charge confirmation as
+ * the paid registrations. The amount is caller-supplied, so the state
+ * binds campaign_id and amount_cents — the confirmation covers exactly
+ * what the wallet would lose. The campaign name only decorates the
+ * confirmation text and is resolved best-effort from the active campaign
+ * list; an unreadable list still confirms against 'this campaign' and the
+ * donation route itself rejects an unknown or closed campaign.
+ * Returns a Response to send instead of donating, or null to go on.
+ */
+async function gatePaidDonation(
+  id: RpcId,
+  args: Record<string, unknown>,
+  ctx: AppVariables,
+  env: Env,
+  elicitation: ElicitationContext,
+): Promise<Response | null> {
+  const amount = args.amount_cents;
+  if (typeof amount !== 'number' || !Number.isInteger(amount) || amount < 100) {
+    throw new InvalidParamsError('amount_cents must be a whole number of at least 100 cents');
+  }
+  let itemName = 'this campaign';
+  const list = await handleTool({ env, ctx, name: 'list_fundraising_campaigns', args: {} });
+  if (list?.ok) {
+    const data = (list.data as { data?: unknown })?.data ?? list.data;
+    const inner = Array.isArray(data) ? data : (data as { campaigns?: unknown })?.campaigns;
+    const rows = Array.isArray(inner) ? (inner as Record<string, unknown>[]) : [];
+    const campaign = rows.find((row) => row.id === args.campaign_id);
+    if (typeof campaign?.name === 'string' && campaign.name) itemName = campaign.name;
+  }
+  return confirmPaidRegistration(
+    id,
+    {
+      tool: 'donate_to_campaign',
+      itemId: String(args.campaign_id),
+      itemName,
+      unit: 'donation',
+      quantity: 1,
+      totalCents: amount,
+    },
+    ctx,
+    env,
+    elicitation,
+  );
+}
+
 export async function dispatchTool(
   c: DispatchContext,
   name: string,
@@ -315,7 +379,7 @@ export async function dispatchTool(
     // the accepted elicitation values before anything else reads args.
     const elicited = await applyElicitedArgs(args, name, ctx, env, elicitation);
 
-    const idempotencyKey = policy?.mutates ? await makeIdempotencyKey(name, args, ctx, id) : undefined;
+    const idempotencyKey = policy?.mutates ? await makeIdempotencyKey(name, args, ctx) : undefined;
 
     // Verify that user-supplied student_id and school_slug arguments are
     // owned by the authenticated user before dispatching to the backend.
@@ -344,6 +408,11 @@ export async function dispatchTool(
       const gate = await gatePaidProgramRegistration(id, args, ctx, env, elicitation);
       if (gate) return gate;
     }
+    if (name === 'donate_to_campaign') {
+      const gate = await gatePaidDonation(id, args, ctx, env, elicitation);
+      if (gate) return gate;
+    }
+
     const result: ApiCallResult | undefined = await handleTool({
       env,
       ctx,
@@ -365,7 +434,7 @@ export async function dispatchTool(
       // card-payment link is never surfaced through MCP.
       if (
         WALLET_CHARGE_TOOLS.has(name) &&
-        result.status === 422 &&
+        (result.status === 422 || result.status === 409) &&
         /insufficient/i.test(JSON.stringify(result.data ?? ''))
       ) {
         return toolError(id, -32602, walletTopUpMessage(env, ctx));

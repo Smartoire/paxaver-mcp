@@ -293,6 +293,7 @@ describe('schedule_menu_pattern', () => {
     ['anchors as a string', '2026-12-07'],
     ['an anchor without items', [{ date: '2026-12-07' }]],
     ['an anchor with items as a string', [{ date: '2026-12-07', items: 'm1' }]],
+    ['an anchor with a null item', [{ date: '2026-12-07', items: [null] }]],
   ])('rejects %s with -32602 and no backend call', async (_label, anchors) => {
     const res = await mcpPost('schedule_menu_pattern', {
       window: 'weekly',

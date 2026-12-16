@@ -94,20 +94,36 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) for the full development setup.
 
 ## Tools
 
-The server exposes 50 tools grouped into eight categories. Visibility in
+The server exposes 53 tools grouped into eight categories. Visibility in
 `tools/list` is filtered by the caller's roles; every call is re-authorized
 before dispatch, and the backend re-checks data-level access (defense-in-depth).
 
 | Category                | Tools                                                                                                                                                                                                                                                                                                                      |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| User / wallet           | `get_my_context`, `sign_out`, `get_my_wallet_balance`, `list_my_wallet_transactions`                                                                                                                                                                                                                                       |
+| User / wallet           | `get_my_context`, `sign_out`, `get_my_wallet_balance`, `list_my_wallet_transactions`, `list_my_notifications`, `get_my_calendar`                                                                                                                                                                                           |
 | Lunch ordering          | `get_lunch_menu`, `list_my_lunch_orders`, `create_lunch_order_draft`, `update_lunch_order_draft`, `discard_lunch_order_draft`, `pay_lunch_order_draft`, `cancel_my_lunch_order`                                                                                                                                            |
 | Events & volunteering   | `list_school_events`, `get_school_event`, `register_for_event`, `list_my_event_registrations`, `cancel_my_event_registration`, `list_my_volunteer_signups`, `sign_up_for_volunteer_shift`, `cancel_my_volunteer_signup`, `list_event_contributions`, `pledge_event_contribution`, `cancel_my_contribution`                 |
 | Event administration    | `create_school_event`, `update_school_event`, `cancel_school_event`, `list_event_attendees`, `check_in_event_ticket`, `create_volunteer_shift`, `list_event_contribution_roster`, `create_event_contribution_item`, `update_event_contribution_item`, `create_event_contribution_booth`, `update_event_contribution_booth` |
 | Sports days             | `list_sports_meets`, `get_sports_results`                                                                                                                                                                                                                                                                                  |
 | Programs                | `list_school_programs`, `register_for_program`, `cancel_program_registration`, `list_program_registrations`, `admit_program_registration`                                                                                                                                                                                  |
-| Fundraising             | `list_fundraising_campaigns`                                                                                                                                                                                                                                                                                               |
+| Fundraising             | `list_fundraising_campaigns`, `donate_to_campaign`                                                                                                                                                                                                                                                                         |
 | Restaurant / menu admin | `list_school_restaurants`, `create_school_restaurant`, `list_restaurant_menu_items`, `create_restaurant_menu_item`, `update_restaurant_menu_item`, `archive_restaurant_menu_item`, `schedule_lunch_menu_item`, `copy_menu_month`, `schedule_menu_pattern`                                                                  |
+
+### Retrying writes
+
+Each write tool sends an idempotency key to the backend. The key comes from
+the user, the tool and the arguments, within a 10-minute window. A retry of
+the same write in that window returns the first result and does not run the
+write again, even when the client sends a new JSON-RPC id or session. An
+identical call in the window is therefore not a second write: after a
+deliberate second identical write, a new `request_id` is needed.
+
+Every write tool that takes input also accepts an optional `request_id`. It
+names one operation: the same value is the same write, and a new value is a
+new write. Use a new value for a deliberate repeat, or keep the same value
+to retry safely after the window. Do not reuse a `request_id` for a
+different write: the backend rejects the request with a conflict error. The
+server never sends `request_id` to the backend.
 
 ### Prompts
 
@@ -136,7 +152,9 @@ follow the same pattern: `register_for_program` takes `payment_method` —
 form, while `card` returns a `paymentUrl` Stripe Checkout link and its
 `paymentStatus` stays `pending` until the payment settles.
 `list_program_registrations` rows report `paymentStatus`, `paymentMethod` and
-`paidAt`. Publishing the menu is not an MCP tool: it sends vendor reports,
+`paidAt`. `donate_to_campaign` debits the wallet for a fundraising campaign
+after the same confirmation form — it is wallet-only and needs no card.
+Publishing the menu is not an MCP tool: it sends vendor reports,
 marks labels sent and cancels expired orders, and each school can publish
 once per day, so the coordinator approves and runs it in the Paxaver app.
 `copy_menu_month` maps each source day onto the same

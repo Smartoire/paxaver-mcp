@@ -52,6 +52,8 @@ function mapDraftItems(items: unknown): unknown {
     menuItemName: i.menu_item_name ?? i.menuItemName,
     quantity: i.quantity,
     selectedChoices: mapSelectedChoices(i.selected_choices ?? i.selectedChoices),
+    // Topping names only; the backend prices them. Undefined when absent.
+    selectedToppings: i.selected_toppings ?? i.selectedToppings,
   }));
 }
 
@@ -467,6 +469,36 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
     required: ['shift_id'],
     body: (args) => ({ shiftId: args.shift_id }),
   },
+  // Backend reads month (YYYY-MM) and defaults to the current month.
+  // The backend falls back to the current month for a malformed value, so
+  // reject it here instead of answering for the wrong month.
+  get_my_calendar: {
+    method: 'GET',
+    path: '/api/users/me/calendar',
+    query: (args) => {
+      if (args.month !== undefined && !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(args.month))) {
+        throw new InvalidParamsError('month must be YYYY-MM');
+      }
+      return { month: args.month as string | undefined };
+    },
+  },
+  // Backend reads limit (1-100, default 20) and returns a bare array. The
+  // inputSchema bounds are not enforced at runtime, so range-check here —
+  // the backend clamps only the upper bound and would pass a negative
+  // limit through to SQL.
+  list_my_notifications: {
+    method: 'GET',
+    path: '/api/notifications',
+    query: (args) => {
+      const limit = args.limit;
+      if (limit === undefined) return {};
+      if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+        throw new InvalidParamsError('limit must be an integer between 1 and 100');
+      }
+      return { limit: String(limit) };
+    },
+    after: (result) => wrapListBody('notifications', result),
+  },
   list_my_event_registrations: {
     method: 'GET',
     path: '/api/events/tickets/mine',
@@ -722,6 +754,20 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
         envelope.data = { campaigns: mapCampaigns(envelope.data as Record<string, unknown>[]) };
     },
   },
+  // POST /api/donations debits the wallet at the caller's active school.
+  // The body is snake_case and the campaign is required — the backend also
+  // accepts untagged donations, but an agent donation always counts toward
+  // a campaign. school_slug pins the debit to the verified active school.
+  donate_to_campaign: {
+    method: 'POST',
+    path: '/api/donations',
+    required: ['campaign_id', 'amount_cents'],
+    body: (args, ctx) => ({
+      school_slug: ctx.schoolSlug || undefined,
+      campaign_id: args.campaign_id,
+      amount_cents: args.amount_cents,
+    }),
+  },
 
   // Restaurant
   list_school_restaurants: {
@@ -817,13 +863,19 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
           if (!Array.isArray(items)) throw new InvalidParamsError('anchors[].items must be an array');
           return {
             date: (anchor as Record<string, unknown>).date,
-            items: items.map((item) => ({
-              restaurantId: (item as Record<string, unknown>).restaurant_id,
-              menuItemId: (item as Record<string, unknown>).menu_item_id,
-              availableQty: (item as Record<string, unknown>).available_qty,
-              notes: (item as Record<string, unknown>).notes,
-              orderDeadlineUtc: (item as Record<string, unknown>).order_deadline_utc,
-            })),
+            items: items.map((item) => {
+              if (item === null || typeof item !== 'object' || Array.isArray(item)) {
+                throw new InvalidParamsError('anchors[].items[] must be objects');
+              }
+              const entry = item as Record<string, unknown>;
+              return {
+                restaurantId: entry.restaurant_id,
+                menuItemId: entry.menu_item_id,
+                availableQty: entry.available_qty,
+                notes: entry.notes,
+                orderDeadlineUtc: entry.order_deadline_utc,
+              };
+            }),
           };
         }),
       };
