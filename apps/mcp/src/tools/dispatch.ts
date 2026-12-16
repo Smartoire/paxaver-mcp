@@ -432,7 +432,9 @@ export async function dispatchTool(
     // declared outputSchema (0/1 flags become booleans; values matching no
     // declared type of a nullable union become null).
     const raw = (result.data as { data?: unknown })?.data ?? result.data;
-    const data = coerceOutput(raw, ALL_TOOLS.find((t) => t.name === name)?.outputSchema);
+    const data = coerceOutput(raw, ALL_TOOLS.find((t) => t.name === name)?.outputSchema, (mismatch) =>
+      console.error(JSON.stringify({ event: 'mcp.output_schema_mismatch', tool: name, ...mismatch })),
+    );
 
     // Wallet-only is enforced backend-side, but a backend that does not
     // yet honor the flag can still return a split-checkout shape. Never
