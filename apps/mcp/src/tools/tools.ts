@@ -505,6 +505,83 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
     }),
   },
 
+  // Volunteer coordination (#5113). The school roster and request routes
+  // paginate with perPage/offset and return the page under `data` plus a
+  // `pagination` sibling, like the attendee list. volunteerName is the
+  // coordinator-visible roster name; userId, userTenantId and notes never
+  // pass through — same rule as list_event_attendees.
+  list_shift_signups: {
+    method: 'GET',
+    path: '/api/volunteers/signups',
+    query: (args, ctx) => ({
+      schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug,
+      perPage: args.per_page !== undefined ? String(args.per_page) : undefined,
+      offset: args.offset !== undefined ? String(args.offset) : undefined,
+    }),
+    after: (result) => {
+      if (!result.ok) return;
+      const envelope = result.data as { data?: unknown };
+      const rows = Array.isArray(envelope?.data) ? (envelope.data as Record<string, unknown>[]) : [];
+      envelope.data = {
+        signups: rows.map((r) => ({
+          id: r.id,
+          shiftId: r.shiftId,
+          shiftTitle: r.shiftTitle,
+          shiftDate: r.shiftDate,
+          startTime: r.startTime,
+          endTime: r.endTime,
+          volunteerName: r.volunteerName,
+          status: r.status,
+          checkedInAt: r.checkedInAt ?? null,
+        })),
+        ...paginationFields(result),
+      };
+    },
+  },
+  // The check-in route resolves the school from the schoolSlug query (or
+  // the caller's active school) and rejects a signup of another school.
+  check_in_volunteer: {
+    method: 'POST',
+    path: '/api/volunteers/signups/:signup_id/check-in',
+    required: ['signup_id'],
+    query: (args, ctx) => ({ schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug }),
+  },
+  list_volunteer_requests: {
+    method: 'GET',
+    path: '/api/volunteers/requests',
+    query: (args, ctx) => ({
+      schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug,
+      status: args.status as string | undefined,
+      perPage: args.per_page !== undefined ? String(args.per_page) : undefined,
+      offset: args.offset !== undefined ? String(args.offset) : undefined,
+    }),
+    after: (result) => {
+      if (!result.ok) return;
+      const envelope = result.data as { data?: unknown };
+      const rows = Array.isArray(envelope?.data) ? (envelope.data as Record<string, unknown>[]) : [];
+      envelope.data = {
+        requests: rows.map((r) => ({
+          id: r.id,
+          eventId: r.eventId,
+          eventName: r.eventName,
+          status: r.status,
+          createdAt: r.createdAt,
+          volunteerName: r.volunteerName,
+        })),
+        ...paginationFields(result),
+      };
+    },
+  },
+  // The status route takes {status: 'approved' | 'rejected'} in the body
+  // and resolves the school from the schoolSlug query.
+  decide_volunteer_request: {
+    method: 'POST',
+    path: '/api/volunteers/requests/:request_id/status',
+    required: ['request_id', 'status'],
+    query: (args, ctx) => ({ schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug }),
+    body: (args) => ({ status: args.status }),
+  },
+
   // Event contributions (#4623). The parent view and the staff roster are
   // separate backend routes; every route resolves the school from the
   // schoolSlug query (or the caller's active school) and rejects an event

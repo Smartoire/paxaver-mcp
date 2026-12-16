@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Volunteer coordination tools for PAC coordinators (#5113):
+  `list_shift_signups` reads the school's signup roster (names, shift
+  details, status, check-in time), `check_in_volunteer` marks a signup
+  checked in, `list_volunteer_requests` lists volunteer requests
+  (pending first, optional status filter), and `decide_volunteer_request`
+  approves or rejects a pending request. All four require the
+  `pac_cordinator` role; roster reads strip internal user ids and notes.
 - `donate_to_campaign` tool: debits the caller's wallet for a fundraising
   campaign (`campaign_id` from `list_fundraising_campaigns`, `amount_cents`
   of at least 100) after the same server-side confirmation form the paid
