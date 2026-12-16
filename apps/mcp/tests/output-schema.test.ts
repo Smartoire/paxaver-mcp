@@ -300,6 +300,7 @@ function sampleArgs(tool: ToolEntry): Json {
 function sampleValue(schema: Json): unknown {
   const enumValues = schema.enum as unknown[] | undefined;
   if (enumValues) return enumValues.find((v) => v !== null) ?? null;
+  if (schema.format === 'date') return '2026-01-05';
   const type = Array.isArray(schema.type) ? schema.type.find((t) => t !== 'null') : schema.type;
   switch (type) {
     case 'integer':

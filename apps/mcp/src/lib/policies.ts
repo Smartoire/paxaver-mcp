@@ -71,6 +71,14 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     mutates: false,
     requiresConfirmation: false,
   },
+  get_quick_picks: {
+    capability: 'view_orders',
+    requiresEntitlement: false,
+    classifications: ['READ'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
   get_lunch_menu: {
     capability: 'view_menu',
     requiresEntitlement: false,
@@ -80,6 +88,15 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     requiresConfirmation: false,
   },
   create_lunch_order_draft: {
+    capability: 'ai_write',
+    requiresEntitlement: true,
+    classifications: ['FINANCIAL', 'WRITE'],
+    requiredRoles: [],
+    mutates: true,
+    requiresConfirmation: true,
+  },
+  // Copies the create-draft policy: drafts only, never a charge.
+  create_quick_order: {
     capability: 'ai_write',
     requiresEntitlement: true,
     classifications: ['FINANCIAL', 'WRITE'],

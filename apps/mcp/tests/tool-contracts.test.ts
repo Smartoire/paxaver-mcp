@@ -150,7 +150,9 @@ describe('tool → backend contract', () => {
       get_my_wallet_balance: true,
       list_my_wallet_transactions: true,
       list_my_lunch_orders: true,
+      get_quick_picks: true,
       get_lunch_menu: true,
+      create_quick_order: false,
       create_lunch_order_draft: false,
       pay_lunch_order_draft: false,
       update_lunch_order_draft: true,
@@ -1593,5 +1595,139 @@ describe('idempotency key', () => {
   it('read-only tools send no key', async () => {
     const c = await callTool('get_my_wallet_balance', {}, { sessionId: 's-1' });
     expect(c?.idempotencyKey).toBeNull();
+  });
+});
+
+describe('quick orders', () => {
+  // Source week: two live orders on 10-05 (one draft), one cancelled on 10-06,
+  // one live order on 10-07. The backend refuses the copy for 10-05 → 10-12.
+  const sourceOrders = [
+    {
+      id: 'o1',
+      studentId: 'student-1',
+      menuDate: '2026-10-05',
+      status: 'paid',
+      items: [
+        {
+          menuItemId: 'item-1',
+          menuItemName: 'Pizza',
+          quantity: 2,
+          priceCents: 550,
+          selectedChoices: [{ groupId: 'g1', groupName: 'Toppings', optionId: 'opt1', optionName: 'Cheese' }],
+        },
+      ],
+    },
+    {
+      id: 'o2',
+      studentId: 'student-1',
+      menuDate: '2026-10-05',
+      status: 'paid',
+      items: [{ menuItemId: 'item-2', menuItemName: 'Soup', quantity: 1, priceCents: 300, selectedChoices: [] }],
+    },
+    {
+      id: 'o3',
+      studentId: 'student-1',
+      menuDate: '2026-10-06',
+      status: 'cancelled',
+      items: [{ menuItemId: 'item-9', menuItemName: 'Salad', quantity: 1, selectedChoices: [] }],
+    },
+    {
+      id: 'o4',
+      studentId: 'student-1',
+      menuDate: '2026-10-07',
+      status: 'paid',
+      items: [{ menuItemId: 'item-3', menuItemName: 'Rice', quantity: 1, selectedChoices: [] }],
+    },
+  ];
+
+  const quickBackend = {
+    async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+      const req = typeof request === 'string' ? new Request(request, init) : request;
+      const url = new URL(req.url);
+      const response = await recordingBackend.fetch(req);
+      if (req.method === 'GET' && url.pathname === '/api/lunch/orders') {
+        return Response.json({ data: sourceOrders });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/lunch/orders/draft') {
+        const body = (await req.clone().json()) as { menuDate: string };
+        if (body.menuDate === '2026-10-12') {
+          return Response.json(
+            { success: false, error: { code: 'VALIDATION_ERROR', message: '0X1A: Please select: Toppings' } },
+            { status: 422 },
+          );
+        }
+        return Response.json({ data: { id: `draft-${body.menuDate}`, itemTotalCents: 1100 } });
+      }
+      return response;
+    },
+  };
+  const quickEnv = { ...TEST_ENV, PAXAVER_API_CA: quickBackend, PAXAVER_API_US: quickBackend };
+
+  it('get_quick_picks reads the quick-picks window with a 14-day default end', async () => {
+    const c = await callTool('get_quick_picks', { start_date: '2026-10-01' });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/lunch/orders/quick-picks');
+    expect(Object.fromEntries(c?.query ?? [])).toEqual({
+      studentId: 'student-1',
+      schoolSlug: 'test-school',
+      startDate: '2026-10-01',
+      endDate: '2026-10-14',
+    });
+  });
+
+  it.each([
+    [{ start_date: '2026-02-30' }],
+    [{ start_date: '2026-10-10', end_date: '2026-10-09' }],
+    [{ start_date: 'tomorrow' }],
+  ])('get_quick_picks rejects bad dates %j', async (args) => {
+    const res = await postTool('get_quick_picks', args);
+    const json = (await res.json()) as { error: { code: number } };
+    expect(json.error.code).toBe(-32602);
+    expect(calls.some((c) => c.path.includes('quick-picks'))).toBe(false);
+  });
+
+  it('create_quick_order copies live source days into one draft each, shifted 7 days', async () => {
+    const res = await postTool(
+      'create_quick_order',
+      { source_start: '2026-10-05', source_end: '2026-10-07' },
+      quickEnv,
+    );
+    const json = (await res.json()) as { result: { structuredContent: unknown } };
+    expect(json.result.structuredContent).toEqual({
+      drafts: [{ date: '2026-10-14', orderId: 'draft-2026-10-14', itemTotalCents: 1100 }],
+      errors: [{ date: '2026-10-12', message: 'Please select: Toppings' }],
+      totalCents: 1100,
+    });
+
+    const drafts = calls.filter((c) => c.method === 'POST' && c.path === '/api/lunch/orders/draft');
+    expect(drafts.map((d) => d.body?.menuDate)).toEqual(['2026-10-12', '2026-10-14']);
+    expect(drafts[0]?.body).toMatchObject({ studentId: 'student-1', schoolSlug: 'test-school' });
+    expect(drafts[0]?.body?.items).toEqual([
+      {
+        menuItemId: 'item-1',
+        menuItemName: 'Pizza',
+        quantity: 2,
+        selectedChoices: [{ groupId: 'g1', optionId: 'opt1' }],
+      },
+      { menuItemId: 'item-2', menuItemName: 'Soup', quantity: 1, selectedChoices: [] },
+    ]);
+    expect(drafts.every((d) => d.idempotencyKey?.endsWith(`-${d.body?.menuDate}`))).toBe(true);
+    expect(calls.some((c) => c.path.includes('/finalize'))).toBe(false);
+  });
+
+  it('create_quick_order requires the source week', async () => {
+    const res = await postTool('create_quick_order', { source_start: '2026-10-05' }, quickEnv);
+    const json = (await res.json()) as { error: { code: number } };
+    expect(json.error.code).toBe(-32602);
+  });
+
+  it.each([
+    [{ source_start: '2026-10-05', source_end: '2026-10-07', shift_days: 0 }],
+    [{ source_start: '2026-10-05', source_end: '2026-10-07', shift_days: 1.5 }],
+    [{ source_start: '2026-10-07', source_end: '2026-10-05' }],
+  ])('create_quick_order rejects bad input %j', async (args) => {
+    const res = await postTool('create_quick_order', args, quickEnv);
+    const json = (await res.json()) as { error: { code: number } };
+    expect(json.error.code).toBe(-32602);
+    expect(calls.some((c) => c.path === '/api/lunch/orders/draft')).toBe(false);
   });
 });

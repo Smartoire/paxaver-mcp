@@ -591,6 +591,137 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     },
   },
   {
+    name: 'get_quick_picks',
+    title: 'Get Quick Picks',
+    description:
+      "Read-only. Returns the lunch items and choices the student usually orders (last 90 days), plus the item and date keys that already have an order in the window, so the agent can suggest a repeat order. It does not copy an order, create a draft or charge anything. To repeat a past week's order as drafts, use create_quick_order.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        student_id: {
+          type: 'string',
+          description: 'Student ID (must be your own student; from get_my_context); defaults to their only student',
+        },
+        school_slug: {
+          type: 'string',
+          description: 'School slug (from get_my_context); defaults to the active school',
+        },
+        start_date: {
+          type: 'string',
+          format: 'date',
+          description: 'First day of the window, YYYY-MM-DD; defaults to today',
+        },
+        end_date: {
+          type: 'string',
+          format: 'date',
+          description: 'Last day of the window, YYYY-MM-DD; defaults to 13 days after start_date',
+        },
+      },
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        remembered: {
+          type: 'object',
+          description: 'Remembered choices per menu item ID',
+        },
+        usualItemIds: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Menu item IDs the student orders most often',
+        },
+        orderedItemKeys: {
+          type: 'array',
+          items: { type: 'string' },
+          description: "Items already ordered in the window, as 'YYYY-MM-DD|menuItemId'",
+        },
+      },
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Get Quick Picks',
+    },
+  },
+  {
+    name: 'create_quick_order',
+    title: 'Create Quick Order',
+    description:
+      'Repeats a past week of lunch orders as new unpaid drafts. Each source day becomes one draft, shifted forward by shift_days (default 7), so each draft can be reviewed on its own. Cancelled and refunded orders are skipped. A date the backend refuses (for example an item no longer on the menu) is listed in errors and does not stop the other dates. Returns drafts (orderId, date, itemTotalCents), errors (date, message) and totalCents. Nothing is charged: show the drafts and totalCents to the user, then pay each draft with pay_lunch_order_draft only after they confirm. FINANCIAL - confirm student, dates and total before paying.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        student_id: {
+          type: 'string',
+          description: 'Student ID (must be your own student; from get_my_context); defaults to their only student',
+        },
+        school_slug: {
+          type: 'string',
+          description:
+            'School slug (from get_my_context); defaults to the school of student_id, else the active school',
+        },
+        source_start: {
+          type: 'string',
+          format: 'date',
+          description: 'First day of the source week to copy, YYYY-MM-DD',
+        },
+        source_end: {
+          type: 'string',
+          format: 'date',
+          description: 'Last day of the source week to copy, YYYY-MM-DD',
+        },
+        shift_days: {
+          type: 'integer',
+          description: 'Days to move each source order forward; 7 copies to the next week',
+          minimum: 1,
+          maximum: 366,
+          default: 7,
+        },
+      },
+      required: ['source_start', 'source_end'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        drafts: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              date: { type: 'string', description: 'Date the new draft is for, YYYY-MM-DD' },
+              orderId: { type: 'string', description: 'Draft order ID - pass to pay_lunch_order_draft' },
+              itemTotalCents: { type: 'integer', description: 'Draft item total in cents' },
+            },
+          },
+          description: 'Drafts created, one per source day',
+        },
+        errors: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              date: { type: 'string', description: 'Date that could not be drafted, YYYY-MM-DD' },
+              message: { type: 'string', description: 'Why that date was not drafted' },
+            },
+          },
+          description: 'Dates that could not be drafted',
+        },
+        totalCents: { type: 'integer', description: 'Sum of the drafts item totals in cents - nothing is charged yet' },
+      },
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: 'Create Quick Order',
+    },
+  },
+  {
     name: 'create_lunch_order_draft',
     title: 'Create Lunch Order Draft',
     description:
