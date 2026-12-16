@@ -37,6 +37,10 @@ const NO_BACKEND_ROUTE = new Set(['sign_out']);
 // conservative choice; see the README scopes section.
 const DEBIT_ROUTES = [
   ['POST', /^\/api\/lunch\/orders\/[^/]+\/finalize$/],
+  // The change route settles a signed delta against the wallet; the
+  // backend's assistant-spend guard demands wallet:pay before it prices
+  // the delta, so a tool token needs it even for a refund (#5103, #5077).
+  ['POST', /^\/api\/lunch\/orders\/[^/]+\/change$/],
   ['POST', /^\/api\/events\/[^/]+\/register$/],
   ['POST', /^\/api\/programs\/registrations$/],
 ];

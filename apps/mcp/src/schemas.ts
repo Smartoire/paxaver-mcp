@@ -1104,6 +1104,111 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
       title: 'Cancel My Lunch Order',
     },
   },
+  {
+    name: 'change_lunch_order',
+    title: 'Change Lunch Order',
+    description:
+      "Changes a finalized lunch order before the ordering freeze. order_id comes from list_my_lunch_orders and items is the COMPLETE replacement list - every line the order should have after the change, not only the lines that differ. Copy unchanged lines from the existing order exactly (menu_item_id, menu_item_name, quantity, selected_choices, selected_toppings); use get_lunch_menu for the order's menu date to substitute or add items. The server reprices the order and settles the wallet difference: a higher total charges the wallet, a lower total refunds it, and the user confirms the difference before money moves. Wallet-only: an insufficient balance fails with top-up guidance, never a card payment. Draft orders use update_lunch_order_draft instead; orders past the freeze or with labels sent are refused. FINANCIAL - confirm the new items and the price difference with the user.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        order_id: {
+          type: 'string',
+          description:
+            'ID of a finalized order - from list_my_lunch_orders; the order must still be finalized and not past the ordering freeze',
+        },
+        items: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 50,
+          description:
+            'COMPLETE replacement line items - the order is repriced from this list wholesale. Copy unchanged lines from the existing order exactly; get IDs from get_lunch_menu for new or substituted items. The server prices each item from the menu - a client-sent price is ignored',
+          items: {
+            type: 'object',
+            properties: {
+              menu_item_id: { type: 'string', description: 'Menu item ID from get_lunch_menu or the existing order' },
+              menu_item_name: {
+                type: 'string',
+                description: 'Item display name from get_lunch_menu or the existing order',
+              },
+              quantity: { type: 'integer', description: 'Number of servings', minimum: 1, maximum: 100 },
+              selected_choices: {
+                type: 'array',
+                description:
+                  "Menu picks for the item (toppings, sizes, ...); group_id and option_id come from the item's choiceGroups in get_lunch_menu or the existing order. Every required group needs a pick",
+                items: {
+                  type: 'object',
+                  properties: {
+                    group_id: {
+                      type: 'string',
+                      description: "Choice group ID from the item's choiceGroups in get_lunch_menu",
+                    },
+                    option_id: {
+                      type: 'string',
+                      description: 'Option ID within that group',
+                    },
+                  },
+                  required: ['group_id', 'option_id'],
+                  additionalProperties: false,
+                },
+              },
+              selected_toppings: {
+                type: 'array',
+                description:
+                  'Topping names already on the item - copy them from the existing order or the menu so priced toppings survive the change',
+                items: { type: 'string' },
+              },
+            },
+            required: ['menu_item_id', 'menu_item_name', 'quantity'],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ['order_id', 'items'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        orderId: {
+          type: 'string',
+          description: 'Changed order ID',
+        },
+        status: {
+          type: 'string',
+          description: "Order status ('finalized')",
+        },
+        itemTotalCents: {
+          type: 'integer',
+          description: 'New item total in cents',
+        },
+        grossItemTotalCents: {
+          type: 'integer',
+          description: 'New item total before discounts, in cents',
+        },
+        discountCents: {
+          type: 'integer',
+          description: 'Discount applied to the new total, in cents',
+        },
+        deltaCents: {
+          type: 'integer',
+          description:
+            'Signed wallet difference in cents - positive charged the wallet, negative refunded the wallet, zero means no price difference',
+        },
+        unchanged: {
+          type: 'boolean',
+          description: 'True when the submitted list matches the current order',
+        },
+      },
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Change Lunch Order',
+    },
+  },
 
   // --- Events ---
   {

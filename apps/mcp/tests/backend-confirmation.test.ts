@@ -86,6 +86,50 @@ beforeEach(() => {
   calls.length = 0;
 });
 
+const ORDER_CHANGE_ARGS = {
+  order_id: 'ord-1',
+  items: [{ menu_item_id: 'item-1', menu_item_name: 'Pizza', quantity: 2 }],
+};
+
+const orderChangeBackend = {
+  async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+    const req = typeof request === 'string' ? new Request(request, init) : request;
+    const url = new URL(req.url);
+    calls.push(`${req.method} ${url.pathname}`);
+    if (req.method === 'POST' && url.pathname === '/api/lunch/orders/ord-1/change') {
+      return Response.json(
+        {
+          success: true,
+          data: {
+            status: 'confirmation_required',
+            orderId: 'ord-1',
+            deltaCents: 450,
+            direction: 'debit',
+            amountCents: 450,
+            newTotalCents: 1290,
+            confirmationId: 'pend-2',
+            expiresAt: '2026-12-16T12:05:00Z',
+          },
+        },
+        { status: 202 },
+      );
+    }
+    if (req.method === 'POST' && url.pathname === '/api/confirmations/pend-2/confirm') {
+      return Response.json({
+        data: { orderId: 'ord-1', status: 'finalized', itemTotalCents: 1290, deltaCents: 450, unchanged: false },
+      });
+    }
+    return mockBackend.fetch(req);
+  },
+};
+
+const ORDER_CHANGE_ENV = {
+  ...TEST_ENV,
+  INTERNAL_SERVICE_SECRET: 'test-internal-secret',
+  PAXAVER_API_CA: orderChangeBackend,
+  PAXAVER_API_US: orderChangeBackend,
+};
+
 describe('backend confirmation relay (#5086)', () => {
   it('a 202 confirmation_required becomes an elicitation for form clients', async () => {
     const res = await callTool('pay_lunch_order_draft', { order_id: 'draft-1' }, { _meta: ELICIT_META });
@@ -193,5 +237,77 @@ describe('backend confirmation relay (#5086)', () => {
     expect(json.result?.resultType).toBe('input_required');
     expect(confirmCalls()).toBe(0);
     expect(cancelCalls()).toBe(0);
+  });
+
+  it('change_lunch_order 202 shows the priced delta in the elicitation (#5103)', async () => {
+    const res = await mcpPost(
+      'tools/call',
+      { name: 'change_lunch_order', arguments: ORDER_CHANGE_ARGS, _meta: ELICIT_META },
+      FULL_TOKEN,
+      ORDER_CHANGE_ENV,
+    );
+    const json = (await res.json()) as {
+      result?: {
+        resultType?: string;
+        requestState?: string;
+        inputRequests?: Record<string, { method: string; params: { message: string } }>;
+      };
+    };
+    expect(json.result?.resultType).toBe('input_required');
+    expect(json.result?.requestState).toBeTruthy();
+    const message = json.result?.inputRequests?.confirm_pending?.params.message ?? '';
+    expect(message).toContain('4.50');
+    expect(message).toContain('12.90');
+    expect(message).toMatch(/charged to your Paxaver wallet/i);
+    expect(calls.filter((c) => c === 'POST /api/lunch/orders/ord-1/change').length).toBe(1);
+    expect(confirmCalls()).toBe(0);
+  });
+
+  it('an accepted order-change confirmation relays to the backend confirm endpoint', async () => {
+    const first = await mcpPost(
+      'tools/call',
+      { name: 'change_lunch_order', arguments: ORDER_CHANGE_ARGS, _meta: ELICIT_META },
+      FULL_TOKEN,
+      ORDER_CHANGE_ENV,
+    );
+    const firstJson = (await first.json()) as { result?: { requestState?: string } };
+    const requestState = firstJson.result?.requestState;
+    expect(requestState).toBeTruthy();
+
+    const res = await mcpPost(
+      'tools/call',
+      {
+        name: 'change_lunch_order',
+        arguments: ORDER_CHANGE_ARGS,
+        _meta: ELICIT_META,
+        requestState,
+        inputResponses: { confirm_pending: { action: 'accept', content: { confirm: true } } },
+      },
+      FULL_TOKEN,
+      ORDER_CHANGE_ENV,
+    );
+    const json = (await res.json()) as { result?: { resultType?: string; structuredContent?: unknown } };
+    expect(json.result?.resultType).toBe('complete');
+    expect(calls.filter((c) => c === 'POST /api/confirmations/pend-2/confirm').length).toBe(1);
+    // The parked change ran on the backend — the tool itself was not re-called.
+    expect(calls.filter((c) => c === 'POST /api/lunch/orders/ord-1/change').length).toBe(1);
+  });
+
+  it('change_lunch_order without form elicitation gets the app-approval result', async () => {
+    const res = await mcpPost(
+      'tools/call',
+      { name: 'change_lunch_order', arguments: ORDER_CHANGE_ARGS },
+      FULL_TOKEN,
+      ORDER_CHANGE_ENV,
+    );
+    const json = (await res.json()) as {
+      result?: { resultType?: string; structuredContent?: Record<string, unknown> };
+    };
+    expect(json.result?.resultType).toBe('complete');
+    const data = json.result?.structuredContent ?? {};
+    expect(data.status).toBe('confirmation_required');
+    expect(data.pendingId).toBe('pend-2');
+    expect(data.approval).toBe('paxaver_app');
+    expect(String(data.summary)).toContain('4.50');
   });
 });

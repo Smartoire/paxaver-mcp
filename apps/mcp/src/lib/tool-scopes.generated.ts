@@ -35,6 +35,7 @@ export const TOOL_REQUIRED_SCOPES: Readonly<Record<string, readonly string[] | n
   cancel_my_volunteer_signup: ['volunteer:write'],
   cancel_program_registration: ['programs:write'],
   cancel_school_event: ['events:write'],
+  change_lunch_order: ['lunch:write', 'wallet:pay'],
   check_in_event_ticket: ['school.events:write'],
   check_in_volunteer: ['volunteer:write'],
   create_event_contribution_booth: ['school.events:write'],
