@@ -1598,9 +1598,26 @@
       "properties": {
         "tickets": {
           "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "eventId",
+              "quantity",
+              "totalCents",
+              "status",
+              "createdAt",
+              "eventName",
+              "eventDate",
+              "startsAt",
+              "endsAt",
+              "location"
+            ]
+          },
           "description": "Caller's event tickets at the active school"
         }
-      }
+      },
+      "required": ["tickets"]
     },
     "annotations": {
       "readOnlyHint": true,

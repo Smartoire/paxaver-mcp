@@ -1402,9 +1402,28 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
       properties: {
         tickets: {
           type: 'array',
+          items: {
+            type: 'object',
+            // The backend SELECT always returns these columns (null when empty) and
+            // the route always returns an array, so an empty list is tickets: [].
+            required: [
+              'id',
+              'eventId',
+              'quantity',
+              'totalCents',
+              'status',
+              'createdAt',
+              'eventName',
+              'eventDate',
+              'startsAt',
+              'endsAt',
+              'location',
+            ],
+          },
           description: "Caller's event tickets at the active school",
         },
       },
+      required: ['tickets'],
     },
     annotations: {
       readOnlyHint: true,

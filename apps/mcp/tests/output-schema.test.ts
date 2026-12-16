@@ -74,7 +74,22 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
   ],
   [
     /^\/api\/events\/tickets\/mine$/,
-    [{ id: 'ticket-1', eventId: 'event-1', quantity: 1, status: 'paid', checkedInAt: null }],
+    [
+      {
+        id: 'ticket-1',
+        eventId: 'event-1',
+        quantity: 1,
+        totalCents: 0,
+        status: 'paid',
+        createdAt: '2026-11-01T10:00:00Z',
+        eventName: 'Fixture event',
+        eventDate: '2026-11-20',
+        startsAt: null,
+        endsAt: null,
+        location: null,
+        checkedInAt: null,
+      },
+    ],
   ],
   [
     /^\/api\/volunteers\/my-signups$/,
