@@ -764,9 +764,9 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
     query: (args) => (args.date ? { date: String(args.date) } : {}),
     after: (result, _args, ctx) => addCurrency(result, ctx.country),
   },
-  // Meal counts reads the backend's JSON export (#5106); `date` is
-  // required there. The role-gated schoolSlug query is injected by
-  // handleTool, like the other report tools.
+  // Meal counts reads the backend's JSON export; `date` is required there.
+  // The role-gated schoolSlug query is injected by handleTool, like the other
+  // report tools.
   get_meal_counts: {
     method: 'GET',
     path: '/api/exports/meal-counts.json',
