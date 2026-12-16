@@ -179,6 +179,7 @@ describe('tool → backend contract', () => {
       get_my_wallet_balance: true,
       list_my_wallet_transactions: true,
       list_pending_approvals: true,
+      get_confirmation_status: true,
       list_my_lunch_orders: true,
       get_quick_picks: true,
       get_lunch_menu: true,

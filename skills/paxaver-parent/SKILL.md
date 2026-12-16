@@ -25,6 +25,7 @@ Call `get_my_context` first. This returns the user's active school, students, an
 - "Sports day results" → Call `list_sports_meets`, then `get_sports_results` with the meet ID. Student names may be masked — the backend shows a name only with the student's consent or for the caller's own child.
 - "How is the school fundraiser doing?" → Call `list_fundraising_campaigns`.
 - "Donate to the fundraiser" → Call `list_fundraising_campaigns` for the campaign ID, agree the amount with the user, then call `donate_to_campaign` — it debits the wallet only after the user accepts the confirmation form.
+- "Did that payment go through?" → When a write returned a pending confirmation id, call `get_confirmation_status` with it — it reports `pending`, `confirmed`, `cancelled` or `expired` and never changes anything.
 - "Sign up to volunteer" → Call `sign_up_for_volunteer_shift` with the event ID and details.
 - "What do we need to bring to the fun fair?" → Call `list_event_contributions` with the event ID; to sign the family up for an item call `pledge_event_contribution` (confirm quantity and note first), and `cancel_my_contribution` undoes a pledge.
 

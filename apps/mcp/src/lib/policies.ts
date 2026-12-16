@@ -73,6 +73,17 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     requiresConfirmation: false,
   },
 
+  // Read of the caller's own pending money confirmation — the same
+  // wallet-scoped data the confirmation itself guards.
+  get_confirmation_status: {
+    capability: 'view_balance',
+    requiresEntitlement: false,
+    classifications: ['READ', 'PRIVACY_SENSITIVE'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+
   // --- Orders ---
   list_my_lunch_orders: {
     capability: 'view_orders',

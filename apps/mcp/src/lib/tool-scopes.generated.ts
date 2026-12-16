@@ -49,6 +49,7 @@ export const TOOL_REQUIRED_SCOPES: Readonly<Record<string, readonly string[] | n
   discard_lunch_order_draft: ['lunch:write'],
   donate_to_campaign: ['wallet:pay'],
   draft_announcement: null,
+  get_confirmation_status: ['wallet:read'],
   get_lunch_menu: ['lunch:read'],
   get_meal_counts: null,
   get_my_calendar: ['events:read'],
