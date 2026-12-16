@@ -618,6 +618,13 @@ describe('tool → backend contract', () => {
     expect(c?.query.get('month')).toBeNull();
   });
 
+  it('get_my_calendar rejects a malformed month before calling the backend', async () => {
+    const res = await postTool('get_my_calendar', { month: '2026-13' });
+    const json = (await res.json()) as { error: { code: number; message: string } };
+    expect(json.error).toEqual({ code: -32602, message: 'month must be YYYY-MM' });
+    expect(calls.filter((call) => call.path === '/api/users/me/calendar')).toEqual([]);
+  });
+
   it('get_my_calendar rejects a malformed month in its input schema', () => {
     const tool = ALL_TOOLS.find((t) => t.name === 'get_my_calendar');
     const pattern = new RegExp(String(schemaProps(tool?.inputSchema)['month']?.pattern));

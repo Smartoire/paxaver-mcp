@@ -469,10 +469,17 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
     body: (args) => ({ shiftId: args.shift_id }),
   },
   // Backend reads month (YYYY-MM) and defaults to the current month.
+  // The backend falls back to the current month for a malformed value, so
+  // reject it here instead of answering for the wrong month.
   get_my_calendar: {
     method: 'GET',
     path: '/api/users/me/calendar',
-    query: (args) => ({ month: args.month as string | undefined }),
+    query: (args) => {
+      if (args.month !== undefined && !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(args.month))) {
+        throw new InvalidParamsError('month must be YYYY-MM');
+      }
+      return { month: args.month as string | undefined };
+    },
   },
   // Backend reads limit (1-100, default 20) and returns a bare array.
   list_my_notifications: {
