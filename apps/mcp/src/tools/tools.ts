@@ -51,6 +51,8 @@ function mapDraftItems(items: unknown): unknown {
     menuItemName: i.menu_item_name ?? i.menuItemName,
     quantity: i.quantity,
     selectedChoices: mapSelectedChoices(i.selected_choices ?? i.selectedChoices),
+    // Topping names only; the backend prices them. Undefined when absent.
+    selectedToppings: i.selected_toppings ?? i.selectedToppings,
   }));
 }
 
@@ -129,6 +131,18 @@ function wrapListBody(key: string, result: ApiCallResult): void {
   }
   const envelope = result.data as { data?: unknown } | undefined;
   if (Array.isArray(envelope?.data)) envelope.data = { [key]: envelope.data };
+}
+
+// Settlement currency per region, mirroring the backend's currencyForCountry.
+const REGION_CURRENCY: Record<string, string> = { us: 'USD', mx: 'MXN' };
+
+// Report payloads carry integer cents only; label them with the region's
+// currency. The payload is the envelope's `data` when present, else the body.
+function addCurrency(result: ApiCallResult, country: string | undefined): void {
+  if (!result.ok || !result.data || typeof result.data !== 'object') return;
+  const envelope = result.data as { data?: unknown };
+  const payload = envelope.data && typeof envelope.data === 'object' ? envelope.data : result.data;
+  (payload as Record<string, unknown>).currency = REGION_CURRENCY[country ?? 'ca'] ?? 'CAD';
 }
 
 const TOOL_SPECS: Record<string, ToolSpec> = {
@@ -265,6 +279,60 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
         };
       });
       Object.assign(envelope.data, paginationFields(result), { topUpUrl: walletTopUpUrl(env, ctx) });
+    },
+  },
+  // The pending-approvals queue the /<slug>/financial page renders — the
+  // same backend route and pending-only rows. Approving stays a human
+  // action in the Paxaver app (dual Treasurer + Coordinator sign-off), so
+  // this tool only lists and hands back the deep link. Field allowlist:
+  // internal user ids never reach the client.
+  list_pending_approvals: {
+    method: 'GET',
+    path: (args, ctx) => {
+      const slug = validatePathId((args.school_slug as string | undefined) ?? ctx.schoolSlug, 'school_slug');
+      return `/api/wallet/schools/${slug}/wallet/approvals`;
+    },
+    after: (result, args, ctx, env) => {
+      if (!result.ok) return;
+      wrapListBody('approvals', result);
+      const envelope = result.data as { data?: unknown } | undefined;
+      const data = envelope?.data;
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+      const rows = (data as Record<string, unknown>).approvals;
+      if (!Array.isArray(rows)) return;
+      (data as Record<string, unknown>).approvals = rows.map((a) => {
+        const r = a as Record<string, unknown>;
+        const items = Array.isArray(r.items) ? r.items : [];
+        return {
+          id: r.id,
+          transactionType: r.transactionType,
+          amountCents: r.amountCents,
+          description: r.description ?? null,
+          status: r.status,
+          requestedAt: r.requestedAt,
+          requesterName: r.requesterName,
+          targetName: r.targetName,
+          requesterIsCaller: r.requesterIsCaller,
+          targetIsCaller: r.targetIsCaller,
+          callerIsItemTarget: r.callerIsItemTarget,
+          itemCount: r.itemCount,
+          items: items.map((i) => {
+            const it = i as Record<string, unknown>;
+            return { amountCents: it.amountCents, note: it.note ?? null, targetName: it.targetName };
+          }),
+          treasurerConfirmed: r.treasurerConfirmed,
+          coordinatorConfirmed: r.coordinatorConfirmed,
+          treasurerConfirmerName: r.treasurerConfirmerName ?? null,
+          coordinatorConfirmerName: r.coordinatorConfirmerName ?? null,
+        };
+      });
+      const slug = (args.school_slug as string | undefined) ?? ctx.schoolSlug;
+      if (slug) {
+        (data as Record<string, unknown>).approveUrl = new URL(
+          `/${slug}/financial#cash-approvals-section`,
+          regionBaseUrl(env, ctx.country),
+        ).toString();
+      }
     },
   },
 
@@ -502,6 +570,36 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
     required: ['shift_id'],
     body: (args) => ({ shiftId: args.shift_id }),
   },
+  // Backend reads month (YYYY-MM) and defaults to the current month.
+  // The backend falls back to the current month for a malformed value, so
+  // reject it here instead of answering for the wrong month.
+  get_my_calendar: {
+    method: 'GET',
+    path: '/api/users/me/calendar',
+    query: (args) => {
+      if (args.month !== undefined && !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(args.month))) {
+        throw new InvalidParamsError('month must be YYYY-MM');
+      }
+      return { month: args.month as string | undefined };
+    },
+  },
+  // Backend reads limit (1-100, default 20) and returns a bare array. The
+  // inputSchema bounds are not enforced at runtime, so range-check here —
+  // the backend clamps only the upper bound and would pass a negative
+  // limit through to SQL.
+  list_my_notifications: {
+    method: 'GET',
+    path: '/api/notifications',
+    query: (args) => {
+      const limit = args.limit;
+      if (limit === undefined) return {};
+      if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+        throw new InvalidParamsError('limit must be an integer between 1 and 100');
+      }
+      return { limit: String(limit) };
+    },
+    after: (result) => wrapListBody('notifications', result),
+  },
   list_my_event_registrations: {
     method: 'GET',
     path: '/api/events/tickets/mine',
@@ -539,6 +637,82 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
       endTime: args.end_time,
       slots: args.slots,
     }),
+  },
+
+  // Volunteer coordination (#5113). The school roster and request routes
+  // paginate with perPage/offset and return the page under `data` plus a
+  // `pagination` sibling, like the attendee list. volunteerName is the
+  // coordinator-visible roster name; userId, userTenantId and notes never
+  // pass through — same rule as list_event_attendees.
+  list_shift_signups: {
+    method: 'GET',
+    path: '/api/volunteers/signups',
+    query: (args, ctx) => ({
+      schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug,
+      perPage: args.per_page !== undefined ? String(args.per_page) : undefined,
+      offset: args.offset !== undefined ? String(args.offset) : undefined,
+    }),
+    after: (result) => {
+      if (!result.ok) return;
+      const envelope = result.data as { data?: unknown };
+      const rows = Array.isArray(envelope?.data) ? (envelope.data as Record<string, unknown>[]) : [];
+      envelope.data = {
+        signups: rows.map((r) => ({
+          id: r.id,
+          shiftId: r.shiftId,
+          shiftTitle: r.shiftTitle,
+          shiftDate: r.shiftDate,
+          startTime: r.startTime,
+          endTime: r.endTime,
+          volunteerName: r.volunteerName,
+          status: r.status,
+          checkedInAt: r.checkedInAt ?? null,
+        })),
+        ...paginationFields(result),
+      };
+    },
+  },
+  // The check-in route resolves the school from the schoolSlug query (or
+  // the caller's active school) and rejects a signup of another school.
+  check_in_volunteer: {
+    method: 'POST',
+    path: '/api/volunteers/signups/:signup_id/check-in',
+    required: ['signup_id'],
+    query: (args, ctx) => ({ schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug }),
+  },
+  list_volunteer_requests: {
+    method: 'GET',
+    path: '/api/volunteers/requests',
+    query: (args, ctx) => ({
+      schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug,
+      perPage: args.per_page !== undefined ? String(args.per_page) : undefined,
+      offset: args.offset !== undefined ? String(args.offset) : undefined,
+    }),
+    after: (result) => {
+      if (!result.ok) return;
+      const envelope = result.data as { data?: unknown };
+      const rows = Array.isArray(envelope?.data) ? (envelope.data as Record<string, unknown>[]) : [];
+      envelope.data = {
+        requests: rows.map((r) => ({
+          id: r.id,
+          eventId: r.eventId,
+          eventName: r.eventName,
+          status: r.status,
+          createdAt: r.createdAt,
+          volunteerName: r.volunteerName,
+        })),
+        ...paginationFields(result),
+      };
+    },
+  },
+  // The status route takes {status: 'approved' | 'rejected'} in the body
+  // and resolves the school from the schoolSlug query.
+  decide_volunteer_request: {
+    method: 'POST',
+    path: '/api/volunteers/requests/:volunteer_request_id/status',
+    required: ['volunteer_request_id', 'status'],
+    query: (args, ctx) => ({ schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug }),
+    body: (args) => ({ status: args.status }),
   },
 
   // Event contributions (#4623). The parent view and the staff roster are
@@ -756,6 +930,46 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
       if (Array.isArray(envelope?.data))
         envelope.data = { campaigns: mapCampaigns(envelope.data as Record<string, unknown>[]) };
     },
+  },
+  // POST /api/donations debits the wallet at the caller's active school.
+  // The body is snake_case and the campaign is required — the backend also
+  // accepts untagged donations, but an agent donation always counts toward
+  // a campaign. school_slug pins the debit to the verified active school.
+  donate_to_campaign: {
+    method: 'POST',
+    path: '/api/donations',
+    required: ['campaign_id', 'amount_cents'],
+    body: (args, ctx) => ({
+      school_slug: ctx.schoolSlug || undefined,
+      campaign_id: args.campaign_id,
+      amount_cents: args.amount_cents,
+    }),
+  },
+
+  // Reports (admin). Money stays integer cents; `currency` comes from the
+  // user's region, the same mapping as the backend's currencyForCountry.
+  get_reconciliation_summary: {
+    method: 'GET',
+    path: (args, ctx) =>
+      `/api/schools/${validatePathId(args.school_slug || ctx.schoolSlug, 'school_slug')}/reconciliation`,
+    query: (args) => (args.month ? { month: String(args.month) } : {}),
+    after: (result, _args, ctx) => addCurrency(result, ctx.country),
+  },
+  get_sales_stats: {
+    method: 'GET',
+    path: (args, ctx) =>
+      `/api/schools/${validatePathId(args.school_slug || ctx.schoolSlug, 'school_slug')}/sales-stats`,
+    query: (args) => (args.date ? { date: String(args.date) } : {}),
+    after: (result, _args, ctx) => addCurrency(result, ctx.country),
+  },
+  // Meal counts reads the backend's JSON export; `date` is required there.
+  // The role-gated schoolSlug query is injected by handleTool, like the other
+  // report tools.
+  get_meal_counts: {
+    method: 'GET',
+    path: '/api/exports/meal-counts.json',
+    required: ['date'],
+    query: (args) => ({ date: String(args.date) }),
   },
 
   // Restaurant

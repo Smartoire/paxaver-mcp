@@ -11,6 +11,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `get_quick_picks` (read) returns a student's usual lunch items and remembered
   choices for a date window (default: today plus 13 days).
+- Volunteer coordination tools for PAC coordinators (#5113):
+  `list_shift_signups` reads the school's signup roster (names, shift
+  details, status, check-in time), `check_in_volunteer` marks a signup
+  checked in, `list_volunteer_requests` lists volunteer requests
+  (pending first), and `decide_volunteer_request` approves or rejects a
+  pending request. All four require the
+  `pac_cordinator` role; roster reads strip internal user ids and notes.
+- `get_my_calendar` returns the caller's calendar for one month (`month`,
+  `YYYY-MM`, default current month) and `list_my_notifications` returns their
+  recent notifications (`limit`, 1-100). Both are own-data reads, hidden from
+  child assistant credentials. `list_my_notifications` needs the backend to
+  allow tool tokens on `GET /api/notifications` before it works for them.
+- Lunch draft items accept `selected_toppings` (topping names from
+  `get_lunch_menu`) on `create_lunch_order_draft` and `update_lunch_order_draft`.
+  The backend prices them.
+- `list_pending_approvals` lists the school's pending wallet approvals — the
+  same dual Treasurer + PAC Coordinator sign-off queue the financial page
+  shows — with an `approveUrl` deep link to approve in the Paxaver app.
+  Approving stays a human action; no approve or reject tool exists (#5114).
+- `donate_to_campaign` tool: debits the caller's wallet for a fundraising
+  campaign (`campaign_id` from `list_fundraising_campaigns`, `amount_cents`
+  of at least 100) after the same server-side confirmation form the paid
+  registrations use. Wallet-only, with the idempotency key and the
+  assistant wallet-spend consent enforced by the backend (#5105).
+- Three read-only admin report tools for school treasurers and PAC/lunch
+  coordinators: `get_reconciliation_summary` (monthly reconciliation),
+  `get_sales_stats` (one day of lunch sales) and `get_meal_counts` (meal
+  counts for one day, PAC coordinators only). Money is integer cents with a
+  `currency` field. Each tool follows its backend route's role guard.
+
+### Changed
+
+- The `Idempotency-Key` for a write no longer depends on the JSON-RPC id,
+  the session or the correlation id. It covers the user, the tool, the
+  canonical arguments and a 10-minute window, so a model retry of the same
+  write gets the same key. A new optional `request_id` argument on every
+  write tool names one operation explicitly. The server does not forward it.
 
 ### Fixed
 

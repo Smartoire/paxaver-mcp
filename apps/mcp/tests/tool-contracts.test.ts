@@ -12,6 +12,8 @@ import app from '../src/index.js';
 import { request } from './request.js';
 import { FULL_TOKEN, EVENT_COORDINATOR_TOKEN, CHILD_TOKEN, TEST_ENV, mockBackend } from './jwt-auth.js';
 import { ALL_TOOLS } from '../src/schemas.js';
+import { getToolPolicy } from '../src/lib/policies.js';
+import { IDEMPOTENCY_BUCKET_MS, makeIdempotencyKey } from '../src/tools/dispatch.js';
 
 interface BackendCall {
   method: string;
@@ -71,7 +73,7 @@ async function postTool(
   name: string,
   args: Record<string, unknown>,
   env = ENV,
-  { id = 1, sessionId = '', token = FULL_TOKEN } = {},
+  { id = 1, sessionId = '', token = FULL_TOKEN, extra = {} } = {},
 ) {
   calls.length = 0;
   const headers: Record<string, string> = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
@@ -82,7 +84,12 @@ async function postTool(
     {
       method: 'POST',
       headers,
-      body: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }),
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id,
+        method: 'tools/call',
+        params: { name, arguments: args, ...extra },
+      }),
     },
     env,
   );
@@ -93,6 +100,11 @@ async function postTool(
 async function callTool(name: string, args: Record<string, unknown>, options = {}, env = ENV) {
   await postTool(name, args, env, options);
   return calls.filter((c) => c.path !== '/api/users/me/context').at(-1);
+}
+
+// Property map of a tool's input schema, for schema assertions.
+function schemaProps(schema: unknown): Record<string, Record<string, unknown>> {
+  return (schema as { properties: Record<string, Record<string, unknown>> }).properties;
 }
 
 const draftItem = { menu_item_id: 'item-1', menu_item_name: 'Pizza', price_cents: 550, quantity: 2 };
@@ -110,6 +122,21 @@ describe('tool → backend contract', () => {
     });
   });
 
+  it('advertises an optional request_id on every mutating tool that takes input, and on no other', () => {
+    for (const tool of ALL_TOOLS) {
+      const mutatesInput = getToolPolicy(tool.name)?.mutates === true && tool.name !== 'sign_out';
+      expect(tool.inputSchema.properties.request_id !== undefined, tool.name).toBe(mutatesInput);
+      if (mutatesInput) {
+        expect(tool.inputSchema.properties.request_id, tool.name).toMatchObject({
+          type: 'string',
+          minLength: 1,
+          maxLength: 128,
+        });
+        expect(tool.inputSchema.required ?? [], tool.name).not.toContain('request_id');
+      }
+    }
+  });
+
   it('applies one annotation rule across all advertised tools', () => {
     const destructiveWrites = new Set([
       'sign_out',
@@ -118,6 +145,7 @@ describe('tool → backend contract', () => {
       'cancel_my_lunch_order',
       'cancel_school_event',
       'register_for_event',
+      'donate_to_campaign',
       'cancel_my_event_registration',
       'cancel_my_volunteer_signup',
       'cancel_my_contribution',
@@ -149,6 +177,7 @@ describe('tool → backend contract', () => {
       sign_out: true,
       get_my_wallet_balance: true,
       list_my_wallet_transactions: true,
+      list_pending_approvals: true,
       list_my_lunch_orders: true,
       get_quick_picks: true,
       get_lunch_menu: true,
@@ -165,12 +194,18 @@ describe('tool → backend contract', () => {
       cancel_school_event: false,
       check_in_event_ticket: false,
       register_for_event: false,
+      get_my_calendar: true,
+      list_my_notifications: true,
       list_my_event_registrations: true,
       cancel_my_event_registration: false,
       list_my_volunteer_signups: true,
       cancel_my_volunteer_signup: true,
       sign_up_for_volunteer_shift: false,
       create_volunteer_shift: false,
+      list_shift_signups: true,
+      check_in_volunteer: false,
+      list_volunteer_requests: true,
+      decide_volunteer_request: false,
       list_event_contributions: true,
       list_event_contribution_roster: true,
       pledge_event_contribution: false,
@@ -187,6 +222,10 @@ describe('tool → backend contract', () => {
       cancel_program_registration: false,
       admit_program_registration: false,
       list_fundraising_campaigns: true,
+      get_reconciliation_summary: true,
+      get_sales_stats: true,
+      get_meal_counts: true,
+      donate_to_campaign: false,
       list_school_restaurants: true,
       create_school_restaurant: false,
       list_restaurant_menu_items: true,
@@ -237,6 +276,85 @@ describe('tool → backend contract', () => {
     expect(`${c?.method} ${c?.path}`).toBe('GET /api/schools/test-school/menu/daily/calendar');
     expect(c?.query.get('year')).toBe('2026');
     expect(c?.query.get('month')).toBe('10');
+  });
+
+  it('get_reconciliation_summary hits /api/schools/:slug/reconciliation with month', async () => {
+    const c = await callTool('get_reconciliation_summary', { school_slug: 'test-school', month: '2026-11' });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/schools/test-school/reconciliation');
+    expect(c?.query.get('month')).toBe('2026-11');
+  });
+
+  it('get_sales_stats hits /api/schools/:slug/sales-stats with date', async () => {
+    const c = await callTool('get_sales_stats', { date: '2026-11-02' });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/schools/test-school/sales-stats');
+    expect(c?.query.get('date')).toBe('2026-11-02');
+  });
+
+  it('get_meal_counts hits /api/exports/meal-counts.json with date and schoolSlug', async () => {
+    const c = await callTool('get_meal_counts', { date: '2026-11-02' });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/exports/meal-counts.json');
+    expect(c?.query.get('date')).toBe('2026-11-02');
+    expect(c?.query.get('schoolSlug')).toBe('test-school');
+  });
+
+  it('get_meal_counts requires date', async () => {
+    const res = await postTool('get_meal_counts', {});
+    const json = (await res.json()) as { error: { code: number; message: string } };
+    expect(json.error.code).toBe(-32602);
+    expect(json.error.message).toContain('date');
+    expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
+  });
+
+  it('report tools pass the payload through and label it with the user region currency', async () => {
+    const reportBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        const path = new URL(req.url).pathname;
+        if (path.endsWith('/reconciliation')) {
+          return Response.json({
+            data: {
+              month: '2026-11',
+              daily: [{ date: '2026-11-02', revenueCents: 1250, netProfitCents: 900 }],
+              totals: { revenueCents: 1250, netProfitCents: 900 },
+            },
+          });
+        }
+        if (path.endsWith('/sales-stats')) {
+          return Response.json({ data: { date: '2026-11-02', totalOrders: 2, totalRevenueCents: 1100 } });
+        }
+        return mockBackend.fetch(req);
+      },
+    };
+    // The user's country comes from /me/context, so the context served for
+    // a token of any region reports the given country.
+    const withCountry = (country: string) => ({
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        if (new URL(req.url).pathname !== '/api/users/me/context') return reportBackend.fetch(req);
+        const payload = (await (await mockBackend.fetch(req)).json()) as { data: Record<string, unknown> };
+        return Response.json({ ...payload, data: { ...payload.data, country } });
+      },
+    });
+    // The tool's backend is the user's region binding; the context binding
+    // reports that region.
+    const REGION_BINDING = { ca: 'PAXAVER_API_CA', us: 'PAXAVER_API_US', mx: 'PAXAVER_API_MX' } as const;
+    for (const [country, currency] of [
+      ['ca', 'CAD'],
+      ['us', 'USD'],
+      ['mx', 'MXN'],
+    ] as const) {
+      const env = { ...ENV, PAXAVER_API_CA: withCountry(country), [REGION_BINDING[country]]: reportBackend };
+      const rec = await postTool('get_reconciliation_summary', { month: '2026-11' }, env);
+      const recBody = (await rec.json()) as { result: { structuredContent: Record<string, unknown> } };
+      expect(recBody.result.structuredContent).toMatchObject({
+        month: '2026-11',
+        currency,
+        totals: { revenueCents: 1250, netProfitCents: 900 },
+      });
+      const sales = await postTool('get_sales_stats', {}, env);
+      const salesBody = (await sales.json()) as { result: { structuredContent: Record<string, unknown> } };
+      expect(salesBody.result.structuredContent).toMatchObject({ totalRevenueCents: 1100, currency });
+    }
   });
 
   describe('multi-school parent', () => {
@@ -565,6 +683,85 @@ describe('tool → backend contract', () => {
         selectedChoices: [{ groupId: 'grp-toppings', optionId: 'opt-cheese' }],
       },
     ]);
+  });
+
+  it('draft tools map selected_toppings to selectedToppings and forward no price', async () => {
+    const toppings = ['Pepperoni', 'Mushrooms'];
+    const created = await callTool('create_lunch_order_draft', {
+      menu_date: '2026-10-01',
+      items: [{ menu_item_id: 'item-1', menu_item_name: 'Pizza', quantity: 1, selected_toppings: toppings }],
+    });
+    expect(created?.body?.items).toEqual([
+      { menuItemId: 'item-1', menuItemName: 'Pizza', quantity: 1, selectedToppings: toppings },
+    ]);
+    const updated = await callTool('update_lunch_order_draft', {
+      order_id: 'o1',
+      items: [{ menu_item_id: 'item-1', menu_item_name: 'Pizza', quantity: 1, selected_toppings: toppings }],
+    });
+    expect(updated?.body?.items).toEqual([
+      { menuItemId: 'item-1', menuItemName: 'Pizza', quantity: 1, selectedToppings: toppings },
+    ]);
+    expect(JSON.stringify(updated?.body)).not.toContain('priceCents');
+  });
+
+  it('draft items without toppings send no selectedToppings key', async () => {
+    const c = await callTool('create_lunch_order_draft', { menu_date: '2026-10-01', items: [draftItem] });
+    expect((c?.body as { items: object[] }).items[0]).not.toHaveProperty('selectedToppings');
+  });
+
+  it('draft tools declare selected_toppings as an array of topping names', () => {
+    const create = ALL_TOOLS.find((t) => t.name === 'create_lunch_order_draft');
+    const items = schemaProps(create?.inputSchema).items as { items: { properties: Record<string, unknown> } };
+    expect(items.items.properties.selected_toppings).toEqual(
+      expect.objectContaining({ type: 'array', items: { type: 'string' } }),
+    );
+  });
+
+  it('get_my_calendar hits /api/users/me/calendar and passes month through', async () => {
+    const c = await callTool('get_my_calendar', { month: '2026-11' });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/users/me/calendar');
+    expect(c?.query.get('month')).toBe('2026-11');
+    expect(c?.body).toBeUndefined();
+  });
+
+  it('get_my_calendar without month leaves the backend to pick the current month', async () => {
+    const c = await callTool('get_my_calendar', {});
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/users/me/calendar');
+    expect(c?.query.get('month')).toBeNull();
+  });
+
+  it('get_my_calendar rejects a malformed month before calling the backend', async () => {
+    const res = await postTool('get_my_calendar', { month: '2026-13' });
+    const json = (await res.json()) as { error: { code: number; message: string } };
+    expect(json.error).toEqual({ code: -32602, message: 'month must be YYYY-MM' });
+    expect(calls.filter((call) => call.path === '/api/users/me/calendar')).toEqual([]);
+  });
+
+  it('get_my_calendar rejects a malformed month in its input schema', () => {
+    const tool = ALL_TOOLS.find((t) => t.name === 'get_my_calendar');
+    const pattern = new RegExp(String(schemaProps(tool?.inputSchema)['month']?.pattern));
+    expect(pattern.test('2026-11')).toBe(true);
+    expect(pattern.test('2026-13')).toBe(false);
+    expect(pattern.test('2026-1')).toBe(false);
+  });
+
+  it('list_my_notifications hits /api/notifications with limit and bounds it 1-100', async () => {
+    const c = await callTool('list_my_notifications', { limit: 5 });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/notifications');
+    expect(c?.query.get('limit')).toBe('5');
+    const tool = ALL_TOOLS.find((t) => t.name === 'list_my_notifications');
+    expect(schemaProps(tool?.inputSchema).limit).toEqual(
+      expect.objectContaining({ type: 'integer', minimum: 1, maximum: 100 }),
+    );
+    const none = await callTool('list_my_notifications', {});
+    expect(none?.query.get('limit')).toBeNull();
+  });
+
+  it.each([0, -1, 101, 2.5])('list_my_notifications rejects limit %s before calling the backend', async (limit) => {
+    const res = await postTool('list_my_notifications', { limit });
+    const json = (await res.json()) as { error: { code: number; message: string } };
+    expect(json.error).toEqual({ code: -32602, message: 'limit must be an integer between 1 and 100' });
+    expect(calls.filter((call) => call.path === '/api/notifications')).toEqual([]);
   });
 
   it.each([
@@ -977,6 +1174,111 @@ describe('tool → backend contract', () => {
     expect(json.result.structuredContent.topUpUrl).toBe('http://localhost:8787/wallet/top-up');
   });
 
+  it('list_pending_approvals hits the school approvals route and pins the target school', async () => {
+    const c = await callTool('list_pending_approvals', { school_slug: 'other-school' });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/wallet/schools/other-school/wallet/approvals');
+    expect(c?.query.get('schoolSlug')).toBe('other-school');
+    expect(c?.body).toBeUndefined();
+  });
+
+  it('list_pending_approvals defaults to the active school', async () => {
+    const c = await callTool('list_pending_approvals', {});
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/wallet/schools/test-school/wallet/approvals');
+    expect(c?.query.get('schoolSlug')).toBe('test-school');
+  });
+
+  it('list_pending_approvals allowlists fields and adds the regional approve URL', async () => {
+    const approvalsBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        const url = new URL(req.url);
+        if (url.pathname === '/api/wallet/schools/test-school/wallet/approvals') {
+          calls.push({
+            method: req.method,
+            path: url.pathname,
+            query: url.searchParams,
+            body: undefined,
+            idempotencyKey: req.headers.get('Idempotency-Key'),
+          });
+          return Response.json({
+            success: true,
+            data: [
+              {
+                id: 'ap-1',
+                transactionType: 'cash_in',
+                amountCents: 5000,
+                description: 'Cash counted at the office',
+                status: 'pending',
+                requestedAt: '2026-12-01T10:00:00Z',
+                requesterName: 'Sam Requester',
+                targetName: 'Ada Treasurer',
+                requesterIsCaller: false,
+                targetIsCaller: false,
+                callerIsItemTarget: false,
+                itemCount: 1,
+                items: [{ amountCents: 5000, note: null, targetName: 'Ada Treasurer' }],
+                treasurerConfirmed: true,
+                coordinatorConfirmed: false,
+                treasurerConfirmerName: 'Tess Treasurer',
+                coordinatorConfirmerName: null,
+                requestedByUserId: 'user-internal-1',
+                targetUserId: 'user-internal-2',
+                treasurerConfirmedBy: 'user-internal-3',
+                itemsJson: '{"secret":true}',
+              },
+            ],
+          });
+        }
+        return recordingBackend.fetch(req);
+      },
+    };
+    const env = { ...TEST_ENV, PAXAVER_API_CA: approvalsBackend, PAXAVER_API_US: approvalsBackend };
+    const res = await postTool('list_pending_approvals', {}, env);
+    const json = (await res.json()) as {
+      result: { structuredContent: { approvals: Record<string, unknown>[]; approveUrl?: string } };
+    };
+    const out = json.result.structuredContent;
+    expect(out.approvals).toHaveLength(1);
+    expect(out.approvals[0]).toEqual({
+      id: 'ap-1',
+      transactionType: 'cash_in',
+      amountCents: 5000,
+      description: 'Cash counted at the office',
+      status: 'pending',
+      requestedAt: '2026-12-01T10:00:00Z',
+      requesterName: 'Sam Requester',
+      targetName: 'Ada Treasurer',
+      requesterIsCaller: false,
+      targetIsCaller: false,
+      callerIsItemTarget: false,
+      itemCount: 1,
+      items: [{ amountCents: 5000, note: null, targetName: 'Ada Treasurer' }],
+      treasurerConfirmed: true,
+      coordinatorConfirmed: false,
+      treasurerConfirmerName: 'Tess Treasurer',
+      coordinatorConfirmerName: null,
+    });
+    const serialized = JSON.stringify(out);
+    expect(serialized).not.toContain('user-internal');
+    expect(serialized).not.toContain('itemsJson');
+    expect(out.approveUrl).toBe('http://localhost:8787/test-school/financial#cash-approvals-section');
+  });
+
+  it('list_pending_approvals runs for a treasurer and is refused for other roles', async () => {
+    const treasurerBackend = contextOverrideBackend({ permissions: ['treasurer'] });
+    const treasurerEnv = { ...TEST_ENV, PAXAVER_API_CA: treasurerBackend, PAXAVER_API_US: treasurerBackend };
+    const res = await postTool('list_pending_approvals', {}, treasurerEnv);
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as { result?: unknown; error?: { message: string } };
+    expect(json.error).toBeUndefined();
+    expect(json.result).toBeDefined();
+
+    const denied = await postTool('list_pending_approvals', {}, ENV, { token: EVENT_COORDINATOR_TOKEN });
+    const deniedJson = (await denied.json()) as { error: { code: number; message: string } };
+    expect(deniedJson.error).toEqual({ code: -32603, message: 'You do not have permission to use this tool.' });
+    expect(calls.filter((c) => c.path.includes('/wallet/approvals'))).toEqual([]);
+  });
+
   it('register_for_event maps to the paid /register route with an idempotency key', async () => {
     const c = await callTool('register_for_event', { event_id: 'e1', quantity: 2 });
     expect(`${c?.method} ${c?.path}`).toBe('POST /api/events/e1/register');
@@ -1110,6 +1412,233 @@ describe('tool → backend contract', () => {
       slots: 4,
     });
     expect(c?.idempotencyKey).toMatch(/^mcp-create_volunteer_shift-[0-9a-f]{64}$/);
+  });
+
+  it('list_shift_signups hits /api/volunteers/signups and strips ids and notes', async () => {
+    const signupBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        const url = new URL(req.url);
+        if (req.method === 'GET' && url.pathname === '/api/volunteers/signups') {
+          calls.push({
+            method: req.method,
+            path: url.pathname,
+            query: url.searchParams,
+            body: undefined,
+            idempotencyKey: req.headers.get('Idempotency-Key'),
+          });
+          return Response.json({
+            data: [
+              {
+                id: 'su-1',
+                shiftId: 'sh-1',
+                userId: 'user-other',
+                status: 'signed_up',
+                notes: 'bring the keys',
+                checkedInAt: null,
+                createdAt: '2026-12-01T10:00:00Z',
+                shiftTitle: 'Setup crew',
+                shiftDate: '2026-12-20',
+                startTime: '08:00',
+                endTime: '10:00',
+                volunteerName: 'Ana Lee',
+              },
+            ],
+            pagination: { perPage: 10, nextCursor: null, hasMore: true },
+          });
+        }
+        return recordingBackend.fetch(req);
+      },
+    };
+    const env = { ...TEST_ENV, PAXAVER_API_CA: signupBackend, PAXAVER_API_US: signupBackend };
+    const res = await postTool('list_shift_signups', { per_page: 10, offset: 5 }, env);
+    const call = calls.filter((c) => c.path !== '/api/users/me/context').at(-1);
+    expect(`${call?.method} ${call?.path}`).toBe('GET /api/volunteers/signups');
+    expect(call?.query.get('schoolSlug')).toBe('test-school');
+    expect(call?.query.get('perPage')).toBe('10');
+    expect(call?.query.get('offset')).toBe('5');
+    expect(call?.idempotencyKey).toBeNull();
+    const json = (await res.json()) as {
+      result: { structuredContent: { signups: Record<string, unknown>[]; hasMore: boolean; perPage: number } };
+    };
+    expect(json.result.structuredContent.signups[0]).toEqual({
+      id: 'su-1',
+      shiftId: 'sh-1',
+      shiftTitle: 'Setup crew',
+      shiftDate: '2026-12-20',
+      startTime: '08:00',
+      endTime: '10:00',
+      volunteerName: 'Ana Lee',
+      status: 'signed_up',
+      checkedInAt: null,
+    });
+    expect(json.result.structuredContent.hasMore).toBe(true);
+    expect(json.result.structuredContent.perPage).toBe(10);
+    const serialized = JSON.stringify(json.result.structuredContent);
+    expect(serialized).not.toContain('user-other');
+    expect(serialized).not.toContain('bring the keys');
+    expect(serialized).not.toContain('createdAt');
+  });
+
+  it('check_in_volunteer posts to the signup check-in route with an idempotency key', async () => {
+    const c = await callTool('check_in_volunteer', { signup_id: 'su-1' });
+    expect(`${c?.method} ${c?.path}`).toBe('POST /api/volunteers/signups/su-1/check-in');
+    expect(c?.query.get('schoolSlug')).toBe('test-school');
+    expect(c?.body).toBeUndefined();
+    expect(c?.idempotencyKey).toMatch(/^mcp-check_in_volunteer-[0-9a-f]{64}$/);
+  });
+
+  it('list_volunteer_requests hits /api/volunteers/requests and strips tenant ids', async () => {
+    const requestBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        const url = new URL(req.url);
+        if (req.method === 'GET' && url.pathname === '/api/volunteers/requests') {
+          calls.push({
+            method: req.method,
+            path: url.pathname,
+            query: url.searchParams,
+            body: undefined,
+            idempotencyKey: req.headers.get('Idempotency-Key'),
+          });
+          return Response.json({
+            data: [
+              {
+                id: 'vr-1',
+                userId: 'user-other',
+                userTenantId: 'user-ca-2',
+                eventId: 'e1',
+                status: 'pending',
+                createdAt: '2026-12-10T10:00:00Z',
+                eventName: 'Fun Fair',
+                shiftTitle: 'Greeters',
+                shiftDate: '2026-12-20',
+                startTime: '09:00',
+                endTime: '11:00',
+                volunteerName: 'Ana Lee',
+              },
+            ],
+            pagination: { perPage: 50, nextCursor: null, hasMore: false },
+          });
+        }
+        return recordingBackend.fetch(req);
+      },
+    };
+    const env = { ...TEST_ENV, PAXAVER_API_CA: requestBackend, PAXAVER_API_US: requestBackend };
+    const res = await postTool('list_volunteer_requests', { per_page: 25 }, env);
+    const call = calls.filter((c) => c.path !== '/api/users/me/context').at(-1);
+    expect(`${call?.method} ${call?.path}`).toBe('GET /api/volunteers/requests');
+    expect(call?.query.get('schoolSlug')).toBe('test-school');
+    expect(call?.query.get('status')).toBeNull();
+    expect(call?.query.get('perPage')).toBe('25');
+    const json = (await res.json()) as {
+      result: { structuredContent: { requests: Record<string, unknown>[]; hasMore: boolean } };
+    };
+    expect(json.result.structuredContent.requests[0]).toEqual({
+      id: 'vr-1',
+      eventId: 'e1',
+      eventName: 'Fun Fair',
+      status: 'pending',
+      createdAt: '2026-12-10T10:00:00Z',
+      volunteerName: 'Ana Lee',
+    });
+    expect(json.result.structuredContent.hasMore).toBe(false);
+    const serialized = JSON.stringify(json.result.structuredContent);
+    expect(serialized).not.toContain('user-other');
+    expect(serialized).not.toContain('user-ca-2');
+    expect(serialized).not.toContain('Greeters');
+  });
+
+  it('decide_volunteer_request posts the status decision to the request route', async () => {
+    const c = await callTool('decide_volunteer_request', { volunteer_request_id: 'vr-1', status: 'approved' });
+    expect(`${c?.method} ${c?.path}`).toBe('POST /api/volunteers/requests/vr-1/status');
+    expect(c?.query.get('schoolSlug')).toBe('test-school');
+    expect(c?.body).toEqual({ status: 'approved' });
+    expect(c?.idempotencyKey).toMatch(/^mcp-decide_volunteer_request-[0-9a-f]{64}$/);
+  });
+
+  it('volunteer coordination tools are forbidden for a parent and an event coordinator', async () => {
+    const cases: Array<[string, Record<string, unknown>]> = [
+      ['list_shift_signups', {}],
+      ['check_in_volunteer', { signup_id: 'su-1' }],
+      ['list_volunteer_requests', {}],
+      ['decide_volunteer_request', { volunteer_request_id: 'vr-1', status: 'approved' }],
+    ];
+    const parentEnv = {
+      ...ENV,
+      PAXAVER_API_CA: contextOverrideBackend({ permissions: [] }),
+      PAXAVER_API_US: contextOverrideBackend({ permissions: [] }),
+    };
+    for (const [name, args] of cases) {
+      const asParent = await postTool(name, args, parentEnv);
+      const parentJson = (await asParent.json()) as { error: { code: number; message: string } };
+      expect(parentJson.error.code, `${name} as parent`).toBe(-32603);
+      expect(parentJson.error.message).toBe('You do not have permission to use this tool.');
+      expect(
+        calls.filter((call) => call.path !== '/api/users/me/context'),
+        name,
+      ).toEqual([]);
+
+      const asEventCoordinator = await postTool(name, args, ENV, { token: EVENT_COORDINATOR_TOKEN });
+      const eventJson = (await asEventCoordinator.json()) as { error: { code: number; message: string } };
+      expect(eventJson.error.code, `${name} as event coordinator`).toBe(-32603);
+      expect(eventJson.error.message).toBe('You do not have permission to use this tool.');
+      expect(
+        calls.filter((call) => call.path !== '/api/users/me/context'),
+        name,
+      ).toEqual([]);
+    }
+  });
+
+  it('volunteer coordination tools are hidden from tools/list for a parent and an event coordinator', async () => {
+    const namesFor = async (token: string, env = ENV) => {
+      const res = await request(
+        app,
+        'https://mcp.paxaver.test/mcp',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+        },
+        env,
+      );
+      const json = (await res.json()) as { result: { tools: { name: string }[] } };
+      return json.result.tools.map((t) => t.name);
+    };
+    const coordinatorTools = [
+      'list_shift_signups',
+      'check_in_volunteer',
+      'list_volunteer_requests',
+      'decide_volunteer_request',
+    ];
+    const parentEnv = {
+      ...ENV,
+      PAXAVER_API_CA: contextOverrideBackend({ permissions: [] }),
+      PAXAVER_API_US: contextOverrideBackend({ permissions: [] }),
+    };
+    const parentNames = await namesFor(FULL_TOKEN, parentEnv);
+    const eventNames = await namesFor(EVENT_COORDINATOR_TOKEN);
+    const coordinatorNames = await namesFor(FULL_TOKEN);
+    for (const name of coordinatorTools) {
+      expect(parentNames, `parent sees ${name}`).not.toContain(name);
+      expect(eventNames, `event coordinator sees ${name}`).not.toContain(name);
+      expect(coordinatorNames, `pac_cordinator sees ${name}`).toContain(name);
+    }
+  });
+
+  it('a child credential cannot call the volunteer coordination tools', async () => {
+    for (const [name, args] of [
+      ['list_shift_signups', {}],
+      ['check_in_volunteer', { signup_id: 'su-1' }],
+      ['list_volunteer_requests', {}],
+      ['decide_volunteer_request', { volunteer_request_id: 'vr-1', status: 'approved' }],
+    ] as const) {
+      const res = await postTool(name, args, ENV, { token: CHILD_TOKEN });
+      const json = (await res.json()) as { error: { code: number; message: string } };
+      expect(json.error.code, name).toBe(-32603);
+      expect(json.error.message).toContain('read-only child assistant');
+      expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
+    }
   });
 
   it('list_event_contributions hits the parent contributions route', async () => {
@@ -1532,6 +2061,56 @@ describe('tool → backend contract', () => {
     expect(serialized).not.toContain('createdAt');
   });
 
+  it('donate_to_campaign posts the snake_case body to /api/donations once confirmed', async () => {
+    const env = { ...ENV, INTERNAL_SERVICE_SECRET: 'test-internal-secret' };
+    const meta = { _meta: { 'io.modelcontextprotocol/clientCapabilities': { elicitation: { form: {} } } } };
+    const args = { campaign_id: 'camp-1', amount_cents: 2500 };
+    const first = await postTool('donate_to_campaign', args, env, { sessionId: 's-donate', extra: meta });
+    const firstJson = (await first.json()) as { result?: { requestState?: string } };
+    const requestState = firstJson.result?.requestState;
+    expect(requestState).toBeTruthy();
+
+    await postTool('donate_to_campaign', args, env, {
+      sessionId: 's-donate',
+      id: 9,
+      extra: {
+        ...meta,
+        requestState,
+        inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
+      },
+    });
+    const c = calls.filter((call) => call.path !== '/api/users/me/context').at(-1);
+    expect(`${c?.method} ${c?.path}`).toBe('POST /api/donations');
+    expect(c?.body).toEqual({ school_slug: 'test-school', campaign_id: 'camp-1', amount_cents: 2500 });
+    expect(c?.idempotencyKey).toMatch(/^mcp-donate_to_campaign-[0-9a-f]{64}$/);
+  });
+
+  it('donate_to_campaign retry with the same session and id reuses the idempotency key', async () => {
+    const env = { ...ENV, INTERNAL_SERVICE_SECRET: 'test-internal-secret' };
+    const meta = { _meta: { 'io.modelcontextprotocol/clientCapabilities': { elicitation: { form: {} } } } };
+    const args = { campaign_id: 'camp-1', amount_cents: 2500 };
+    const first = await postTool('donate_to_campaign', args, env, { sessionId: 's-donate', extra: meta });
+    const requestState = ((await first.json()) as { result?: { requestState?: string } }).result?.requestState;
+    const accept = {
+      sessionId: 's-donate',
+      id: 9,
+      extra: {
+        ...meta,
+        requestState,
+        inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
+      },
+    };
+    await postTool('donate_to_campaign', args, env, accept);
+    const keyA = calls.filter((call) => call.path === '/api/donations').at(-1)?.idempotencyKey;
+    // A client retry after a timeout resends the same request — same
+    // session, same JSON-RPC id, same arguments — so the backend sees the
+    // same key and replays instead of debiting twice.
+    await postTool('donate_to_campaign', args, env, accept);
+    const keyB = calls.filter((call) => call.path === '/api/donations').at(-1)?.idempotencyKey;
+    expect(keyA).toBeTruthy();
+    expect(keyB).toBe(keyA);
+  });
+
   it('pac_cordinator-only program tools are forbidden for an event coordinator', async () => {
     for (const name of ['list_program_registrations', 'admit_program_registration', 'create_volunteer_shift']) {
       const res = await postTool(
@@ -1564,21 +2143,73 @@ describe('idempotency key', () => {
     expect(b?.idempotencyKey).toBe(a?.idempotencyKey);
   });
 
-  it('a new JSON-RPC id, session or argument gives a new key', async () => {
+  it('a retry with a new JSON-RPC id or session gets the same key', async () => {
     const base = (await callTool('pay_lunch_order_draft', args, { id: 7, sessionId: 's-1' }))?.idempotencyKey;
     const otherId = (await callTool('pay_lunch_order_draft', args, { id: 8, sessionId: 's-1' }))?.idempotencyKey;
     const otherSession = (await callTool('pay_lunch_order_draft', args, { id: 7, sessionId: 's-2' }))?.idempotencyKey;
-    const otherArgs = (
-      await callTool('pay_lunch_order_draft', { ...args, tip_cents: 101 }, { id: 7, sessionId: 's-1' })
-    )?.idempotencyKey;
-    expect(new Set([base, otherId, otherSession, otherArgs]).size).toBe(4);
+    expect(new Set([base, otherId, otherSession]).size).toBe(1);
   });
 
-  it('without a session id, two requests never share a key', async () => {
+  it('different arguments give a different key', async () => {
+    const base = (await callTool('pay_lunch_order_draft', args))?.idempotencyKey;
+    const otherArgs = (await callTool('pay_lunch_order_draft', { ...args, tip_cents: 101 }))?.idempotencyKey;
+    expect(otherArgs).not.toBe(base);
+  });
+
+  it('without a session id, a retry of the same call shares a key', async () => {
     const a = (await callTool('pay_lunch_order_draft', args))?.idempotencyKey;
     const b = (await callTool('pay_lunch_order_draft', args))?.idempotencyKey;
     expect(a).toBeTruthy();
-    expect(a).not.toBe(b);
+    expect(b).toBe(a);
+  });
+
+  it('a request_id names the operation: same id shares a key, a new id does not', async () => {
+    const first = await callTool('pay_lunch_order_draft', { ...args, request_id: 'pay-1' }, { id: 7 });
+    const retry = await callTool(
+      'pay_lunch_order_draft',
+      { ...args, request_id: 'pay-1' },
+      { id: 9, sessionId: 's-9' },
+    );
+    const second = await callTool('pay_lunch_order_draft', { ...args, request_id: 'pay-2' }, { id: 7 });
+    expect(retry?.idempotencyKey).toBe(first?.idempotencyKey);
+    expect(second?.idempotencyKey).not.toBe(first?.idempotencyKey);
+  });
+
+  it('a request_id is not forwarded to the backend', async () => {
+    const c = await callTool('pay_lunch_order_draft', { ...args, request_id: 'pay-1' });
+    expect(c?.body).not.toHaveProperty('request_id');
+    expect(c?.body).toEqual({ tipCents: 100, walletOnly: true });
+  });
+
+  it('the key bucket is 10 minutes: one bucket shares a key, the next bucket does not', async () => {
+    const ctx = { userId: 'u-1' };
+    const boundary = 1000 * IDEMPOTENCY_BUCKET_MS; // start of a bucket
+    const inBucket = await makeIdempotencyKey('pay_lunch_order_draft', args, ctx, boundary);
+    const lateInBucket = await makeIdempotencyKey(
+      'pay_lunch_order_draft',
+      args,
+      ctx,
+      boundary + IDEMPOTENCY_BUCKET_MS - 1,
+    );
+    const nextBucket = await makeIdempotencyKey('pay_lunch_order_draft', args, ctx, boundary + IDEMPOTENCY_BUCKET_MS);
+    expect(lateInBucket).toBe(inBucket);
+    expect(nextBucket).not.toBe(inBucket);
+  });
+
+  it('an empty request_id falls back to the bucket key instead of one shared key', async () => {
+    const ctx = { userId: 'u-1' };
+    const bucketKey = await makeIdempotencyKey('pay_lunch_order_draft', { ...args }, ctx, 0);
+    const emptyKey = await makeIdempotencyKey('pay_lunch_order_draft', { ...args, request_id: '' }, ctx, 0);
+    const otherEmpty = await makeIdempotencyKey('pay_lunch_order_draft', { order_id: 'o2', request_id: '' }, ctx, 0);
+    expect(emptyKey).not.toBe(otherEmpty);
+    expect(emptyKey).not.toBe(bucketKey);
+  });
+
+  it('a request_id key ignores the bucket and the arguments', async () => {
+    const ctx = { userId: 'u-1' };
+    const a = await makeIdempotencyKey('pay_lunch_order_draft', { request_id: 'r', tip_cents: 1 }, ctx, 0);
+    const b = await makeIdempotencyKey('pay_lunch_order_draft', { request_id: 'r', tip_cents: 2 }, ctx, 10 ** 12);
+    expect(b).toBe(a);
   });
 
   it('non-Latin-1 arguments give a valid header value', async () => {
