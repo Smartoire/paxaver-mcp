@@ -267,6 +267,60 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
       Object.assign(envelope.data, paginationFields(result), { topUpUrl: walletTopUpUrl(env, ctx) });
     },
   },
+  // The pending-approvals queue the /<slug>/financial page renders — the
+  // same backend route and pending-only rows. Approving stays a human
+  // action in the Paxaver app (dual Treasurer + Coordinator sign-off), so
+  // this tool only lists and hands back the deep link. Field allowlist:
+  // internal user ids never reach the client.
+  list_pending_approvals: {
+    method: 'GET',
+    path: (args, ctx) => {
+      const slug = validatePathId((args.school_slug as string | undefined) ?? ctx.schoolSlug, 'school_slug');
+      return `/api/wallet/schools/${slug}/wallet/approvals`;
+    },
+    after: (result, args, ctx, env) => {
+      if (!result.ok) return;
+      wrapListBody('approvals', result);
+      const envelope = result.data as { data?: unknown } | undefined;
+      const data = envelope?.data;
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+      const rows = (data as Record<string, unknown>).approvals;
+      if (!Array.isArray(rows)) return;
+      (data as Record<string, unknown>).approvals = rows.map((a) => {
+        const r = a as Record<string, unknown>;
+        const items = Array.isArray(r.items) ? r.items : [];
+        return {
+          id: r.id,
+          transactionType: r.transactionType,
+          amountCents: r.amountCents,
+          description: r.description ?? null,
+          status: r.status,
+          requestedAt: r.requestedAt,
+          requesterName: r.requesterName,
+          targetName: r.targetName,
+          requesterIsCaller: r.requesterIsCaller,
+          targetIsCaller: r.targetIsCaller,
+          callerIsItemTarget: r.callerIsItemTarget,
+          itemCount: r.itemCount,
+          items: items.map((i) => {
+            const it = i as Record<string, unknown>;
+            return { amountCents: it.amountCents, note: it.note ?? null, targetName: it.targetName };
+          }),
+          treasurerConfirmed: r.treasurerConfirmed,
+          coordinatorConfirmed: r.coordinatorConfirmed,
+          treasurerConfirmerName: r.treasurerConfirmerName ?? null,
+          coordinatorConfirmerName: r.coordinatorConfirmerName ?? null,
+        };
+      });
+      const slug = (args.school_slug as string | undefined) ?? ctx.schoolSlug;
+      if (slug) {
+        (data as Record<string, unknown>).approveUrl = new URL(
+          `/${slug}/financial#cash-approvals-section`,
+          regionBaseUrl(env, ctx.country),
+        ).toString();
+      }
+    },
+  },
 
   // Order
   list_my_lunch_orders: {

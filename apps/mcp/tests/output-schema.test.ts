@@ -126,6 +126,34 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
       },
     ],
   ],
+  // list_pending_approvals: the backend returns success(approvals) — a
+  // {success:true, data:[...]} envelope the adapter wraps under `approvals`.
+  [
+    /^\/api\/wallet\/schools\/[^/]+\/wallet\/approvals$/,
+    [
+      {
+        id: 'ap-1',
+        transactionType: 'cash_in',
+        amountCents: 5000,
+        description: 'Fixture cash-in',
+        status: 'pending',
+        requestedAt: '2026-11-01T10:00:00Z',
+        requesterName: 'Ada Fixture',
+        targetName: 'Sam Fixture',
+        requesterIsCaller: false,
+        targetIsCaller: false,
+        callerIsItemTarget: false,
+        itemCount: 1,
+        items: [{ amountCents: 5000, note: null, targetName: 'Sam Fixture' }],
+        treasurerConfirmed: false,
+        coordinatorConfirmed: false,
+        treasurerConfirmerName: null,
+        coordinatorConfirmerName: null,
+        requestedByUserId: 'user-hidden-1',
+        targetUserId: 'user-hidden-2',
+      },
+    ],
+  ],
   [
     /^\/api\/schools\/[^/]+\/restaurants$/,
     [{ id: 'restaurant-1', name: 'Fixture kitchen', description: null, isActive: 1, logoUrl: null }],
