@@ -179,6 +179,7 @@ describe('tool → backend contract', () => {
       list_my_wallet_transactions: true,
       list_pending_approvals: true,
       list_my_lunch_orders: true,
+      get_quick_picks: true,
       get_lunch_menu: true,
       create_lunch_order_draft: false,
       pay_lunch_order_draft: false,
@@ -201,6 +202,10 @@ describe('tool → backend contract', () => {
       cancel_my_volunteer_signup: true,
       sign_up_for_volunteer_shift: false,
       create_volunteer_shift: false,
+      list_shift_signups: true,
+      check_in_volunteer: false,
+      list_volunteer_requests: true,
+      decide_volunteer_request: false,
       list_event_contributions: true,
       list_event_contribution_roster: true,
       pledge_event_contribution: false,
@@ -1411,6 +1416,233 @@ describe('tool → backend contract', () => {
     expect(c?.idempotencyKey).toMatch(/^mcp-create_volunteer_shift-[0-9a-f]{64}$/);
   });
 
+  it('list_shift_signups hits /api/volunteers/signups and strips ids and notes', async () => {
+    const signupBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        const url = new URL(req.url);
+        if (req.method === 'GET' && url.pathname === '/api/volunteers/signups') {
+          calls.push({
+            method: req.method,
+            path: url.pathname,
+            query: url.searchParams,
+            body: undefined,
+            idempotencyKey: req.headers.get('Idempotency-Key'),
+          });
+          return Response.json({
+            data: [
+              {
+                id: 'su-1',
+                shiftId: 'sh-1',
+                userId: 'user-other',
+                status: 'signed_up',
+                notes: 'bring the keys',
+                checkedInAt: null,
+                createdAt: '2026-12-01T10:00:00Z',
+                shiftTitle: 'Setup crew',
+                shiftDate: '2026-12-20',
+                startTime: '08:00',
+                endTime: '10:00',
+                volunteerName: 'Ana Lee',
+              },
+            ],
+            pagination: { perPage: 10, nextCursor: null, hasMore: true },
+          });
+        }
+        return recordingBackend.fetch(req);
+      },
+    };
+    const env = { ...TEST_ENV, PAXAVER_API_CA: signupBackend, PAXAVER_API_US: signupBackend };
+    const res = await postTool('list_shift_signups', { per_page: 10, offset: 5 }, env);
+    const call = calls.filter((c) => c.path !== '/api/users/me/context').at(-1);
+    expect(`${call?.method} ${call?.path}`).toBe('GET /api/volunteers/signups');
+    expect(call?.query.get('schoolSlug')).toBe('test-school');
+    expect(call?.query.get('perPage')).toBe('10');
+    expect(call?.query.get('offset')).toBe('5');
+    expect(call?.idempotencyKey).toBeNull();
+    const json = (await res.json()) as {
+      result: { structuredContent: { signups: Record<string, unknown>[]; hasMore: boolean; perPage: number } };
+    };
+    expect(json.result.structuredContent.signups[0]).toEqual({
+      id: 'su-1',
+      shiftId: 'sh-1',
+      shiftTitle: 'Setup crew',
+      shiftDate: '2026-12-20',
+      startTime: '08:00',
+      endTime: '10:00',
+      volunteerName: 'Ana Lee',
+      status: 'signed_up',
+      checkedInAt: null,
+    });
+    expect(json.result.structuredContent.hasMore).toBe(true);
+    expect(json.result.structuredContent.perPage).toBe(10);
+    const serialized = JSON.stringify(json.result.structuredContent);
+    expect(serialized).not.toContain('user-other');
+    expect(serialized).not.toContain('bring the keys');
+    expect(serialized).not.toContain('createdAt');
+  });
+
+  it('check_in_volunteer posts to the signup check-in route with an idempotency key', async () => {
+    const c = await callTool('check_in_volunteer', { signup_id: 'su-1' });
+    expect(`${c?.method} ${c?.path}`).toBe('POST /api/volunteers/signups/su-1/check-in');
+    expect(c?.query.get('schoolSlug')).toBe('test-school');
+    expect(c?.body).toBeUndefined();
+    expect(c?.idempotencyKey).toMatch(/^mcp-check_in_volunteer-[0-9a-f]{64}$/);
+  });
+
+  it('list_volunteer_requests hits /api/volunteers/requests and strips tenant ids', async () => {
+    const requestBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        const url = new URL(req.url);
+        if (req.method === 'GET' && url.pathname === '/api/volunteers/requests') {
+          calls.push({
+            method: req.method,
+            path: url.pathname,
+            query: url.searchParams,
+            body: undefined,
+            idempotencyKey: req.headers.get('Idempotency-Key'),
+          });
+          return Response.json({
+            data: [
+              {
+                id: 'vr-1',
+                userId: 'user-other',
+                userTenantId: 'user-ca-2',
+                eventId: 'e1',
+                status: 'pending',
+                createdAt: '2026-12-10T10:00:00Z',
+                eventName: 'Fun Fair',
+                shiftTitle: 'Greeters',
+                shiftDate: '2026-12-20',
+                startTime: '09:00',
+                endTime: '11:00',
+                volunteerName: 'Ana Lee',
+              },
+            ],
+            pagination: { perPage: 50, nextCursor: null, hasMore: false },
+          });
+        }
+        return recordingBackend.fetch(req);
+      },
+    };
+    const env = { ...TEST_ENV, PAXAVER_API_CA: requestBackend, PAXAVER_API_US: requestBackend };
+    const res = await postTool('list_volunteer_requests', { per_page: 25 }, env);
+    const call = calls.filter((c) => c.path !== '/api/users/me/context').at(-1);
+    expect(`${call?.method} ${call?.path}`).toBe('GET /api/volunteers/requests');
+    expect(call?.query.get('schoolSlug')).toBe('test-school');
+    expect(call?.query.get('status')).toBeNull();
+    expect(call?.query.get('perPage')).toBe('25');
+    const json = (await res.json()) as {
+      result: { structuredContent: { requests: Record<string, unknown>[]; hasMore: boolean } };
+    };
+    expect(json.result.structuredContent.requests[0]).toEqual({
+      id: 'vr-1',
+      eventId: 'e1',
+      eventName: 'Fun Fair',
+      status: 'pending',
+      createdAt: '2026-12-10T10:00:00Z',
+      volunteerName: 'Ana Lee',
+    });
+    expect(json.result.structuredContent.hasMore).toBe(false);
+    const serialized = JSON.stringify(json.result.structuredContent);
+    expect(serialized).not.toContain('user-other');
+    expect(serialized).not.toContain('user-ca-2');
+    expect(serialized).not.toContain('Greeters');
+  });
+
+  it('decide_volunteer_request posts the status decision to the request route', async () => {
+    const c = await callTool('decide_volunteer_request', { volunteer_request_id: 'vr-1', status: 'approved' });
+    expect(`${c?.method} ${c?.path}`).toBe('POST /api/volunteers/requests/vr-1/status');
+    expect(c?.query.get('schoolSlug')).toBe('test-school');
+    expect(c?.body).toEqual({ status: 'approved' });
+    expect(c?.idempotencyKey).toMatch(/^mcp-decide_volunteer_request-[0-9a-f]{64}$/);
+  });
+
+  it('volunteer coordination tools are forbidden for a parent and an event coordinator', async () => {
+    const cases: Array<[string, Record<string, unknown>]> = [
+      ['list_shift_signups', {}],
+      ['check_in_volunteer', { signup_id: 'su-1' }],
+      ['list_volunteer_requests', {}],
+      ['decide_volunteer_request', { volunteer_request_id: 'vr-1', status: 'approved' }],
+    ];
+    const parentEnv = {
+      ...ENV,
+      PAXAVER_API_CA: contextOverrideBackend({ permissions: [] }),
+      PAXAVER_API_US: contextOverrideBackend({ permissions: [] }),
+    };
+    for (const [name, args] of cases) {
+      const asParent = await postTool(name, args, parentEnv);
+      const parentJson = (await asParent.json()) as { error: { code: number; message: string } };
+      expect(parentJson.error.code, `${name} as parent`).toBe(-32603);
+      expect(parentJson.error.message).toBe('You do not have permission to use this tool.');
+      expect(
+        calls.filter((call) => call.path !== '/api/users/me/context'),
+        name,
+      ).toEqual([]);
+
+      const asEventCoordinator = await postTool(name, args, ENV, { token: EVENT_COORDINATOR_TOKEN });
+      const eventJson = (await asEventCoordinator.json()) as { error: { code: number; message: string } };
+      expect(eventJson.error.code, `${name} as event coordinator`).toBe(-32603);
+      expect(eventJson.error.message).toBe('You do not have permission to use this tool.');
+      expect(
+        calls.filter((call) => call.path !== '/api/users/me/context'),
+        name,
+      ).toEqual([]);
+    }
+  });
+
+  it('volunteer coordination tools are hidden from tools/list for a parent and an event coordinator', async () => {
+    const namesFor = async (token: string, env = ENV) => {
+      const res = await request(
+        app,
+        'https://mcp.paxaver.test/mcp',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+        },
+        env,
+      );
+      const json = (await res.json()) as { result: { tools: { name: string }[] } };
+      return json.result.tools.map((t) => t.name);
+    };
+    const coordinatorTools = [
+      'list_shift_signups',
+      'check_in_volunteer',
+      'list_volunteer_requests',
+      'decide_volunteer_request',
+    ];
+    const parentEnv = {
+      ...ENV,
+      PAXAVER_API_CA: contextOverrideBackend({ permissions: [] }),
+      PAXAVER_API_US: contextOverrideBackend({ permissions: [] }),
+    };
+    const parentNames = await namesFor(FULL_TOKEN, parentEnv);
+    const eventNames = await namesFor(EVENT_COORDINATOR_TOKEN);
+    const coordinatorNames = await namesFor(FULL_TOKEN);
+    for (const name of coordinatorTools) {
+      expect(parentNames, `parent sees ${name}`).not.toContain(name);
+      expect(eventNames, `event coordinator sees ${name}`).not.toContain(name);
+      expect(coordinatorNames, `pac_cordinator sees ${name}`).toContain(name);
+    }
+  });
+
+  it('a child credential cannot call the volunteer coordination tools', async () => {
+    for (const [name, args] of [
+      ['list_shift_signups', {}],
+      ['check_in_volunteer', { signup_id: 'su-1' }],
+      ['list_volunteer_requests', {}],
+      ['decide_volunteer_request', { volunteer_request_id: 'vr-1', status: 'approved' }],
+    ] as const) {
+      const res = await postTool(name, args, ENV, { token: CHILD_TOKEN });
+      const json = (await res.json()) as { error: { code: number; message: string } };
+      expect(json.error.code, name).toBe(-32603);
+      expect(json.error.message).toContain('read-only child assistant');
+      expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
+    }
+  });
+
   it('list_event_contributions hits the parent contributions route', async () => {
     const c = await callTool('list_event_contributions', { event_id: 'e1' });
     expect(`${c?.method} ${c?.path}`).toBe('GET /api/events/e1/contributions');
@@ -1995,5 +2227,29 @@ describe('idempotency key', () => {
   it('read-only tools send no key', async () => {
     const c = await callTool('get_my_wallet_balance', {}, { sessionId: 's-1' });
     expect(c?.idempotencyKey).toBeNull();
+  });
+});
+
+describe('quick picks', () => {
+  it('get_quick_picks reads the quick-picks window with a 14-day default end', async () => {
+    const c = await callTool('get_quick_picks', { start_date: '2026-10-01' });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/lunch/orders/quick-picks');
+    expect(Object.fromEntries(c?.query ?? [])).toEqual({
+      studentId: 'student-1',
+      schoolSlug: 'test-school',
+      startDate: '2026-10-01',
+      endDate: '2026-10-14',
+    });
+  });
+
+  it.each([
+    [{ start_date: '2026-02-30' }],
+    [{ start_date: '2026-10-10', end_date: '2026-10-09' }],
+    [{ start_date: 'tomorrow' }],
+  ])('get_quick_picks rejects bad dates %j', async (args) => {
+    const res = await postTool('get_quick_picks', args);
+    const json = (await res.json()) as { error: { code: number } };
+    expect(json.error.code).toBe(-32602);
+    expect(calls.some((c) => c.path.includes('quick-picks'))).toBe(false);
   });
 });

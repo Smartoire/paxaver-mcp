@@ -60,6 +60,44 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
     [{ id: 'signup-1', shiftId: 'shift-1', status: 'confirmed', title: 'Fixture shift' }],
   ],
   [
+    /^\/api\/volunteers\/signups$/,
+    [
+      {
+        id: 'signup-1',
+        shiftId: 'shift-1',
+        userId: 'user-x',
+        status: 'signed_up',
+        notes: 'internal note',
+        checkedInAt: null,
+        createdAt: '2026-11-01T10:00:00Z',
+        shiftTitle: 'Fixture shift',
+        shiftDate: '2026-11-05',
+        startTime: '08:00',
+        endTime: '10:00',
+        volunteerName: 'Ada Fixture',
+      },
+    ],
+  ],
+  [
+    /^\/api\/volunteers\/requests$/,
+    [
+      {
+        id: 'req-1',
+        userId: 'user-x',
+        userTenantId: 'user-ca',
+        eventId: 'event-1',
+        eventName: 'Fixture event',
+        status: 'pending',
+        createdAt: '2026-11-01T10:00:00Z',
+        shiftTitle: 'Fixture shift',
+        shiftDate: '2026-11-05',
+        startTime: '08:00',
+        endTime: '10:00',
+        volunteerName: 'Ada Fixture',
+      },
+    ],
+  ],
+  [
     /^\/api\/events\/[^/]+\/tickets$/,
     [
       {
@@ -415,6 +453,7 @@ function sampleArgs(tool: ToolEntry): Json {
 function sampleValue(schema: Json): unknown {
   const enumValues = schema.enum as unknown[] | undefined;
   if (enumValues) return enumValues.find((v) => v !== null) ?? null;
+  if (schema.format === 'date') return '2026-01-05';
   const type = Array.isArray(schema.type) ? schema.type.find((t) => t !== 'null') : schema.type;
   switch (type) {
     case 'integer':
@@ -507,6 +546,8 @@ describe('tool outputSchema contract', () => {
       ['list_school_events', {}, 'events'],
       ['list_my_event_registrations', {}, 'tickets'],
       ['list_my_volunteer_signups', {}, 'signups'],
+      ['list_shift_signups', {}, 'signups'],
+      ['list_volunteer_requests', {}, 'requests'],
       ['list_school_restaurants', { school_slug: 'test-school' }, 'restaurants'],
       ['list_restaurant_menu_items', { restaurant_id: 'restaurant-1' }, 'items'],
       ['list_fundraising_campaigns', {}, 'campaigns'],
