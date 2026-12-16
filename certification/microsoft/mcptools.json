@@ -800,6 +800,65 @@
     }
   },
   {
+    "name": "get_quick_picks",
+    "title": "Get Quick Picks",
+    "description": "Read-only. Returns the lunch items and choices the student usually orders (last 90 days), plus the item and date keys that already have an order in the window, so the agent can suggest a repeat order. It does not copy an order, create a draft or charge anything.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "student_id": {
+          "type": "string",
+          "description": "Student ID (must be your own student; from get_my_context); defaults to their only student"
+        },
+        "school_slug": {
+          "type": "string",
+          "description": "School slug (from get_my_context); defaults to the active school"
+        },
+        "start_date": {
+          "type": "string",
+          "format": "date",
+          "description": "First day of the window, YYYY-MM-DD; defaults to today"
+        },
+        "end_date": {
+          "type": "string",
+          "format": "date",
+          "description": "Last day of the window, YYYY-MM-DD; defaults to 13 days after start_date"
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "remembered": {
+          "type": "object",
+          "description": "Remembered choices per menu item ID"
+        },
+        "usualItemIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Menu item IDs the student orders most often"
+        },
+        "orderedItemKeys": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Items already ordered in the window, as 'YYYY-MM-DD|menuItemId'"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "title": "Get Quick Picks"
+    }
+  },
+  {
     "name": "create_lunch_order_draft",
     "title": "Create Lunch Order Draft",
     "description": "Creates an unpaid draft lunch order with one or more items - nothing is charged until pay_lunch_order_draft commits it. Use for multi-item orders or when the user should review the total first; each items entry pairs a menu_item_id with a quantity and optional selected_choices. When get_lunch_menu shows an item has choice groups, ask the user for each required group one at a time, offer the optional groups, then confirm the item, its choices and the total before calling - a required group without a pick is rejected. The draft total is the sum of item prices times quantities plus choice price adjustments. To change or abandon the draft, use update_lunch_order_draft or discard_lunch_order_draft. FINANCIAL - confirm student, items, choices and date before calling. Collect each required input one at a time and confirm the details with the user before calling.",

@@ -82,6 +82,14 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     mutates: false,
     requiresConfirmation: false,
   },
+  get_quick_picks: {
+    capability: 'view_orders',
+    requiresEntitlement: false,
+    classifications: ['READ'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
   get_lunch_menu: {
     capability: 'view_menu',
     requiresEntitlement: false,

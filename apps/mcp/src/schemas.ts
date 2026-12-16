@@ -711,6 +711,62 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     },
   },
   {
+    name: 'get_quick_picks',
+    title: 'Get Quick Picks',
+    description:
+      'Read-only. Returns the lunch items and choices the student usually orders (last 90 days), plus the item and date keys that already have an order in the window, so the agent can suggest a repeat order. It does not copy an order, create a draft or charge anything.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        student_id: {
+          type: 'string',
+          description: 'Student ID (must be your own student; from get_my_context); defaults to their only student',
+        },
+        school_slug: {
+          type: 'string',
+          description: 'School slug (from get_my_context); defaults to the active school',
+        },
+        start_date: {
+          type: 'string',
+          format: 'date',
+          description: 'First day of the window, YYYY-MM-DD; defaults to today',
+        },
+        end_date: {
+          type: 'string',
+          format: 'date',
+          description: 'Last day of the window, YYYY-MM-DD; defaults to 13 days after start_date',
+        },
+      },
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        remembered: {
+          type: 'object',
+          description: 'Remembered choices per menu item ID',
+        },
+        usualItemIds: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Menu item IDs the student orders most often',
+        },
+        orderedItemKeys: {
+          type: 'array',
+          items: { type: 'string' },
+          description: "Items already ordered in the window, as 'YYYY-MM-DD|menuItemId'",
+        },
+      },
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Get Quick Picks',
+    },
+  },
+  {
     name: 'create_lunch_order_draft',
     title: 'Create Lunch Order Draft',
     description:

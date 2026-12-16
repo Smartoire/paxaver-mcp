@@ -83,6 +83,20 @@ function lastDayOfMonth(month: string): string | undefined {
   return `${month}-${String(day).padStart(2, '0')}`;
 }
 
+// YYYY-MM-DD that is a real calendar day (rejects 2026-02-30).
+function isoDay(value: unknown, name: string): string {
+  const text = typeof value === 'string' ? value : '';
+  const time = Date.parse(text);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || Number.isNaN(time) || new Date(time).toISOString().slice(0, 10) !== text) {
+    throw new InvalidParamsError(`${name} must be a date as YYYY-MM-DD`);
+  }
+  return text;
+}
+
+function addDays(day: string, days: number): string {
+  return new Date(Date.parse(day) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
 // Interpolate `:arg` placeholders in a path template with validated values.
 function resolvePath(template: string, args: Args): string {
   return template.replace(/:([A-Za-z0-9_]+)/g, (_, key: string) => validatePathId(args[key], key));
@@ -332,6 +346,28 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
       end: (args.menu_date as string | undefined) ?? (args.month ? lastDayOfMonth(String(args.month)) : undefined),
     }),
     after: (result) => wrapListBody('orders', result),
+  },
+  // Suggestions only: the usual items and remembered choices (last 90 days).
+  get_quick_picks: {
+    method: 'GET',
+    path: '/api/lunch/orders/quick-picks',
+    query: (args, ctx) => {
+      const studentId = defaultStudentId(args, ctx);
+      // Default window: today (UTC) through the next 13 days.
+      const startDate =
+        args.start_date === undefined ? new Date().toISOString().slice(0, 10) : isoDay(args.start_date, 'start_date');
+      const endDate = args.end_date === undefined ? addDays(startDate, 13) : isoDay(args.end_date, 'end_date');
+      if (endDate < startDate) throw new InvalidParamsError('end_date must not be before start_date');
+      return {
+        studentId: studentId === undefined ? undefined : String(studentId),
+        schoolSlug:
+          (args.school_slug as string | undefined) ??
+          (studentId === undefined ? undefined : ctx.studentSchools?.[String(studentId)]) ??
+          ctx.schoolSlug,
+        startDate,
+        endDate,
+      };
+    },
   },
   get_lunch_menu: {
     method: 'GET',

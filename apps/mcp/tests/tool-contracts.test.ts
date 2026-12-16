@@ -179,6 +179,7 @@ describe('tool → backend contract', () => {
       list_my_wallet_transactions: true,
       list_pending_approvals: true,
       list_my_lunch_orders: true,
+      get_quick_picks: true,
       get_lunch_menu: true,
       create_lunch_order_draft: false,
       pay_lunch_order_draft: false,
@@ -2224,5 +2225,29 @@ describe('idempotency key', () => {
   it('read-only tools send no key', async () => {
     const c = await callTool('get_my_wallet_balance', {}, { sessionId: 's-1' });
     expect(c?.idempotencyKey).toBeNull();
+  });
+});
+
+describe('quick picks', () => {
+  it('get_quick_picks reads the quick-picks window with a 14-day default end', async () => {
+    const c = await callTool('get_quick_picks', { start_date: '2026-10-01' });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/lunch/orders/quick-picks');
+    expect(Object.fromEntries(c?.query ?? [])).toEqual({
+      studentId: 'student-1',
+      schoolSlug: 'test-school',
+      startDate: '2026-10-01',
+      endDate: '2026-10-14',
+    });
+  });
+
+  it.each([
+    [{ start_date: '2026-02-30' }],
+    [{ start_date: '2026-10-10', end_date: '2026-10-09' }],
+    [{ start_date: 'tomorrow' }],
+  ])('get_quick_picks rejects bad dates %j', async (args) => {
+    const res = await postTool('get_quick_picks', args);
+    const json = (await res.json()) as { error: { code: number } };
+    expect(json.error.code).toBe(-32602);
+    expect(calls.some((c) => c.path.includes('quick-picks'))).toBe(false);
   });
 });

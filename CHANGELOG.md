@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `get_quick_picks` (read) returns a student's usual lunch items and remembered
+  choices for a date window (default: today plus 13 days).
 - Volunteer coordination tools for PAC coordinators (#5113):
   `list_shift_signups` reads the school's signup roster (names, shift
   details, status, check-in time), `check_in_volunteer` marks a signup
