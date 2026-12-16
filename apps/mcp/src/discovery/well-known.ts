@@ -11,11 +11,13 @@
 
 import type { Env } from '../env.js';
 import { ALL_TOOLS, ALL_PROMPTS } from '../schemas.js';
+import { TOOL_SCOPE_VOCABULARY } from '../lib/tool-scopes.generated.js';
 import { issuersFor } from '../lib/regions.js';
 import { originFrom } from '../lib/url.js';
 import { SERVER_VERSION } from '../lib/version.js';
 
-const SCOPES = ['openid', 'profile', 'email', 'offline_access', 'tools'];
+// The narrow tool scopes are advertised with the enforcement that backs them (#5078).
+const SCOPES = [...new Set(['openid', 'email', 'offline_access', 'tools', ...TOOL_SCOPE_VOCABULARY])];
 
 // RFC 9728: Protected Resource Metadata
 // Points to the facade on this origin. The `resource` field is the

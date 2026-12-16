@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Tool visibility follows the granted scopes (#5078). `tools/list` shows only
+  the tools a connection's narrow scopes cover. A call the grant does not cover
+  returns HTTP 403 with `WWW-Authenticate: Bearer error="insufficient_scope"` and
+  the missing scopes, so a client can ask for them. Protected-resource metadata
+  advertises the narrow scopes. Legacy `tools` tokens keep every tool.
 - `get_quick_picks` (read) returns a student's usual lunch items and remembered
   choices for a date window (default: today plus 13 days).
 - Volunteer coordination tools for PAC coordinators (#5113):

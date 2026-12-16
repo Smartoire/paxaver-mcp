@@ -95,8 +95,9 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) for the full development setup.
 ## Tools
 
 The server exposes 60 tools grouped into nine categories. Visibility in
-`tools/list` is filtered by the caller's roles; every call is re-authorized
-before dispatch, and the backend re-checks data-level access (defense-in-depth).
+`tools/list` is filtered by the caller's roles and granted scopes (see
+[Scopes](#scopes)); every call is re-authorized before dispatch, and the backend
+re-checks data-level access (defense-in-depth).
 
 | Category                | Tools                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -109,6 +110,37 @@ before dispatch, and the backend re-checks data-level access (defense-in-depth).
 | Fundraising             | `list_fundraising_campaigns`, `donate_to_campaign`                                                                                                                                                                                                                                                                                                                                                                            |
 | Restaurant / menu admin | `list_school_restaurants`, `create_school_restaurant`, `list_restaurant_menu_items`, `create_restaurant_menu_item`, `update_restaurant_menu_item`, `archive_restaurant_menu_item`, `schedule_lunch_menu_item`                                                                                                                                                                                                                 |
 | Reports                 | `get_reconciliation_summary`, `get_sales_stats`, `get_meal_counts`                                                                                                                                                                                                                                                                                                                                                            |
+
+### Scopes
+
+Each tool needs one or more scopes. `tools/list` shows only the tools your
+connection's grant covers, and a call the grant does not cover is refused
+before it reaches the backend. The refusal is HTTP 403 with
+`WWW-Authenticate: Bearer error="insufficient_scope", scope="<missing scopes>"`,
+so a client that supports re-authorization can ask for the missing scopes.
+
+| Scope                                        | Allows                                                                               |
+| -------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `profile`                                    | Your own context, profile and notifications                                          |
+| `wallet:read`                                | Wallet balance and transactions                                                      |
+| `wallet:pay`                                 | Debiting your wallet: paid orders, paid registrations, donations                     |
+| `lunch:read` / `lunch:write`                 | Lunch menu and orders / creating, changing and cancelling them                       |
+| `events:read` / `events:write`               | Events, tickets, sports days and contributions / your own sign-ups and cancellations |
+| `school.events:read` / `school.events:write` | Attendee lists, contribution rosters / event administration                          |
+| `school.menu:read` / `school.menu:write`     | Restaurants and menu items / menu administration                                     |
+| `programs:read` / `programs:write`           | Programs and registrations / registering and admitting                               |
+| `volunteer:read` / `volunteer:write`         | Your volunteer sign-ups and shifts / signing up and shift administration             |
+| `students:sensitive:read`                    | One of your students' detail records                                                 |
+
+A connection that asks for `tools` alone keeps every tool it had before, until
+the sunset announced for legacy tokens. A connection that names narrow scopes
+sees only the tools those scopes cover. Calls that debit a wallet also need
+`wallet:pay`; that rule is part of the tool's scope list and applies even to a
+free event or program, because the same tool covers both.
+
+Some tools (`get_reconciliation_summary`, `get_sales_stats`, `get_meal_counts`,
+`list_pending_approvals`) have no backend route for MCP tokens. The server does
+not block them with a scope; the backend refuses those calls.
 
 ### Retrying writes
 
