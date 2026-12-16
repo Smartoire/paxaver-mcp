@@ -14,8 +14,8 @@ import {
 } from '../src/lib/policies.js';
 
 describe('Authorization policy', () => {
-  it('canonical catalog exposes exactly 50 tools, 28 parent-visible', () => {
-    expect(ALL_TOOLS.length).toBe(50);
+  it('canonical catalog exposes exactly 51 tools, 28 parent-visible', () => {
+    expect(ALL_TOOLS.length).toBe(51);
     const parent = { isPlatformAdmin: false, permissions: [] };
     const parentVisible = ALL_TOOLS.filter((t) => canSeeTool(t.name, parent));
     expect(parentVisible.length).toBe(28);
@@ -61,6 +61,11 @@ describe('Authorization policy', () => {
     expect(canSeeTool('get_sales_stats', treasurer)).toBe(false);
     const member = { isPlatformAdmin: false, permissions: ['pac_member'] };
     expect(canSeeTool('get_sales_stats', member)).toBe(true);
+    // The meal-counts export guard admits pac_cordinator only.
+    expect(canSeeTool('get_meal_counts', treasurer)).toBe(false);
+    expect(canSeeTool('get_meal_counts', member)).toBe(false);
+    const coordinator = { isPlatformAdmin: false, permissions: ['pac_cordinator'] };
+    expect(canSeeTool('get_meal_counts', coordinator)).toBe(true);
   });
 
   it('admin tools are visible to pac_cordinator', () => {

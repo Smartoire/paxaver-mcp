@@ -94,7 +94,7 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) for the full development setup.
 
 ## Tools
 
-The server exposes 50 tools grouped into nine categories. Visibility in
+The server exposes 51 tools grouped into nine categories. Visibility in
 `tools/list` is filtered by the caller's roles; every call is re-authorized
 before dispatch, and the backend re-checks data-level access (defense-in-depth).
 
@@ -107,7 +107,7 @@ before dispatch, and the backend re-checks data-level access (defense-in-depth).
 | Sports days             | `list_sports_meets`, `get_sports_results`                                                                                                                                                                                                                                                                                  |
 | Programs                | `list_school_programs`, `register_for_program`, `cancel_program_registration`, `list_program_registrations`, `admit_program_registration`                                                                                                                                                                                  |
 | Fundraising             | `list_fundraising_campaigns`                                                                                                                                                                                                                                                                                               |
-| Reports (admin)         | `get_reconciliation_summary`, `get_sales_stats`                                                                                                                                                                                                                                                                            |
+| Reports (admin)         | `get_reconciliation_summary`, `get_sales_stats`, `get_meal_counts`                                                                                                                                                                                                                                                         |
 | Restaurant / menu admin | `list_school_restaurants`, `create_school_restaurant`, `list_restaurant_menu_items`, `create_restaurant_menu_item`, `update_restaurant_menu_item`, `archive_restaurant_menu_item`, `schedule_lunch_menu_item`                                                                                                              |
 
 ### Prompts

@@ -389,6 +389,14 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     mutates: false,
     requiresConfirmation: false,
   },
+  get_meal_counts: {
+    capability: null,
+    requiresEntitlement: false,
+    classifications: ['READ', 'ADMIN'],
+    requiredRoles: ['pac_cordinator'],
+    mutates: false,
+    requiresConfirmation: false,
+  },
 
   // --- Admin: restaurants ---
   list_school_restaurants: {

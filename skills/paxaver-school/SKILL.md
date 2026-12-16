@@ -16,6 +16,7 @@ Call `get_my_context` first. This returns the user's active school, roles, and p
 - "Add a restaurant" → Call `create_school_restaurant`.
 - "How much did hot lunch make in November?" → Call `get_reconciliation_summary` with `month` (YYYY-MM).
 - "How were lunch sales on a day?" → Call `get_sales_stats` with `date` (YYYY-MM-DD). It covers one day only.
+- "How many meals did each item serve on a day?" → Call `get_meal_counts` with `date` (YYYY-MM-DD, required).
 - "List menu items" → Call `list_restaurant_menu_items`.
 - "Create a menu item" → Call `create_restaurant_menu_item`.
 - "Set the daily menu" → Call `schedule_lunch_menu_item`.

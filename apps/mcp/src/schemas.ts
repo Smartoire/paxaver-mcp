@@ -2594,6 +2594,46 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
       title: 'Get Sales Stats (Admin)',
     },
   },
+  {
+    name: 'get_meal_counts',
+    title: 'Get Meal Counts (Admin)',
+    description:
+      'ADMIN: Returns the lunch meal counts for one day: how many of each menu item each restaurant served. Each row has restaurantName, menuItemName and totalQuantity - the same fields as the web meal-counts report, sorted by restaurant then item name. Requires a date (YYYY-MM-DD). Requires pac_cordinator role. Read-only.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        school_slug: { type: 'string', description: 'School slug (defaults to the active school)' },
+        date: { type: 'string', description: 'Day as YYYY-MM-DD (required)' },
+      },
+      required: ['date'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        date: { type: 'string', description: 'Reported day (YYYY-MM-DD)' },
+        items: {
+          type: 'array',
+          description: 'Menu-item totals for the day, sorted by restaurant then item name',
+          items: {
+            type: 'object',
+            properties: {
+              restaurantName: { type: 'string', description: 'Restaurant that served the item' },
+              menuItemName: { type: 'string', description: 'Menu item name' },
+              totalQuantity: { type: 'integer', description: 'Total quantity served' },
+            },
+          },
+        },
+      },
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Get Meal Counts (Admin)',
+    },
+  },
 
   // --- Admin: restaurants ---
   {

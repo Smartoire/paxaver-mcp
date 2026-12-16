@@ -188,6 +188,7 @@ describe('tool → backend contract', () => {
       list_fundraising_campaigns: true,
       get_reconciliation_summary: true,
       get_sales_stats: true,
+      get_meal_counts: true,
       list_school_restaurants: true,
       create_school_restaurant: false,
       list_restaurant_menu_items: true,
@@ -250,6 +251,21 @@ describe('tool → backend contract', () => {
     const c = await callTool('get_sales_stats', { date: '2026-11-02' });
     expect(`${c?.method} ${c?.path}`).toBe('GET /api/schools/test-school/sales-stats');
     expect(c?.query.get('date')).toBe('2026-11-02');
+  });
+
+  it('get_meal_counts hits /api/exports/meal-counts.json with date and schoolSlug', async () => {
+    const c = await callTool('get_meal_counts', { date: '2026-11-02' });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/exports/meal-counts.json');
+    expect(c?.query.get('date')).toBe('2026-11-02');
+    expect(c?.query.get('schoolSlug')).toBe('test-school');
+  });
+
+  it('get_meal_counts requires date', async () => {
+    const res = await postTool('get_meal_counts', {});
+    const json = (await res.json()) as { error: { code: number; message: string } };
+    expect(json.error.code).toBe(-32602);
+    expect(json.error.message).toContain('date');
+    expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
   });
 
   it('report tools pass the payload through and label it with the region currency', async () => {

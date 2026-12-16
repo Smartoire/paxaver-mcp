@@ -147,6 +147,7 @@ describe('role-gated tools refuse a school the caller does not belong to (#4128)
     ['list_school_restaurants', { school_slug: 'school-c' }],
     ['get_reconciliation_summary', { school_slug: 'school-c' }],
     ['get_sales_stats', { school_slug: 'school-c' }],
+    ['get_meal_counts', { school_slug: 'school-c', date: '2026-12-10' }],
     [
       'schedule_lunch_menu_item',
       { school_slug: 'school-c', restaurant_id: 'r1', menu_item_id: 'm1', menu_date: '2026-12-10' },
