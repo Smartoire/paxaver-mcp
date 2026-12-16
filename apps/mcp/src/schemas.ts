@@ -295,6 +295,40 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
       title: 'List My Wallet Transactions',
     },
   },
+  {
+    name: 'list_my_notifications',
+    title: 'List My Notifications',
+    description:
+      "Read-only, no side effects. Returns the authenticated user's own recent notifications (category, title, body, status, created and sent timestamps), newest first. Pass limit to cap the count (1-100, default 20). There is no read/unread state yet, so every recent notification is returned.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        limit: {
+          type: 'integer',
+          description: 'Maximum notifications to return, 1-100 (default 20)',
+          minimum: 1,
+          maximum: 100,
+        },
+      },
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        notifications: {
+          type: 'array',
+          description: "Caller's recent notifications, newest first",
+        },
+      },
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'List My Notifications',
+    },
+  },
   // --- Orders ---
 
   {
@@ -639,6 +673,12 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                   additionalProperties: false,
                 },
               },
+              selected_toppings: {
+                type: 'array',
+                description:
+                  "Topping names for the item, exactly as get_lunch_menu lists them in the item's toppings (toppings[].name). The server prices them from the menu; unknown or duplicate names are rejected",
+                items: { type: 'string' },
+              },
             },
             required: ['menu_item_id', 'menu_item_name', 'quantity'],
           },
@@ -779,6 +819,12 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                   required: ['group_id', 'option_id'],
                   additionalProperties: false,
                 },
+              },
+              selected_toppings: {
+                type: 'array',
+                description:
+                  "Topping names for the item, exactly as get_lunch_menu lists them in the item's toppings (toppings[].name). The server prices them from the menu; unknown or duplicate names are rejected",
+                items: { type: 'string' },
               },
             },
             required: ['menu_item_id', 'menu_item_name', 'quantity'],
@@ -1373,6 +1419,30 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
       idempotentHint: false,
       openWorldHint: false,
       title: 'Register for Event',
+    },
+  },
+  {
+    name: 'get_my_calendar',
+    title: 'Get My Calendar',
+    description:
+      "Read-only, no side effects. Returns the authenticated user's own calendar for one month: their students, the lunch orders and event registrations dated in that month, and the school calendars for it. Pass month as YYYY-MM; omit it for the current month. Only the caller's own data is returned.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        month: {
+          type: 'string',
+          description: 'Calendar month to show, YYYY-MM; omit for the current month',
+          pattern: '^\\d{4}-(0[1-9]|1[0-2])$',
+        },
+      },
+      additionalProperties: false,
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Get My Calendar',
     },
   },
   {
@@ -3042,11 +3112,34 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
 const WRITE_FLOW_GUIDANCE =
   ' Collect each required input one at a time and confirm the details with the user before calling.';
 
-export const ALL_TOOLS: ToolDefinition[] = TOOL_DEFINITIONS.map((tool) =>
-  tool.annotations?.readOnlyHint === false && tool.name !== 'sign_out'
-    ? { ...tool, description: `${tool.description}${WRITE_FLOW_GUIDANCE}` }
-    : tool,
-);
+/**
+ * Optional `request_id` on every write tool that takes user input. It names
+ * one operation: a retry with the same value is not a second write, and a
+ * new value is a new one (see makeIdempotencyKey). Backend bodies are built
+ * from named fields, so it is never forwarded.
+ */
+const REQUEST_ID_PROPERTY = {
+  type: 'string',
+  minLength: 1,
+  maxLength: 128,
+  description:
+    'Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation.',
+};
+
+// A write tool is one annotated readOnlyHint: false (sign_out takes no input).
+const isWriteTool = (tool: ToolDefinition) => tool.annotations?.readOnlyHint === false && tool.name !== 'sign_out';
+
+export const ALL_TOOLS: ToolDefinition[] = TOOL_DEFINITIONS.map((tool) => {
+  if (!isWriteTool(tool)) return tool;
+  return {
+    ...tool,
+    description: `${tool.description}${WRITE_FLOW_GUIDANCE}`,
+    inputSchema: {
+      ...tool.inputSchema,
+      properties: { ...tool.inputSchema.properties, request_id: REQUEST_ID_PROPERTY },
+    },
+  };
+});
 
 // --- Prompts (predefined templates) ---
 export const ALL_PROMPTS: PromptDefinition[] = [

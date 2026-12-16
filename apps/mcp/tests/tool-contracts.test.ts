@@ -12,6 +12,8 @@ import app from '../src/index.js';
 import { request } from './request.js';
 import { FULL_TOKEN, EVENT_COORDINATOR_TOKEN, CHILD_TOKEN, TEST_ENV, mockBackend } from './jwt-auth.js';
 import { ALL_TOOLS } from '../src/schemas.js';
+import { getToolPolicy } from '../src/lib/policies.js';
+import { IDEMPOTENCY_BUCKET_MS, makeIdempotencyKey } from '../src/tools/dispatch.js';
 
 interface BackendCall {
   method: string;
@@ -100,6 +102,11 @@ async function callTool(name: string, args: Record<string, unknown>, options = {
   return calls.filter((c) => c.path !== '/api/users/me/context').at(-1);
 }
 
+// Property map of a tool's input schema, for schema assertions.
+function schemaProps(schema: unknown): Record<string, Record<string, unknown>> {
+  return (schema as { properties: Record<string, Record<string, unknown>> }).properties;
+}
+
 const draftItem = { menu_item_id: 'item-1', menu_item_name: 'Pizza', price_cents: 550, quantity: 2 };
 // The backend prices draft items from the menu — a client-sent
 // price_cents must never be forwarded.
@@ -113,6 +120,21 @@ describe('tool → backend contract', () => {
       minimum: 1,
       maximum: 20,
     });
+  });
+
+  it('advertises an optional request_id on every mutating tool that takes input, and on no other', () => {
+    for (const tool of ALL_TOOLS) {
+      const mutatesInput = getToolPolicy(tool.name)?.mutates === true && tool.name !== 'sign_out';
+      expect(tool.inputSchema.properties.request_id !== undefined, tool.name).toBe(mutatesInput);
+      if (mutatesInput) {
+        expect(tool.inputSchema.properties.request_id, tool.name).toMatchObject({
+          type: 'string',
+          minLength: 1,
+          maxLength: 128,
+        });
+        expect(tool.inputSchema.required ?? [], tool.name).not.toContain('request_id');
+      }
+    }
   });
 
   it('applies one annotation rule across all advertised tools', () => {
@@ -170,6 +192,8 @@ describe('tool → backend contract', () => {
       cancel_school_event: false,
       check_in_event_ticket: false,
       register_for_event: false,
+      get_my_calendar: true,
+      list_my_notifications: true,
       list_my_event_registrations: true,
       cancel_my_event_registration: false,
       list_my_volunteer_signups: true,
@@ -653,6 +677,85 @@ describe('tool → backend contract', () => {
         selectedChoices: [{ groupId: 'grp-toppings', optionId: 'opt-cheese' }],
       },
     ]);
+  });
+
+  it('draft tools map selected_toppings to selectedToppings and forward no price', async () => {
+    const toppings = ['Pepperoni', 'Mushrooms'];
+    const created = await callTool('create_lunch_order_draft', {
+      menu_date: '2026-10-01',
+      items: [{ menu_item_id: 'item-1', menu_item_name: 'Pizza', quantity: 1, selected_toppings: toppings }],
+    });
+    expect(created?.body?.items).toEqual([
+      { menuItemId: 'item-1', menuItemName: 'Pizza', quantity: 1, selectedToppings: toppings },
+    ]);
+    const updated = await callTool('update_lunch_order_draft', {
+      order_id: 'o1',
+      items: [{ menu_item_id: 'item-1', menu_item_name: 'Pizza', quantity: 1, selected_toppings: toppings }],
+    });
+    expect(updated?.body?.items).toEqual([
+      { menuItemId: 'item-1', menuItemName: 'Pizza', quantity: 1, selectedToppings: toppings },
+    ]);
+    expect(JSON.stringify(updated?.body)).not.toContain('priceCents');
+  });
+
+  it('draft items without toppings send no selectedToppings key', async () => {
+    const c = await callTool('create_lunch_order_draft', { menu_date: '2026-10-01', items: [draftItem] });
+    expect((c?.body as { items: object[] }).items[0]).not.toHaveProperty('selectedToppings');
+  });
+
+  it('draft tools declare selected_toppings as an array of topping names', () => {
+    const create = ALL_TOOLS.find((t) => t.name === 'create_lunch_order_draft');
+    const items = schemaProps(create?.inputSchema).items as { items: { properties: Record<string, unknown> } };
+    expect(items.items.properties.selected_toppings).toEqual(
+      expect.objectContaining({ type: 'array', items: { type: 'string' } }),
+    );
+  });
+
+  it('get_my_calendar hits /api/users/me/calendar and passes month through', async () => {
+    const c = await callTool('get_my_calendar', { month: '2026-11' });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/users/me/calendar');
+    expect(c?.query.get('month')).toBe('2026-11');
+    expect(c?.body).toBeUndefined();
+  });
+
+  it('get_my_calendar without month leaves the backend to pick the current month', async () => {
+    const c = await callTool('get_my_calendar', {});
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/users/me/calendar');
+    expect(c?.query.get('month')).toBeNull();
+  });
+
+  it('get_my_calendar rejects a malformed month before calling the backend', async () => {
+    const res = await postTool('get_my_calendar', { month: '2026-13' });
+    const json = (await res.json()) as { error: { code: number; message: string } };
+    expect(json.error).toEqual({ code: -32602, message: 'month must be YYYY-MM' });
+    expect(calls.filter((call) => call.path === '/api/users/me/calendar')).toEqual([]);
+  });
+
+  it('get_my_calendar rejects a malformed month in its input schema', () => {
+    const tool = ALL_TOOLS.find((t) => t.name === 'get_my_calendar');
+    const pattern = new RegExp(String(schemaProps(tool?.inputSchema)['month']?.pattern));
+    expect(pattern.test('2026-11')).toBe(true);
+    expect(pattern.test('2026-13')).toBe(false);
+    expect(pattern.test('2026-1')).toBe(false);
+  });
+
+  it('list_my_notifications hits /api/notifications with limit and bounds it 1-100', async () => {
+    const c = await callTool('list_my_notifications', { limit: 5 });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/notifications');
+    expect(c?.query.get('limit')).toBe('5');
+    const tool = ALL_TOOLS.find((t) => t.name === 'list_my_notifications');
+    expect(schemaProps(tool?.inputSchema).limit).toEqual(
+      expect.objectContaining({ type: 'integer', minimum: 1, maximum: 100 }),
+    );
+    const none = await callTool('list_my_notifications', {});
+    expect(none?.query.get('limit')).toBeNull();
+  });
+
+  it.each([0, -1, 101, 2.5])('list_my_notifications rejects limit %s before calling the backend', async (limit) => {
+    const res = await postTool('list_my_notifications', { limit });
+    const json = (await res.json()) as { error: { code: number; message: string } };
+    expect(json.error).toEqual({ code: -32602, message: 'limit must be an integer between 1 and 100' });
+    expect(calls.filter((call) => call.path === '/api/notifications')).toEqual([]);
   });
 
   it.each([
@@ -1702,21 +1805,73 @@ describe('idempotency key', () => {
     expect(b?.idempotencyKey).toBe(a?.idempotencyKey);
   });
 
-  it('a new JSON-RPC id, session or argument gives a new key', async () => {
+  it('a retry with a new JSON-RPC id or session gets the same key', async () => {
     const base = (await callTool('pay_lunch_order_draft', args, { id: 7, sessionId: 's-1' }))?.idempotencyKey;
     const otherId = (await callTool('pay_lunch_order_draft', args, { id: 8, sessionId: 's-1' }))?.idempotencyKey;
     const otherSession = (await callTool('pay_lunch_order_draft', args, { id: 7, sessionId: 's-2' }))?.idempotencyKey;
-    const otherArgs = (
-      await callTool('pay_lunch_order_draft', { ...args, tip_cents: 101 }, { id: 7, sessionId: 's-1' })
-    )?.idempotencyKey;
-    expect(new Set([base, otherId, otherSession, otherArgs]).size).toBe(4);
+    expect(new Set([base, otherId, otherSession]).size).toBe(1);
   });
 
-  it('without a session id, two requests never share a key', async () => {
+  it('different arguments give a different key', async () => {
+    const base = (await callTool('pay_lunch_order_draft', args))?.idempotencyKey;
+    const otherArgs = (await callTool('pay_lunch_order_draft', { ...args, tip_cents: 101 }))?.idempotencyKey;
+    expect(otherArgs).not.toBe(base);
+  });
+
+  it('without a session id, a retry of the same call shares a key', async () => {
     const a = (await callTool('pay_lunch_order_draft', args))?.idempotencyKey;
     const b = (await callTool('pay_lunch_order_draft', args))?.idempotencyKey;
     expect(a).toBeTruthy();
-    expect(a).not.toBe(b);
+    expect(b).toBe(a);
+  });
+
+  it('a request_id names the operation: same id shares a key, a new id does not', async () => {
+    const first = await callTool('pay_lunch_order_draft', { ...args, request_id: 'pay-1' }, { id: 7 });
+    const retry = await callTool(
+      'pay_lunch_order_draft',
+      { ...args, request_id: 'pay-1' },
+      { id: 9, sessionId: 's-9' },
+    );
+    const second = await callTool('pay_lunch_order_draft', { ...args, request_id: 'pay-2' }, { id: 7 });
+    expect(retry?.idempotencyKey).toBe(first?.idempotencyKey);
+    expect(second?.idempotencyKey).not.toBe(first?.idempotencyKey);
+  });
+
+  it('a request_id is not forwarded to the backend', async () => {
+    const c = await callTool('pay_lunch_order_draft', { ...args, request_id: 'pay-1' });
+    expect(c?.body).not.toHaveProperty('request_id');
+    expect(c?.body).toEqual({ tipCents: 100, walletOnly: true });
+  });
+
+  it('the key bucket is 10 minutes: one bucket shares a key, the next bucket does not', async () => {
+    const ctx = { userId: 'u-1' };
+    const boundary = 1000 * IDEMPOTENCY_BUCKET_MS; // start of a bucket
+    const inBucket = await makeIdempotencyKey('pay_lunch_order_draft', args, ctx, boundary);
+    const lateInBucket = await makeIdempotencyKey(
+      'pay_lunch_order_draft',
+      args,
+      ctx,
+      boundary + IDEMPOTENCY_BUCKET_MS - 1,
+    );
+    const nextBucket = await makeIdempotencyKey('pay_lunch_order_draft', args, ctx, boundary + IDEMPOTENCY_BUCKET_MS);
+    expect(lateInBucket).toBe(inBucket);
+    expect(nextBucket).not.toBe(inBucket);
+  });
+
+  it('an empty request_id falls back to the bucket key instead of one shared key', async () => {
+    const ctx = { userId: 'u-1' };
+    const bucketKey = await makeIdempotencyKey('pay_lunch_order_draft', { ...args }, ctx, 0);
+    const emptyKey = await makeIdempotencyKey('pay_lunch_order_draft', { ...args, request_id: '' }, ctx, 0);
+    const otherEmpty = await makeIdempotencyKey('pay_lunch_order_draft', { order_id: 'o2', request_id: '' }, ctx, 0);
+    expect(emptyKey).not.toBe(otherEmpty);
+    expect(emptyKey).not.toBe(bucketKey);
+  });
+
+  it('a request_id key ignores the bucket and the arguments', async () => {
+    const ctx = { userId: 'u-1' };
+    const a = await makeIdempotencyKey('pay_lunch_order_draft', { request_id: 'r', tip_cents: 1 }, ctx, 0);
+    const b = await makeIdempotencyKey('pay_lunch_order_draft', { request_id: 'r', tip_cents: 2 }, ctx, 10 ** 12);
+    expect(b).toBe(a);
   });
 
   it('non-Latin-1 arguments give a valid header value', async () => {
