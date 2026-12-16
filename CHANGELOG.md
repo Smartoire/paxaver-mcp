@@ -14,7 +14,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   returns HTTP 403 with `WWW-Authenticate: Bearer error="insufficient_scope"` and
   the missing scopes, so a client can ask for them. Protected-resource metadata
   advertises the narrow scopes. Legacy `tools` tokens keep every tool.
-
+- `get_quick_picks` (read) returns a student's usual lunch items and remembered
+  choices for a date window (default: today plus 13 days).
+- Volunteer coordination tools for PAC coordinators (#5113):
+  `list_shift_signups` reads the school's signup roster (names, shift
+  details, status, check-in time), `check_in_volunteer` marks a signup
+  checked in, `list_volunteer_requests` lists volunteer requests
+  (pending first), and `decide_volunteer_request` approves or rejects a
+  pending request. All four require the
+  `pac_cordinator` role; roster reads strip internal user ids and notes.
 - `get_my_calendar` returns the caller's calendar for one month (`month`,
   `YYYY-MM`, default current month) and `list_my_notifications` returns their
   recent notifications (`limit`, 1-100). Both are own-data reads, hidden from
