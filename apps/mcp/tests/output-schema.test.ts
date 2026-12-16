@@ -164,9 +164,85 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
       },
     ],
   ],
+  // list_pending_approvals: the backend returns success(approvals) — a
+  // {success:true, data:[...]} envelope the adapter wraps under `approvals`.
+  [
+    /^\/api\/wallet\/schools\/[^/]+\/wallet\/approvals$/,
+    [
+      {
+        id: 'ap-1',
+        transactionType: 'cash_in',
+        amountCents: 5000,
+        description: 'Fixture cash-in',
+        status: 'pending',
+        requestedAt: '2026-11-01T10:00:00Z',
+        requesterName: 'Ada Fixture',
+        targetName: 'Sam Fixture',
+        requesterIsCaller: false,
+        targetIsCaller: false,
+        callerIsItemTarget: false,
+        itemCount: 1,
+        items: [{ amountCents: 5000, note: null, targetName: 'Sam Fixture' }],
+        treasurerConfirmed: false,
+        coordinatorConfirmed: false,
+        treasurerConfirmerName: null,
+        coordinatorConfirmerName: null,
+        requestedByUserId: 'user-hidden-1',
+        targetUserId: 'user-hidden-2',
+      },
+    ],
+  ],
   [
     /^\/api\/schools\/[^/]+\/restaurants$/,
     [{ id: 'restaurant-1', name: 'Fixture kitchen', description: null, isActive: 1, logoUrl: null }],
+  ],
+  [
+    /^\/api\/schools\/[^/]+\/reconciliation$/,
+    {
+      month: '2026-11',
+      daily: [
+        {
+          date: '2026-11-02',
+          revenueCents: 1250,
+          programRevenueCents: 0,
+          vendorCostCents: 400,
+          cardFeeCents: 40,
+          orderCount: 2,
+          donationCents: 0,
+          netProfitCents: 810,
+        },
+      ],
+      totals: {
+        revenueCents: 1250,
+        programRevenueCents: 0,
+        refundCents: 0,
+        vendorCostCents: 400,
+        cardFeeCents: 40,
+        platformFeeCents: 0,
+        donationCents: 0,
+        donationRefundCents: 0,
+        netProfitCents: 810,
+      },
+    },
+  ],
+  [
+    /^\/api\/schools\/[^/]+\/sales-stats$/,
+    {
+      date: '2026-11-02',
+      totalOrders: 2,
+      totalRevenueCents: 1250,
+      itemsSold: 3,
+      studentCount: 2,
+      itemBreakdown: [{ name: 'Fixture pizza', restaurant: 'Fixture kitchen', quantity: 3, revenueCents: 1250 }],
+      classBreakdown: [{ className: null, orderCount: 2, revenueCents: 1250 }],
+    },
+  ],
+  [
+    /^\/api\/exports\/meal-counts\.json$/,
+    {
+      date: '2026-11-02',
+      items: [{ restaurantName: 'Fixture kitchen', menuItemName: 'Fixture pizza', totalQuantity: 3 }],
+    },
   ],
   [
     /^\/api\/fundraising$/,

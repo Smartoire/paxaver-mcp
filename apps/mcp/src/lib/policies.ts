@@ -61,6 +61,17 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     mutates: false,
     requiresConfirmation: false,
   },
+  // Staff read of the school's pending wallet approvals — the same queue
+  // the /<slug>/financial page renders. Gated to the two sign-off roles;
+  // approving stays a human action in the Paxaver app.
+  list_pending_approvals: {
+    capability: null,
+    requiresEntitlement: false,
+    classifications: ['READ', 'ADMIN', 'PRIVACY_SENSITIVE'],
+    requiredRoles: ['pac_cordinator', 'treasurer'],
+    mutates: false,
+    requiresConfirmation: false,
+  },
 
   // --- Orders ---
   list_my_lunch_orders: {
@@ -430,6 +441,32 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     requiredRoles: [],
     mutates: true,
     requiresConfirmation: true,
+  },
+
+  // --- Admin: reports ---
+  get_reconciliation_summary: {
+    capability: null,
+    requiresEntitlement: false,
+    classifications: ['READ', 'ADMIN'],
+    requiredRoles: ['pac_cordinator', 'pac_member', 'lunch_cordinator', 'treasurer'],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  get_sales_stats: {
+    capability: null,
+    requiresEntitlement: false,
+    classifications: ['READ', 'ADMIN'],
+    requiredRoles: ['pac_cordinator', 'pac_member', 'lunch_cordinator'],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  get_meal_counts: {
+    capability: null,
+    requiresEntitlement: false,
+    classifications: ['READ', 'ADMIN'],
+    requiredRoles: ['pac_cordinator'],
+    mutates: false,
+    requiresConfirmation: false,
   },
 
   // --- Admin: restaurants ---

@@ -177,6 +177,7 @@ describe('tool → backend contract', () => {
       sign_out: true,
       get_my_wallet_balance: true,
       list_my_wallet_transactions: true,
+      list_pending_approvals: true,
       list_my_lunch_orders: true,
       get_lunch_menu: true,
       create_lunch_order_draft: false,
@@ -220,6 +221,9 @@ describe('tool → backend contract', () => {
       cancel_program_registration: false,
       admit_program_registration: false,
       list_fundraising_campaigns: true,
+      get_reconciliation_summary: true,
+      get_sales_stats: true,
+      get_meal_counts: true,
       donate_to_campaign: false,
       list_school_restaurants: true,
       create_school_restaurant: false,
@@ -271,6 +275,85 @@ describe('tool → backend contract', () => {
     expect(`${c?.method} ${c?.path}`).toBe('GET /api/schools/test-school/menu/daily/calendar');
     expect(c?.query.get('year')).toBe('2026');
     expect(c?.query.get('month')).toBe('10');
+  });
+
+  it('get_reconciliation_summary hits /api/schools/:slug/reconciliation with month', async () => {
+    const c = await callTool('get_reconciliation_summary', { school_slug: 'test-school', month: '2026-11' });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/schools/test-school/reconciliation');
+    expect(c?.query.get('month')).toBe('2026-11');
+  });
+
+  it('get_sales_stats hits /api/schools/:slug/sales-stats with date', async () => {
+    const c = await callTool('get_sales_stats', { date: '2026-11-02' });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/schools/test-school/sales-stats');
+    expect(c?.query.get('date')).toBe('2026-11-02');
+  });
+
+  it('get_meal_counts hits /api/exports/meal-counts.json with date and schoolSlug', async () => {
+    const c = await callTool('get_meal_counts', { date: '2026-11-02' });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/exports/meal-counts.json');
+    expect(c?.query.get('date')).toBe('2026-11-02');
+    expect(c?.query.get('schoolSlug')).toBe('test-school');
+  });
+
+  it('get_meal_counts requires date', async () => {
+    const res = await postTool('get_meal_counts', {});
+    const json = (await res.json()) as { error: { code: number; message: string } };
+    expect(json.error.code).toBe(-32602);
+    expect(json.error.message).toContain('date');
+    expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
+  });
+
+  it('report tools pass the payload through and label it with the user region currency', async () => {
+    const reportBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        const path = new URL(req.url).pathname;
+        if (path.endsWith('/reconciliation')) {
+          return Response.json({
+            data: {
+              month: '2026-11',
+              daily: [{ date: '2026-11-02', revenueCents: 1250, netProfitCents: 900 }],
+              totals: { revenueCents: 1250, netProfitCents: 900 },
+            },
+          });
+        }
+        if (path.endsWith('/sales-stats')) {
+          return Response.json({ data: { date: '2026-11-02', totalOrders: 2, totalRevenueCents: 1100 } });
+        }
+        return mockBackend.fetch(req);
+      },
+    };
+    // The user's country comes from /me/context, so the context served for
+    // a token of any region reports the given country.
+    const withCountry = (country: string) => ({
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        if (new URL(req.url).pathname !== '/api/users/me/context') return reportBackend.fetch(req);
+        const payload = (await (await mockBackend.fetch(req)).json()) as { data: Record<string, unknown> };
+        return Response.json({ ...payload, data: { ...payload.data, country } });
+      },
+    });
+    // The tool's backend is the user's region binding; the context binding
+    // reports that region.
+    const REGION_BINDING = { ca: 'PAXAVER_API_CA', us: 'PAXAVER_API_US', mx: 'PAXAVER_API_MX' } as const;
+    for (const [country, currency] of [
+      ['ca', 'CAD'],
+      ['us', 'USD'],
+      ['mx', 'MXN'],
+    ] as const) {
+      const env = { ...ENV, PAXAVER_API_CA: withCountry(country), [REGION_BINDING[country]]: reportBackend };
+      const rec = await postTool('get_reconciliation_summary', { month: '2026-11' }, env);
+      const recBody = (await rec.json()) as { result: { structuredContent: Record<string, unknown> } };
+      expect(recBody.result.structuredContent).toMatchObject({
+        month: '2026-11',
+        currency,
+        totals: { revenueCents: 1250, netProfitCents: 900 },
+      });
+      const sales = await postTool('get_sales_stats', {}, env);
+      const salesBody = (await sales.json()) as { result: { structuredContent: Record<string, unknown> } };
+      expect(salesBody.result.structuredContent).toMatchObject({ totalRevenueCents: 1100, currency });
+    }
   });
 
   describe('multi-school parent', () => {
@@ -1088,6 +1171,111 @@ describe('tool → backend contract', () => {
       result: { structuredContent: { topUpUrl?: string } };
     };
     expect(json.result.structuredContent.topUpUrl).toBe('http://localhost:8787/wallet/top-up');
+  });
+
+  it('list_pending_approvals hits the school approvals route and pins the target school', async () => {
+    const c = await callTool('list_pending_approvals', { school_slug: 'other-school' });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/wallet/schools/other-school/wallet/approvals');
+    expect(c?.query.get('schoolSlug')).toBe('other-school');
+    expect(c?.body).toBeUndefined();
+  });
+
+  it('list_pending_approvals defaults to the active school', async () => {
+    const c = await callTool('list_pending_approvals', {});
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/wallet/schools/test-school/wallet/approvals');
+    expect(c?.query.get('schoolSlug')).toBe('test-school');
+  });
+
+  it('list_pending_approvals allowlists fields and adds the regional approve URL', async () => {
+    const approvalsBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        const url = new URL(req.url);
+        if (url.pathname === '/api/wallet/schools/test-school/wallet/approvals') {
+          calls.push({
+            method: req.method,
+            path: url.pathname,
+            query: url.searchParams,
+            body: undefined,
+            idempotencyKey: req.headers.get('Idempotency-Key'),
+          });
+          return Response.json({
+            success: true,
+            data: [
+              {
+                id: 'ap-1',
+                transactionType: 'cash_in',
+                amountCents: 5000,
+                description: 'Cash counted at the office',
+                status: 'pending',
+                requestedAt: '2026-12-01T10:00:00Z',
+                requesterName: 'Sam Requester',
+                targetName: 'Ada Treasurer',
+                requesterIsCaller: false,
+                targetIsCaller: false,
+                callerIsItemTarget: false,
+                itemCount: 1,
+                items: [{ amountCents: 5000, note: null, targetName: 'Ada Treasurer' }],
+                treasurerConfirmed: true,
+                coordinatorConfirmed: false,
+                treasurerConfirmerName: 'Tess Treasurer',
+                coordinatorConfirmerName: null,
+                requestedByUserId: 'user-internal-1',
+                targetUserId: 'user-internal-2',
+                treasurerConfirmedBy: 'user-internal-3',
+                itemsJson: '{"secret":true}',
+              },
+            ],
+          });
+        }
+        return recordingBackend.fetch(req);
+      },
+    };
+    const env = { ...TEST_ENV, PAXAVER_API_CA: approvalsBackend, PAXAVER_API_US: approvalsBackend };
+    const res = await postTool('list_pending_approvals', {}, env);
+    const json = (await res.json()) as {
+      result: { structuredContent: { approvals: Record<string, unknown>[]; approveUrl?: string } };
+    };
+    const out = json.result.structuredContent;
+    expect(out.approvals).toHaveLength(1);
+    expect(out.approvals[0]).toEqual({
+      id: 'ap-1',
+      transactionType: 'cash_in',
+      amountCents: 5000,
+      description: 'Cash counted at the office',
+      status: 'pending',
+      requestedAt: '2026-12-01T10:00:00Z',
+      requesterName: 'Sam Requester',
+      targetName: 'Ada Treasurer',
+      requesterIsCaller: false,
+      targetIsCaller: false,
+      callerIsItemTarget: false,
+      itemCount: 1,
+      items: [{ amountCents: 5000, note: null, targetName: 'Ada Treasurer' }],
+      treasurerConfirmed: true,
+      coordinatorConfirmed: false,
+      treasurerConfirmerName: 'Tess Treasurer',
+      coordinatorConfirmerName: null,
+    });
+    const serialized = JSON.stringify(out);
+    expect(serialized).not.toContain('user-internal');
+    expect(serialized).not.toContain('itemsJson');
+    expect(out.approveUrl).toBe('http://localhost:8787/test-school/financial#cash-approvals-section');
+  });
+
+  it('list_pending_approvals runs for a treasurer and is refused for other roles', async () => {
+    const treasurerBackend = contextOverrideBackend({ permissions: ['treasurer'] });
+    const treasurerEnv = { ...TEST_ENV, PAXAVER_API_CA: treasurerBackend, PAXAVER_API_US: treasurerBackend };
+    const res = await postTool('list_pending_approvals', {}, treasurerEnv);
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as { result?: unknown; error?: { message: string } };
+    expect(json.error).toBeUndefined();
+    expect(json.result).toBeDefined();
+
+    const denied = await postTool('list_pending_approvals', {}, ENV, { token: EVENT_COORDINATOR_TOKEN });
+    const deniedJson = (await denied.json()) as { error: { code: number; message: string } };
+    expect(deniedJson.error).toEqual({ code: -32603, message: 'You do not have permission to use this tool.' });
+    expect(calls.filter((c) => c.path.includes('/wallet/approvals'))).toEqual([]);
   });
 
   it('register_for_event maps to the paid /register route with an idempotency key', async () => {
