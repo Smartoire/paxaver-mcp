@@ -154,3 +154,48 @@ describe('mcp.tool_call log line', () => {
     expect(lines[0]?.correlation_id).not.toBe(lines[1]?.correlation_id);
   });
 });
+
+describe('mcp.tool_call log line for reconciled writes (#5073)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** A lunch cancel whose 409 is re-read as `state`; the re-read is the only GET. */
+  function cancelEnv(state: { status: string }) {
+    const backend = {
+      async fetch(input: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof input === 'string' ? new Request(input, init) : input;
+        const path = new URL(req.url).pathname;
+        if (path === '/api/users/me/context') return mockBackend.fetch(req);
+        if (req.method === 'GET' && path === '/api/lunch/orders/o1') {
+          return Response.json({ success: true, data: { id: 'o1', ...state } });
+        }
+        return Response.json(
+          { success: false, error: { code: 'ALREADY_CANCELLED', message: 'already' } },
+          { status: 409 },
+        );
+      },
+    };
+    return { ...TEST_ENV, PAXAVER_API_CA: backend, PAXAVER_API_US: backend };
+  }
+
+  it('logs a repeated cancel that is already_done as outcome ok with no error code', async () => {
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const res = await toolCall(
+      'cancel_my_lunch_order',
+      { order_id: 'o1' },
+      FULL_WITH_CLIENT,
+      cancelEnv({ status: 'cancelled' }),
+    );
+    expect(res.status).toBe(200);
+
+    expect(onlyLine(spy)).toMatchObject({ tool: 'cancel_my_lunch_order', outcome: 'ok', error_code: null });
+  });
+
+  it('logs a repeated cancel whose order is in another state as an error with the string code CONFLICT', async () => {
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await toolCall('cancel_my_lunch_order', { order_id: 'o1' }, FULL_WITH_CLIENT, cancelEnv({ status: 'paid' }));
+
+    expect(onlyLine(spy)).toMatchObject({ tool: 'cancel_my_lunch_order', outcome: 'error', error_code: 'CONFLICT' });
+  });
+});
