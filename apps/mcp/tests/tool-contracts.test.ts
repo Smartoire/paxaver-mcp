@@ -71,7 +71,7 @@ async function postTool(
   name: string,
   args: Record<string, unknown>,
   env = ENV,
-  { id = 1, sessionId = '', token = FULL_TOKEN } = {},
+  { id = 1, sessionId = '', token = FULL_TOKEN, extra = {} } = {},
 ) {
   calls.length = 0;
   const headers: Record<string, string> = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
@@ -82,7 +82,12 @@ async function postTool(
     {
       method: 'POST',
       headers,
-      body: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }),
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id,
+        method: 'tools/call',
+        params: { name, arguments: args, ...extra },
+      }),
     },
     env,
   );
@@ -93,6 +98,11 @@ async function postTool(
 async function callTool(name: string, args: Record<string, unknown>, options = {}, env = ENV) {
   await postTool(name, args, env, options);
   return calls.filter((c) => c.path !== '/api/users/me/context').at(-1);
+}
+
+// Property map of a tool's input schema, for schema assertions.
+function schemaProps(schema: unknown): Record<string, Record<string, unknown>> {
+  return (schema as { properties: Record<string, Record<string, unknown>> }).properties;
 }
 
 const draftItem = { menu_item_id: 'item-1', menu_item_name: 'Pizza', price_cents: 550, quantity: 2 };
@@ -118,6 +128,7 @@ describe('tool → backend contract', () => {
       'cancel_my_lunch_order',
       'cancel_school_event',
       'register_for_event',
+      'donate_to_campaign',
       'cancel_my_event_registration',
       'cancel_my_volunteer_signup',
       'cancel_my_contribution',
@@ -165,6 +176,8 @@ describe('tool → backend contract', () => {
       cancel_school_event: false,
       check_in_event_ticket: false,
       register_for_event: false,
+      get_my_calendar: true,
+      list_my_notifications: true,
       list_my_event_registrations: true,
       cancel_my_event_registration: false,
       list_my_volunteer_signups: true,
@@ -187,6 +200,7 @@ describe('tool → backend contract', () => {
       cancel_program_registration: false,
       admit_program_registration: false,
       list_fundraising_campaigns: true,
+      donate_to_campaign: false,
       list_school_restaurants: true,
       create_school_restaurant: false,
       list_restaurant_menu_items: true,
@@ -565,6 +579,85 @@ describe('tool → backend contract', () => {
         selectedChoices: [{ groupId: 'grp-toppings', optionId: 'opt-cheese' }],
       },
     ]);
+  });
+
+  it('draft tools map selected_toppings to selectedToppings and forward no price', async () => {
+    const toppings = ['Pepperoni', 'Mushrooms'];
+    const created = await callTool('create_lunch_order_draft', {
+      menu_date: '2026-10-01',
+      items: [{ menu_item_id: 'item-1', menu_item_name: 'Pizza', quantity: 1, selected_toppings: toppings }],
+    });
+    expect(created?.body?.items).toEqual([
+      { menuItemId: 'item-1', menuItemName: 'Pizza', quantity: 1, selectedToppings: toppings },
+    ]);
+    const updated = await callTool('update_lunch_order_draft', {
+      order_id: 'o1',
+      items: [{ menu_item_id: 'item-1', menu_item_name: 'Pizza', quantity: 1, selected_toppings: toppings }],
+    });
+    expect(updated?.body?.items).toEqual([
+      { menuItemId: 'item-1', menuItemName: 'Pizza', quantity: 1, selectedToppings: toppings },
+    ]);
+    expect(JSON.stringify(updated?.body)).not.toContain('priceCents');
+  });
+
+  it('draft items without toppings send no selectedToppings key', async () => {
+    const c = await callTool('create_lunch_order_draft', { menu_date: '2026-10-01', items: [draftItem] });
+    expect((c?.body as { items: object[] }).items[0]).not.toHaveProperty('selectedToppings');
+  });
+
+  it('draft tools declare selected_toppings as an array of topping names', () => {
+    const create = ALL_TOOLS.find((t) => t.name === 'create_lunch_order_draft');
+    const items = schemaProps(create?.inputSchema).items as { items: { properties: Record<string, unknown> } };
+    expect(items.items.properties.selected_toppings).toEqual(
+      expect.objectContaining({ type: 'array', items: { type: 'string' } }),
+    );
+  });
+
+  it('get_my_calendar hits /api/users/me/calendar and passes month through', async () => {
+    const c = await callTool('get_my_calendar', { month: '2026-11' });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/users/me/calendar');
+    expect(c?.query.get('month')).toBe('2026-11');
+    expect(c?.body).toBeUndefined();
+  });
+
+  it('get_my_calendar without month leaves the backend to pick the current month', async () => {
+    const c = await callTool('get_my_calendar', {});
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/users/me/calendar');
+    expect(c?.query.get('month')).toBeNull();
+  });
+
+  it('get_my_calendar rejects a malformed month before calling the backend', async () => {
+    const res = await postTool('get_my_calendar', { month: '2026-13' });
+    const json = (await res.json()) as { error: { code: number; message: string } };
+    expect(json.error).toEqual({ code: -32602, message: 'month must be YYYY-MM' });
+    expect(calls.filter((call) => call.path === '/api/users/me/calendar')).toEqual([]);
+  });
+
+  it('get_my_calendar rejects a malformed month in its input schema', () => {
+    const tool = ALL_TOOLS.find((t) => t.name === 'get_my_calendar');
+    const pattern = new RegExp(String(schemaProps(tool?.inputSchema)['month']?.pattern));
+    expect(pattern.test('2026-11')).toBe(true);
+    expect(pattern.test('2026-13')).toBe(false);
+    expect(pattern.test('2026-1')).toBe(false);
+  });
+
+  it('list_my_notifications hits /api/notifications with limit and bounds it 1-100', async () => {
+    const c = await callTool('list_my_notifications', { limit: 5 });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/notifications');
+    expect(c?.query.get('limit')).toBe('5');
+    const tool = ALL_TOOLS.find((t) => t.name === 'list_my_notifications');
+    expect(schemaProps(tool?.inputSchema).limit).toEqual(
+      expect.objectContaining({ type: 'integer', minimum: 1, maximum: 100 }),
+    );
+    const none = await callTool('list_my_notifications', {});
+    expect(none?.query.get('limit')).toBeNull();
+  });
+
+  it.each([0, -1, 101, 2.5])('list_my_notifications rejects limit %s before calling the backend', async (limit) => {
+    const res = await postTool('list_my_notifications', { limit });
+    const json = (await res.json()) as { error: { code: number; message: string } };
+    expect(json.error).toEqual({ code: -32602, message: 'limit must be an integer between 1 and 100' });
+    expect(calls.filter((call) => call.path === '/api/notifications')).toEqual([]);
   });
 
   it.each([
@@ -1530,6 +1623,56 @@ describe('tool → backend contract', () => {
     expect(serialized).not.toContain('markupPercent');
     expect(serialized).not.toContain('isActive');
     expect(serialized).not.toContain('createdAt');
+  });
+
+  it('donate_to_campaign posts the snake_case body to /api/donations once confirmed', async () => {
+    const env = { ...ENV, INTERNAL_SERVICE_SECRET: 'test-internal-secret' };
+    const meta = { _meta: { 'io.modelcontextprotocol/clientCapabilities': { elicitation: { form: {} } } } };
+    const args = { campaign_id: 'camp-1', amount_cents: 2500 };
+    const first = await postTool('donate_to_campaign', args, env, { sessionId: 's-donate', extra: meta });
+    const firstJson = (await first.json()) as { result?: { requestState?: string } };
+    const requestState = firstJson.result?.requestState;
+    expect(requestState).toBeTruthy();
+
+    await postTool('donate_to_campaign', args, env, {
+      sessionId: 's-donate',
+      id: 9,
+      extra: {
+        ...meta,
+        requestState,
+        inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
+      },
+    });
+    const c = calls.filter((call) => call.path !== '/api/users/me/context').at(-1);
+    expect(`${c?.method} ${c?.path}`).toBe('POST /api/donations');
+    expect(c?.body).toEqual({ school_slug: 'test-school', campaign_id: 'camp-1', amount_cents: 2500 });
+    expect(c?.idempotencyKey).toMatch(/^mcp-donate_to_campaign-[0-9a-f]{64}$/);
+  });
+
+  it('donate_to_campaign retry with the same session and id reuses the idempotency key', async () => {
+    const env = { ...ENV, INTERNAL_SERVICE_SECRET: 'test-internal-secret' };
+    const meta = { _meta: { 'io.modelcontextprotocol/clientCapabilities': { elicitation: { form: {} } } } };
+    const args = { campaign_id: 'camp-1', amount_cents: 2500 };
+    const first = await postTool('donate_to_campaign', args, env, { sessionId: 's-donate', extra: meta });
+    const requestState = ((await first.json()) as { result?: { requestState?: string } }).result?.requestState;
+    const accept = {
+      sessionId: 's-donate',
+      id: 9,
+      extra: {
+        ...meta,
+        requestState,
+        inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
+      },
+    };
+    await postTool('donate_to_campaign', args, env, accept);
+    const keyA = calls.filter((call) => call.path === '/api/donations').at(-1)?.idempotencyKey;
+    // A client retry after a timeout resends the same request — same
+    // session, same JSON-RPC id, same arguments — so the backend sees the
+    // same key and replays instead of debiting twice.
+    await postTool('donate_to_campaign', args, env, accept);
+    const keyB = calls.filter((call) => call.path === '/api/donations').at(-1)?.idempotencyKey;
+    expect(keyA).toBeTruthy();
+    expect(keyB).toBe(keyA);
   });
 
   it('pac_cordinator-only program tools are forbidden for an event coordinator', async () => {
