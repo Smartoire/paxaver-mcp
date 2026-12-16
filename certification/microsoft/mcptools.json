@@ -104,7 +104,8 @@
           "type": "string",
           "description": "Outcome and what the client does next, in plain words"
         }
-      }
+      },
+      "required": ["signedOut", "account", "message"]
     },
     "annotations": {
       "readOnlyHint": false,

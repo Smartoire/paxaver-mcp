@@ -142,6 +142,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           description: 'Outcome and what the client does next, in plain words',
         },
       },
+      // Both success branches in sign-out.ts always set these three keys.
+      required: ['signedOut', 'account', 'message'],
     },
     annotations: {
       readOnlyHint: false,
