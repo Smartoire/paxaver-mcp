@@ -645,6 +645,13 @@ describe('tool → backend contract', () => {
     expect(none?.query.get('limit')).toBeNull();
   });
 
+  it.each([0, -1, 101, 2.5])('list_my_notifications rejects limit %s before calling the backend', async (limit) => {
+    const res = await postTool('list_my_notifications', { limit });
+    const json = (await res.json()) as { error: { code: number; message: string } };
+    expect(json.error).toEqual({ code: -32602, message: 'limit must be an integer between 1 and 100' });
+    expect(calls.filter((call) => call.path === '/api/notifications')).toEqual([]);
+  });
+
   it.each([
     ['create_lunch_order_draft', { menu_date: '2026-10-01', items: [draftItem] }],
     ['update_lunch_order_draft', { order_id: 'o1', items: [draftItem] }],

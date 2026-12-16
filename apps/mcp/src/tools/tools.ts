@@ -481,11 +481,21 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
       return { month: args.month as string | undefined };
     },
   },
-  // Backend reads limit (1-100, default 20) and returns a bare array.
+  // Backend reads limit (1-100, default 20) and returns a bare array. The
+  // inputSchema bounds are not enforced at runtime, so range-check here —
+  // the backend clamps only the upper bound and would pass a negative
+  // limit through to SQL.
   list_my_notifications: {
     method: 'GET',
     path: '/api/notifications',
-    query: (args) => ({ limit: args.limit === undefined ? undefined : String(args.limit) }),
+    query: (args) => {
+      const limit = args.limit;
+      if (limit === undefined) return {};
+      if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+        throw new InvalidParamsError('limit must be an integer between 1 and 100');
+      }
+      return { limit: String(limit) };
+    },
     after: (result) => wrapListBody('notifications', result),
   },
   list_my_event_registrations: {
