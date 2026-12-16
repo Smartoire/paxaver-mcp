@@ -22,6 +22,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of at least 100) after the same server-side confirmation form the paid
   registrations use. Wallet-only, with the idempotency key and the
   assistant wallet-spend consent enforced by the backend (#5105).
+- Three read-only admin report tools for school treasurers and PAC/lunch
+  coordinators: `get_reconciliation_summary` (monthly reconciliation),
+  `get_sales_stats` (one day of lunch sales) and `get_meal_counts` (meal
+  counts for one day, PAC coordinators only). Money is integer cents with a
+  `currency` field. Each tool follows its backend route's role guard.
 
 ### Changed
 
