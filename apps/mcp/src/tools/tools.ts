@@ -551,7 +551,6 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
     path: '/api/volunteers/requests',
     query: (args, ctx) => ({
       schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug,
-      status: args.status as string | undefined,
       perPage: args.per_page !== undefined ? String(args.per_page) : undefined,
       offset: args.offset !== undefined ? String(args.offset) : undefined,
     }),

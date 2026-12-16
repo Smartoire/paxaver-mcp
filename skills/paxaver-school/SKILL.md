@@ -24,7 +24,7 @@ Call `get_my_context` first. This returns the user's active school, roles, and p
 - "Set up what families bring to an event" → Call `list_event_contribution_roster` to see booths, items and pledges; manage them with `create_event_contribution_booth`, `update_event_contribution_booth`, `create_event_contribution_item` and `update_event_contribution_item`.
 - "Who signed up for volunteer shifts" → Call `list_shift_signups`; the signup `id` feeds `check_in_volunteer` when the volunteer arrives.
 - "Check a volunteer in" → Call `check_in_volunteer` with the signup id from `list_shift_signups`.
-- "Volunteer requests" → Call `list_volunteer_requests` (optionally with `status: pending`); decide each with `decide_volunteer_request` (`status: approved` or `rejected`).
+- "Volunteer requests" → Call `list_volunteer_requests`; decide each with `decide_volunteer_request` (`status: approved` or `rejected`).
 
 ## Rules
 

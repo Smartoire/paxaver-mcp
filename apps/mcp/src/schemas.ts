@@ -1677,16 +1677,11 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     name: 'list_volunteer_requests',
     title: 'List Volunteer Requests (Admin)',
     description:
-      'ADMIN: Read-only list of volunteer requests for one school - who asked to volunteer, the event they asked about, the request status (pending, approved, rejected) and when it was made. Pending requests sort first. The request id feeds decide_volunteer_request. Contact details and internal user ids are intentionally not included. Optionally filter to one status. Paginate with per_page and offset; hasMore says whether another page exists. Requires pac_cordinator role.',
+      'ADMIN: Read-only list of volunteer requests for one school - who asked to volunteer, the event they asked about, the request status (pending, approved, rejected) and when it was made. Pending requests sort first. The request id feeds decide_volunteer_request. Contact details and internal user ids are intentionally not included. Paginate with per_page and offset; hasMore says whether another page exists. Requires pac_cordinator role.',
     inputSchema: {
       type: 'object',
       properties: {
         school_slug: { type: 'string', description: 'School slug (defaults to the active school)' },
-        status: {
-          type: 'string',
-          enum: ['pending', 'approved', 'rejected'],
-          description: 'Filter to one request status; omit to list every status',
-        },
         per_page: {
           type: 'integer',
           description: 'Page size, 1-100 (default 50)',

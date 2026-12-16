@@ -1233,11 +1233,11 @@ describe('tool → backend contract', () => {
       },
     };
     const env = { ...TEST_ENV, PAXAVER_API_CA: requestBackend, PAXAVER_API_US: requestBackend };
-    const res = await postTool('list_volunteer_requests', { status: 'pending', per_page: 25 }, env);
+    const res = await postTool('list_volunteer_requests', { per_page: 25 }, env);
     const call = calls.filter((c) => c.path !== '/api/users/me/context').at(-1);
     expect(`${call?.method} ${call?.path}`).toBe('GET /api/volunteers/requests');
     expect(call?.query.get('schoolSlug')).toBe('test-school');
-    expect(call?.query.get('status')).toBe('pending');
+    expect(call?.query.get('status')).toBeNull();
     expect(call?.query.get('perPage')).toBe('25');
     const json = (await res.json()) as {
       result: { structuredContent: { requests: Record<string, unknown>[]; hasMore: boolean } };
