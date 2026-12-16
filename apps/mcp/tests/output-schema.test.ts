@@ -243,6 +243,18 @@ const fixtureBackend = {
     if (req.method === 'GET' && url.pathname === '/api/wallet/transactions') {
       return Response.json({ data: WALLET_TRANSACTIONS });
     }
+    // Shape of the single-school balance read (apps/backend wallet/balance.ts).
+    if (req.method === 'GET' && url.pathname === '/api/wallet/balance') {
+      return Response.json({
+        data: {
+          balanceCents: 1250,
+          balance: '$12.50',
+          currency: 'CAD',
+          schoolSlug: 'test-school',
+          schoolName: 'Test School',
+        },
+      });
+    }
     // A free event: register_for_event reads the price before it registers
     // (#3805), and a free event needs no charge confirmation.
     if (req.method === 'GET' && /^\/api\/events\/[^/]+\/detail$/.test(url.pathname)) {
@@ -348,6 +360,13 @@ describe('tool outputSchema contract', () => {
       expect(validate(structured), JSON.stringify(validate.errors)).toBe(true);
     },
   );
+
+  it('get_my_wallet_balance returns the declared balanceFormatted from the backend balance', async () => {
+    const json = await rpc('tools/call', { name: 'get_my_wallet_balance', arguments: {} }, 5);
+    const structured = (json.result as { structuredContent: Json }).structuredContent;
+    expect(structured.balanceCents).toBe(1250);
+    expect(structured.balanceFormatted).toBe('$12.50');
+  });
 
   it('list tools wrap their rows under the array property their schema declares', async () => {
     const cases: Array<[string, Json, string]> = [

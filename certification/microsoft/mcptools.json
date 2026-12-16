@@ -131,7 +131,8 @@
           "type": "string",
           "description": "Regional Paxaver wallet top-up page - hand this URL to the user when funds are low. Topping up happens on the Paxaver site, never through this tool"
         }
-      }
+      },
+      "required": ["balanceCents", "balanceFormatted"]
     },
     "annotations": {
       "readOnlyHint": true,

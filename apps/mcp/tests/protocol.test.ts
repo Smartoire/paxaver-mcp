@@ -468,6 +468,7 @@ describe('JSON-RPC batch', () => {
     expect(json[0]?.result).toEqual({});
     expect(json[1]?.result?.structuredContent).toEqual({
       ok: true,
+      balanceFormatted: null,
       topUpUrl: expect.stringContaining('/wallet/top-up'),
     });
   });

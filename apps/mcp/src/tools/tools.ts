@@ -201,6 +201,9 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
       const envelope = result.data as { data?: Record<string, unknown> } | undefined;
       if (envelope?.data && typeof envelope.data === 'object') {
         envelope.data.topUpUrl = walletTopUpUrl(env, ctx);
+        // The backend sends the formatted amount as `balance`; the declared
+        // output field is `balanceFormatted` (#5073).
+        envelope.data.balanceFormatted = envelope.data.balance ?? null;
       }
     },
   },

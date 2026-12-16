@@ -18,6 +18,7 @@ export interface ToolDefinition {
   outputSchema?: {
     type: 'object';
     properties: Record<string, unknown>;
+    required?: string[];
   };
   annotations?: {
     readOnlyHint?: boolean;
@@ -166,6 +167,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
             'Regional Paxaver wallet top-up page - hand this URL to the user when funds are low. Topping up happens on the Paxaver site, never through this tool',
         },
       },
+      // Always present, null when the user has several currencies (#5073).
+      required: ['balanceCents', 'balanceFormatted'],
     },
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false, title: 'Get My Wallet Balance' },
   },
