@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Two read-only admin report tools for school treasurers and PAC/lunch
+  coordinators: `get_reconciliation_summary` (monthly reconciliation) and
+  `get_sales_stats` (one day of lunch sales). Money is integer cents with a
+  `currency` field. Each tool follows its backend route's role guard. The
+  tools need the backend to allow tool tokens on those routes (#5111).
+
 ### Fixed
 
 - Corrected public capability copy: the connector registers for school events,

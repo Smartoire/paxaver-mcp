@@ -3154,6 +3154,203 @@
     }
   },
   {
+    "name": "get_reconciliation_summary",
+    "title": "Get Reconciliation Summary (Admin)",
+    "description": "ADMIN: Returns the school financial reconciliation for one calendar month: daily rows and month totals for revenue, program revenue, refunds, vendor cost, card fees, platform fees, donations, donation refunds and net profit. All money is integer cents in the currency field. Defaults to the current month. Requires pac_cordinator, pac_member, lunch_cordinator, or treasurer role. Read-only.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "school_slug": {
+          "type": "string",
+          "description": "School slug (defaults to the active school)"
+        },
+        "month": {
+          "type": "string",
+          "description": "Month as YYYY-MM (defaults to the current month)"
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "month": {
+          "type": "string",
+          "description": "Reported month (YYYY-MM)"
+        },
+        "currency": {
+          "type": "string",
+          "description": "ISO currency code for every *Cents field (CAD, USD or MXN)"
+        },
+        "totals": {
+          "type": "object",
+          "description": "Month totals in integer cents",
+          "properties": {
+            "revenueCents": {
+              "type": "integer"
+            },
+            "programRevenueCents": {
+              "type": "integer"
+            },
+            "refundCents": {
+              "type": "integer"
+            },
+            "vendorCostCents": {
+              "type": "integer"
+            },
+            "cardFeeCents": {
+              "type": "integer"
+            },
+            "platformFeeCents": {
+              "type": "integer"
+            },
+            "donationCents": {
+              "type": "integer"
+            },
+            "donationRefundCents": {
+              "type": "integer"
+            },
+            "netProfitCents": {
+              "type": "integer"
+            }
+          }
+        },
+        "daily": {
+          "type": "array",
+          "description": "One row per day with activity, in integer cents",
+          "items": {
+            "type": "object",
+            "properties": {
+              "date": {
+                "type": "string",
+                "description": "Day (YYYY-MM-DD)"
+              },
+              "revenueCents": {
+                "type": "integer"
+              },
+              "programRevenueCents": {
+                "type": "integer"
+              },
+              "vendorCostCents": {
+                "type": "integer"
+              },
+              "cardFeeCents": {
+                "type": "integer"
+              },
+              "orderCount": {
+                "type": "integer"
+              },
+              "donationCents": {
+                "type": "integer"
+              },
+              "netProfitCents": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "title": "Get Reconciliation Summary (Admin)"
+    }
+  },
+  {
+    "name": "get_sales_stats",
+    "title": "Get Sales Stats (Admin)",
+    "description": "ADMIN: Returns the lunch sales for one day: order count, revenue in integer cents with the currency field, items sold, distinct students, the top items (up to 20) and sales by class. Covers a single day only - there is no date range. Defaults to today. Requires pac_cordinator, pac_member, or lunch_cordinator role. Read-only.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "school_slug": {
+          "type": "string",
+          "description": "School slug (defaults to the active school)"
+        },
+        "date": {
+          "type": "string",
+          "description": "Day as YYYY-MM-DD (defaults to today)"
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "description": "Reported day (YYYY-MM-DD)"
+        },
+        "currency": {
+          "type": "string",
+          "description": "ISO currency code for every *Cents field (CAD, USD or MXN)"
+        },
+        "totalOrders": {
+          "type": "integer"
+        },
+        "totalRevenueCents": {
+          "type": "integer"
+        },
+        "itemsSold": {
+          "type": "integer",
+          "description": "Total quantity of items sold"
+        },
+        "studentCount": {
+          "type": "integer"
+        },
+        "itemBreakdown": {
+          "type": "array",
+          "description": "Top items by quantity (up to 20)",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": ["string", "null"]
+              },
+              "restaurant": {
+                "type": ["string", "null"]
+              },
+              "quantity": {
+                "type": "integer"
+              },
+              "revenueCents": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "classBreakdown": {
+          "type": "array",
+          "description": "Orders and revenue per class, most orders first",
+          "items": {
+            "type": "object",
+            "properties": {
+              "className": {
+                "type": ["string", "null"]
+              },
+              "orderCount": {
+                "type": "integer"
+              },
+              "revenueCents": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "title": "Get Sales Stats (Admin)"
+    }
+  },
+  {
     "name": "list_school_restaurants",
     "title": "List School Restaurants (Admin)",
     "description": "ADMIN: Lists the active restaurants attached to a school (defaults to the active school). Inactive restaurants are not returned. The restaurant_id values returned are required by list_restaurant_menu_items, create_restaurant_menu_item, update_restaurant_menu_item, archive_restaurant_menu_item, and schedule_lunch_menu_item. Requires pac_cordinator, pac_member, or lunch_cordinator role.",

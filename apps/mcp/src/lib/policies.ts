@@ -372,6 +372,24 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     requiresConfirmation: false,
   },
 
+  // --- Admin: reports ---
+  get_reconciliation_summary: {
+    capability: null,
+    requiresEntitlement: false,
+    classifications: ['READ', 'ADMIN'],
+    requiredRoles: ['pac_cordinator', 'pac_member', 'lunch_cordinator', 'treasurer'],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  get_sales_stats: {
+    capability: null,
+    requiresEntitlement: false,
+    classifications: ['READ', 'ADMIN'],
+    requiredRoles: ['pac_cordinator', 'pac_member', 'lunch_cordinator'],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+
   // --- Admin: restaurants ---
   list_school_restaurants: {
     capability: null,

@@ -145,6 +145,8 @@ describe('role-gated tools check the target school (#4128)', () => {
 describe('role-gated tools refuse a school the caller does not belong to (#4128)', () => {
   it.each([
     ['list_school_restaurants', { school_slug: 'school-c' }],
+    ['get_reconciliation_summary', { school_slug: 'school-c' }],
+    ['get_sales_stats', { school_slug: 'school-c' }],
     [
       'schedule_lunch_menu_item',
       { school_slug: 'school-c', restaurant_id: 'r1', menu_item_id: 'm1', menu_date: '2026-12-10' },

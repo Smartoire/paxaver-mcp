@@ -127,6 +127,47 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
     [{ id: 'restaurant-1', name: 'Fixture kitchen', description: null, isActive: 1, logoUrl: null }],
   ],
   [
+    /^\/api\/schools\/[^/]+\/reconciliation$/,
+    {
+      month: '2026-11',
+      daily: [
+        {
+          date: '2026-11-02',
+          revenueCents: 1250,
+          programRevenueCents: 0,
+          vendorCostCents: 400,
+          cardFeeCents: 40,
+          orderCount: 2,
+          donationCents: 0,
+          netProfitCents: 810,
+        },
+      ],
+      totals: {
+        revenueCents: 1250,
+        programRevenueCents: 0,
+        refundCents: 0,
+        vendorCostCents: 400,
+        cardFeeCents: 40,
+        platformFeeCents: 0,
+        donationCents: 0,
+        donationRefundCents: 0,
+        netProfitCents: 810,
+      },
+    },
+  ],
+  [
+    /^\/api\/schools\/[^/]+\/sales-stats$/,
+    {
+      date: '2026-11-02',
+      totalOrders: 2,
+      totalRevenueCents: 1250,
+      itemsSold: 3,
+      studentCount: 2,
+      itemBreakdown: [{ name: 'Fixture pizza', restaurant: 'Fixture kitchen', quantity: 3, revenueCents: 1250 }],
+      classBreakdown: [{ className: null, orderCount: 2, revenueCents: 1250 }],
+    },
+  ],
+  [
     /^\/api\/fundraising$/,
     [
       {

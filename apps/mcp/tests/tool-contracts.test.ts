@@ -186,6 +186,8 @@ describe('tool → backend contract', () => {
       cancel_program_registration: false,
       admit_program_registration: false,
       list_fundraising_campaigns: true,
+      get_reconciliation_summary: true,
+      get_sales_stats: true,
       list_school_restaurants: true,
       create_school_restaurant: false,
       list_restaurant_menu_items: true,
@@ -236,6 +238,55 @@ describe('tool → backend contract', () => {
     expect(`${c?.method} ${c?.path}`).toBe('GET /api/schools/test-school/menu/daily/calendar');
     expect(c?.query.get('year')).toBe('2026');
     expect(c?.query.get('month')).toBe('10');
+  });
+
+  it('get_reconciliation_summary hits /api/schools/:slug/reconciliation with month', async () => {
+    const c = await callTool('get_reconciliation_summary', { school_slug: 'test-school', month: '2026-11' });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/schools/test-school/reconciliation');
+    expect(c?.query.get('month')).toBe('2026-11');
+  });
+
+  it('get_sales_stats hits /api/schools/:slug/sales-stats with date', async () => {
+    const c = await callTool('get_sales_stats', { date: '2026-11-02' });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/schools/test-school/sales-stats');
+    expect(c?.query.get('date')).toBe('2026-11-02');
+  });
+
+  it('report tools pass the payload through and label it with the region currency', async () => {
+    const reportBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        const path = new URL(req.url).pathname;
+        if (path.endsWith('/reconciliation')) {
+          return Response.json({
+            data: {
+              month: '2026-11',
+              daily: [{ date: '2026-11-02', revenueCents: 1250, netProfitCents: 900 }],
+              totals: { revenueCents: 1250, netProfitCents: 900 },
+            },
+          });
+        }
+        if (path.endsWith('/sales-stats')) {
+          return Response.json({ data: { date: '2026-11-02', totalOrders: 2, totalRevenueCents: 1100 } });
+        }
+        return mockBackend.fetch(req);
+      },
+    };
+    const env = { ...ENV, PAXAVER_API_CA: reportBackend, PAXAVER_API_US: reportBackend };
+    const rec = await postTool('get_reconciliation_summary', {}, env);
+    const recBody = (await rec.json()) as { result: { structuredContent: Record<string, unknown> } };
+    expect(recBody.result.structuredContent).toMatchObject({
+      month: '2026-11',
+      currency: 'CAD',
+      totals: { revenueCents: 1250, netProfitCents: 900 },
+    });
+    const sales = await postTool('get_sales_stats', {}, env);
+    const salesBody = (await sales.json()) as { result: { structuredContent: Record<string, unknown> } };
+    expect(salesBody.result.structuredContent).toMatchObject({
+      totalOrders: 2,
+      totalRevenueCents: 1100,
+      currency: 'CAD',
+    });
   });
 
   describe('multi-school parent', () => {
