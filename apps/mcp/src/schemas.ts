@@ -105,6 +105,18 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           description: 'Role codes the user holds at the active school',
         },
       },
+      // roles stays optional: the backend /users/me read has no top-level roles key.
+      required: [
+        'firstName',
+        'assistantMode',
+        'assistantWalletSpend',
+        'email',
+        'region',
+        'environment',
+        'schoolSlug',
+        'schoolName',
+        'students',
+      ],
     },
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false, title: 'Get My Context' },
   },

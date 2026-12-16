@@ -169,6 +169,25 @@ describe('get_my_context assistant fields', () => {
     expect(out.assistantMode).toBe('parent');
     expect(out.assistantWalletSpend).toBe(false);
   });
+
+  it('keeps every required key when the backend has no profile row', async () => {
+    const noProfileBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        if (new URL(req.url).pathname === '/api/users/me') {
+          return Response.json({ data: { assistantWalletSpend: true, students: [] } });
+        }
+        return mockBackend.fetch(req);
+      },
+    };
+    const env = { ...TEST_ENV, PAXAVER_API_CA: noProfileBackend, PAXAVER_API_US: noProfileBackend };
+    const res = await callTool('get_my_context', {}, FULL_TOKEN, {}, env);
+    const out = await toolData(res);
+    expect(out).toHaveProperty('firstName', null);
+    expect(out).toHaveProperty('schoolSlug', null);
+    expect(out).toHaveProperty('schoolName', null);
+    expect(out.students).toEqual([]);
+  });
 });
 
 describe('ASSISTANT_PAYMENTS_DISABLED', () => {

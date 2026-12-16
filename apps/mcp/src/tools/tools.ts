@@ -162,16 +162,18 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
               assistantWalletSpend: false,
             }
           : {
-              firstName: u.firstName,
-              schoolSlug: u.schoolSlug,
-              schoolName: u.schoolName,
+              // firstName is absent when the backend has no profile row;
+              // null keeps the key present for the declared required list.
+              firstName: u.firstName ?? null,
+              schoolSlug: u.schoolSlug ?? null,
+              schoolName: u.schoolName ?? null,
               students: Array.isArray(u.students)
                 ? (u.students as Record<string, unknown>[]).map((s) => ({
                     id: s.id,
                     firstName: s.firstName,
                     schoolSlug: s.schoolSlug,
                   }))
-                : u.students,
+                : [],
               roles: u.roles,
               ...identity,
               assistantMode: 'parent',

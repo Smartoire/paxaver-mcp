@@ -60,7 +60,18 @@
           },
           "description": "Role codes the user holds at the active school"
         }
-      }
+      },
+      "required": [
+        "firstName",
+        "assistantMode",
+        "assistantWalletSpend",
+        "email",
+        "region",
+        "environment",
+        "schoolSlug",
+        "schoolName",
+        "students"
+      ]
     },
     "annotations": {
       "readOnlyHint": true,
