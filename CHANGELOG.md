@@ -9,16 +9,73 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Backend-confirmation relay (#5086): a `202 confirmation_required` response
+  becomes an in-chat confirmation form for elicitation-capable clients, or an
+  app-approval result with the pending id for every other client. An accepted
+  confirmation relays to the backend confirm endpoint; the server never
+  confirms by itself.
+- `draft_announcement` drafts a school announcement for families (all families,
+  a grade or division, event registrants or volunteers), with optional
+  translations and a schedule. It returns the stored preview and an approval
+  link. Nothing is sent from the MCP server: a PAC coordinator approves the draft
+  in Paxaver, and only that approval sends it (#5110).
+- `get_operation_status` reports a draft as `pending_approval`, `sent` or
+  `declined`.
+- Tool visibility follows the granted scopes (#5078). `tools/list` shows only
+  the tools a connection's narrow scopes cover. A call the grant does not cover
+  returns HTTP 403 with `WWW-Authenticate: Bearer error="insufficient_scope"` and
+  the missing scopes, so a client can ask for them. Protected-resource metadata
+  advertises the narrow scopes. Legacy `tools` tokens keep every tool.
+- `get_quick_picks` (read) returns a student's usual lunch items and remembered
+  choices for a date window (default: today plus 13 days).
+- Volunteer coordination tools for PAC coordinators (#5113):
+  `list_shift_signups` reads the school's signup roster (names, shift
+  details, status, check-in time), `check_in_volunteer` marks a signup
+  checked in, `list_volunteer_requests` lists volunteer requests
+  (pending first), and `decide_volunteer_request` approves or rejects a
+  pending request. All four require the
+  `pac_cordinator` role; roster reads strip internal user ids and notes.
+- `get_my_calendar` returns the caller's calendar for one month (`month`,
+  `YYYY-MM`, default current month) and `list_my_notifications` returns their
+  recent notifications (`limit`, 1-100). Both are own-data reads, hidden from
+  child assistant credentials. `list_my_notifications` needs the backend to
+  allow tool tokens on `GET /api/notifications` before it works for them.
+- Lunch draft items accept `selected_toppings` (topping names from
+  `get_lunch_menu`) on `create_lunch_order_draft` and `update_lunch_order_draft`.
+  The backend prices them.
+- `list_pending_approvals` lists the school's pending wallet approvals — the
+  same dual Treasurer + PAC Coordinator sign-off queue the financial page
+  shows — with an `approveUrl` deep link to approve in the Paxaver app.
+  Approving stays a human action; no approve or reject tool exists (#5114).
 - `change_lunch_order` changes a finalized lunch order before the ordering
   freeze. It takes the complete replacement item list, reprices it
-  server-side, and settles the signed wallet difference — wallet-only,
-  with backend-confirmed price deltas once the backend confirmation flow
-  ships.
+  server-side, and settles the signed wallet difference — wallet-only, and a
+  nonzero delta is confirmed through the backend confirmation flow before
+  money moves (#5103).
 - `donate_to_campaign` tool: debits the caller's wallet for a fundraising
   campaign (`campaign_id` from `list_fundraising_campaigns`, `amount_cents`
   of at least 100) after the same server-side confirmation form the paid
   registrations use. Wallet-only, with the idempotency key and the
   assistant wallet-spend consent enforced by the backend (#5105).
+- Three read-only admin report tools for school treasurers and PAC/lunch
+  coordinators: `get_reconciliation_summary` (monthly reconciliation),
+  `get_sales_stats` (one day of lunch sales) and `get_meal_counts` (meal
+  counts for one day, PAC coordinators only). Money is integer cents with a
+  `currency` field. Each tool follows its backend route's role guard.
+
+### Changed
+
+- The `Idempotency-Key` for a write no longer depends on the JSON-RPC id,
+  the session or the correlation id. It covers the user, the tool, the
+  canonical arguments and a 10-minute window, so a model retry of the same
+  write gets the same key. A new optional `request_id` argument on every
+  write tool names one operation explicitly. The server does not forward it.
+
+### Changed
+
+- Elicitation state is now signed with `INTERNAL_SERVICE_SECRET` only. The
+  previous fallback to the caller's token is removed; a server without the
+  secret fails closed instead of issuing unverifiable states (#5086).
 
 ### Fixed
 

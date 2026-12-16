@@ -94,20 +94,71 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) for the full development setup.
 
 ## Tools
 
-The server exposes 49 tools grouped into eight categories. Visibility in
-`tools/list` is filtered by the caller's roles; every call is re-authorized
-before dispatch, and the backend re-checks data-level access (defense-in-depth).
+The server exposes 63 tools grouped into nine categories. Visibility in
+`tools/list` is filtered by the caller's roles and granted scopes (see
+[Scopes](#scopes)); every call is re-authorized before dispatch, and the backend
+re-checks data-level access (defense-in-depth).
 
-| Category                | Tools                                                                                                                                                                                                                                                                                                                      |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| User / wallet           | `get_my_context`, `sign_out`, `get_my_wallet_balance`, `list_my_wallet_transactions`                                                                                                                                                                                                                                       |
-| Lunch ordering          | `get_lunch_menu`, `list_my_lunch_orders`, `create_lunch_order_draft`, `update_lunch_order_draft`, `discard_lunch_order_draft`, `pay_lunch_order_draft`, `cancel_my_lunch_order`, `change_lunch_order`                                                                                                                      |
-| Events & volunteering   | `list_school_events`, `get_school_event`, `register_for_event`, `list_my_event_registrations`, `cancel_my_event_registration`, `list_my_volunteer_signups`, `sign_up_for_volunteer_shift`, `cancel_my_volunteer_signup`, `list_event_contributions`, `pledge_event_contribution`, `cancel_my_contribution`                 |
-| Event administration    | `create_school_event`, `update_school_event`, `cancel_school_event`, `list_event_attendees`, `check_in_event_ticket`, `create_volunteer_shift`, `list_event_contribution_roster`, `create_event_contribution_item`, `update_event_contribution_item`, `create_event_contribution_booth`, `update_event_contribution_booth` |
-| Sports days             | `list_sports_meets`, `get_sports_results`                                                                                                                                                                                                                                                                                  |
-| Programs                | `list_school_programs`, `register_for_program`, `cancel_program_registration`, `list_program_registrations`, `admit_program_registration`                                                                                                                                                                                  |
-| Fundraising             | `list_fundraising_campaigns`, `donate_to_campaign`                                                                                                                                                                                                                                                                         |
-| Restaurant / menu admin | `list_school_restaurants`, `create_school_restaurant`, `list_restaurant_menu_items`, `create_restaurant_menu_item`, `update_restaurant_menu_item`, `archive_restaurant_menu_item`, `schedule_lunch_menu_item`                                                                                                              |
+| Category                | Tools                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| User / wallet           | `get_my_context`, `sign_out`, `get_my_wallet_balance`, `list_my_wallet_transactions`, `list_pending_approvals`, `list_my_notifications`, `get_my_calendar`                                                                                                                                                                                                                                                                    |
+| Lunch ordering          | `get_lunch_menu`, `list_my_lunch_orders`, `get_quick_picks`, `create_lunch_order_draft`, `update_lunch_order_draft`, `discard_lunch_order_draft`, `pay_lunch_order_draft`, `cancel_my_lunch_order`, `change_lunch_order`                                                                                                                                                                                                      |
+| Events & volunteering   | `list_school_events`, `get_school_event`, `register_for_event`, `list_my_event_registrations`, `cancel_my_event_registration`, `list_my_volunteer_signups`, `sign_up_for_volunteer_shift`, `cancel_my_volunteer_signup`, `list_event_contributions`, `pledge_event_contribution`, `cancel_my_contribution`                                                                                                                    |
+| Event administration    | `create_school_event`, `update_school_event`, `cancel_school_event`, `list_event_attendees`, `check_in_event_ticket`, `create_volunteer_shift`, `list_shift_signups`, `check_in_volunteer`, `list_volunteer_requests`, `decide_volunteer_request`, `list_event_contribution_roster`, `create_event_contribution_item`, `update_event_contribution_item`, `create_event_contribution_booth`, `update_event_contribution_booth` |
+| Sports days             | `list_sports_meets`, `get_sports_results`                                                                                                                                                                                                                                                                                                                                                                                     |
+| Programs                | `list_school_programs`, `register_for_program`, `cancel_program_registration`, `list_program_registrations`, `admit_program_registration`                                                                                                                                                                                                                                                                                     |
+| Fundraising             | `list_fundraising_campaigns`, `donate_to_campaign`                                                                                                                                                                                                                                                                                                                                                                            |
+| Announcements (admin)   | `draft_announcement`, `get_operation_status`                                                                                                                                                                                                                                                                                                                                                                                  |
+| Restaurant / menu admin | `list_school_restaurants`, `create_school_restaurant`, `list_restaurant_menu_items`, `create_restaurant_menu_item`, `update_restaurant_menu_item`, `archive_restaurant_menu_item`, `schedule_lunch_menu_item`                                                                                                                                                                                                                 |
+| Reports                 | `get_reconciliation_summary`, `get_sales_stats`, `get_meal_counts`                                                                                                                                                                                                                                                                                                                                                            |
+
+### Scopes
+
+Each tool needs one or more scopes. `tools/list` shows only the tools your
+connection's grant covers, and a call the grant does not cover is refused
+before it reaches the backend. The refusal is HTTP 403 with
+`WWW-Authenticate: Bearer error="insufficient_scope", scope="<missing scopes>"`,
+so a client that supports re-authorization can ask for the missing scopes.
+
+| Scope                                        | Allows                                                                               |
+| -------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `profile`                                    | Your own context, profile and notifications                                          |
+| `wallet:read`                                | Wallet balance and transactions                                                      |
+| `wallet:pay`                                 | Debiting your wallet: paid orders, order changes, paid registrations, donations      |
+| `lunch:read` / `lunch:write`                 | Lunch menu and orders / creating, changing and cancelling them                       |
+| `events:read` / `events:write`               | Events, tickets, sports days and contributions / your own sign-ups and cancellations |
+| `school.events:read` / `school.events:write` | Attendee lists, contribution rosters / event administration                          |
+| `school.menu:read` / `school.menu:write`     | Restaurants and menu items / menu administration                                     |
+| `programs:read` / `programs:write`           | Programs and registrations / registering and admitting                               |
+| `volunteer:read` / `volunteer:write`         | Your volunteer sign-ups and shifts / signing up and shift administration             |
+| `students:sensitive:read`                    | One of your students' detail records                                                 |
+
+A connection that asks for `tools` alone keeps every tool it had before, until
+the sunset announced for legacy tokens. A connection that names narrow scopes
+sees only the tools those scopes cover. Calls that debit a wallet also need
+`wallet:pay`; that rule is part of the tool's scope list and applies even to a
+free event or program, because the same tool covers both.
+
+Some tools (`get_reconciliation_summary`, `get_sales_stats`, `get_meal_counts`,
+`list_pending_approvals`, `draft_announcement`, `get_operation_status`) have no
+backend route for MCP tokens. The server does
+not block them with a scope; the backend refuses those calls.
+
+### Retrying writes
+
+Each write tool sends an idempotency key to the backend. The key comes from
+the user, the tool and the arguments, within a 10-minute window. A retry of
+the same write in that window returns the first result and does not run the
+write again, even when the client sends a new JSON-RPC id or session. An
+identical call in the window is therefore not a second write: after a
+deliberate second identical write, a new `request_id` is needed.
+
+Every write tool that takes input also accepts an optional `request_id`. It
+names one operation: the same value is the same write, and a new value is a
+new write. Use a new value for a deliberate repeat, or keep the same value
+to retry safely after the window. Do not reuse a `request_id` for a
+different write: the backend rejects the request with a conflict error. The
+server never sends `request_id` to the backend.
 
 ### Prompts
 
@@ -119,7 +170,8 @@ Ordering is draft → review → payment: `create_lunch_order_draft`, adjust
 with `update_lunch_order_draft`, then `pay_lunch_order_draft`.
 `change_lunch_order` edits a finalized order before the ordering freeze:
 it takes the complete replacement item list, reprices it server-side, and
-settles the signed wallet difference — wallet-only, never a card payment.
+settles the signed wallet difference — wallet-only, never a card payment,
+and a nonzero difference is confirmed before money moves.
 
 `sign_out` ends the caller's sign-in for this MCP connection: the next request
 gets the usual sign-in challenge. An app that holds its own Paxaver credentials
@@ -141,6 +193,16 @@ form, while `card` returns a `paymentUrl` Stripe Checkout link and its
 `list_program_registrations` rows report `paymentStatus`, `paymentMethod` and
 `paidAt`. `donate_to_campaign` debits the wallet for a fundraising campaign
 after the same confirmation form — it is wallet-only and needs no card.
+
+When the backend parks an action for confirmation (a `202
+confirmation_required` response), the server shows the backend's summary in a
+confirmation form for clients that support MCP elicitation, and the action
+runs only after the user accepts — the server relays the decision to the
+backend and never confirms by itself. A client that cannot show the form gets
+a result with the pending id and instructions to approve the action in the
+Paxaver app. Without `INTERNAL_SERVICE_SECRET`
+no in-chat confirmation state can be signed, so every client gets the
+app-approval result instead.
 
 ### Privacy
 

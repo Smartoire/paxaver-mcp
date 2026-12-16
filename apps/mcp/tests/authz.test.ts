@@ -14,11 +14,20 @@ import {
 } from '../src/lib/policies.js';
 
 describe('Authorization policy', () => {
-  it('canonical catalog exposes exactly 50 tools, 30 parent-visible', () => {
-    expect(ALL_TOOLS.length).toBe(50);
+  it('canonical catalog exposes exactly 63 tools, 33 parent-visible', () => {
+    expect(ALL_TOOLS.length).toBe(63);
     const parent = { isPlatformAdmin: false, permissions: [] };
     const parentVisible = ALL_TOOLS.filter((t) => canSeeTool(t.name, parent));
-    expect(parentVisible.length).toBe(30);
+    expect(parentVisible.length).toBe(33);
+  });
+
+  it('calendar and notification reads are own-data only: never visible or callable by a child', () => {
+    const child = { isPlatformAdmin: false, permissions: [], assistantMode: 'child' as const };
+    for (const name of ['get_my_calendar', 'list_my_notifications']) {
+      expect(TOOL_POLICIES[name]?.classifications).toContain('PRIVACY_SENSITIVE');
+      expect(canSeeTool(name, child), `${name} visible to child`).toBe(false);
+      expect(checkToolAuthorization(name, child), `${name} callable by child`).toBe('forbidden');
+    }
   });
 
   it('every canonical tool has a policy entry', () => {
@@ -55,10 +64,46 @@ describe('Authorization policy', () => {
     expect(canSeeTool('create_school_event', ctx)).toBe(false);
   });
 
+  it('report tools follow their backend route guards: treasurer sees reconciliation only', () => {
+    const treasurer = { isPlatformAdmin: false, permissions: ['treasurer'] };
+    expect(canSeeTool('get_reconciliation_summary', treasurer)).toBe(true);
+    expect(canSeeTool('get_sales_stats', treasurer)).toBe(false);
+    const member = { isPlatformAdmin: false, permissions: ['pac_member'] };
+    expect(canSeeTool('get_sales_stats', member)).toBe(true);
+    // The meal-counts export guard admits pac_cordinator only.
+    expect(canSeeTool('get_meal_counts', treasurer)).toBe(false);
+    expect(canSeeTool('get_meal_counts', member)).toBe(false);
+    const coordinator = { isPlatformAdmin: false, permissions: ['pac_cordinator'] };
+    expect(canSeeTool('get_meal_counts', coordinator)).toBe(true);
+  });
+
   it('admin tools are visible to pac_cordinator', () => {
     const ctx = { isPlatformAdmin: false, permissions: ['pac_cordinator'] };
     expect(canSeeTool('create_school_restaurant', ctx)).toBe(true);
     expect(canSeeTool('archive_restaurant_menu_item', ctx)).toBe(true);
+  });
+
+  it('announcement drafts are limited to PAC coordinators and members', () => {
+    const member = { isPlatformAdmin: false, permissions: ['pac_member'] };
+    const eventOnly = { isPlatformAdmin: false, permissions: ['event_cordinator'] };
+    expect(checkToolAuthorization('draft_announcement', member)).toBe('ok');
+    expect(checkToolAuthorization('draft_announcement', eventOnly)).toBe('forbidden');
+    expect(canSeeTool('get_operation_status', eventOnly)).toBe(false);
+    expect(getToolPolicy('draft_announcement')?.requiresConfirmation).toBe(true);
+    expect(getToolPolicy('get_operation_status')?.mutates).toBe(false);
+  });
+
+  it('list_pending_approvals is visible to the two sign-off roles only', () => {
+    for (const role of ['pac_cordinator', 'treasurer']) {
+      const ctx = { isPlatformAdmin: false, permissions: [role] };
+      expect(canSeeTool('list_pending_approvals', ctx), role).toBe(true);
+      expect(checkToolAuthorization('list_pending_approvals', ctx), role).toBe('ok');
+    }
+    for (const permissions of [[], ['event_cordinator'], ['pac_member'], ['lunch_cordinator']]) {
+      const ctx = { isPlatformAdmin: false, permissions };
+      expect(canSeeTool('list_pending_approvals', ctx), permissions.join(',')).toBe(false);
+      expect(checkToolAuthorization('list_pending_approvals', ctx), permissions.join(',')).toBe('forbidden');
+    }
   });
 
   it('read tools are visible to all authenticated users', () => {

@@ -93,6 +93,8 @@ export interface AuthContext {
   userToken?: string;
   /** OAuth client id from the verified token's client_id claim (#5093 log line). */
   clientId?: string;
+  /** Scopes from the verified token's scope claim; gates tools/list and tools/call (#5078). */
+  grantedScopes?: string[];
   /** Subscription status from the backend (undefined or null if none). */
   subscription?: {
     status: 'active' | 'expired' | 'none';
@@ -103,6 +105,8 @@ export interface AuthContext {
 
 export type AppVariables = AuthContext & {
   sessionId?: string;
+  /** Origin of this request, for the step-up WWW-Authenticate header (#5078). */
+  resourceOrigin?: string;
   correlationId: string;
   /** True when the request passed the anonymous discovery gate (no token). */
   anonymousDiscovery?: boolean;

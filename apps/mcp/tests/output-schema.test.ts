@@ -48,12 +48,54 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
     ],
   ],
   [
+    /^\/api\/notifications$/,
+    [{ id: 'notification-1', category: 'shift_reminder', title: 'Fixture', body: '', status: 'sent' }],
+  ],
+  [
     /^\/api\/events\/tickets\/mine$/,
     [{ id: 'ticket-1', eventId: 'event-1', quantity: 1, status: 'paid', checkedInAt: null }],
   ],
   [
     /^\/api\/volunteers\/my-signups$/,
     [{ id: 'signup-1', shiftId: 'shift-1', status: 'confirmed', title: 'Fixture shift' }],
+  ],
+  [
+    /^\/api\/volunteers\/signups$/,
+    [
+      {
+        id: 'signup-1',
+        shiftId: 'shift-1',
+        userId: 'user-x',
+        status: 'signed_up',
+        notes: 'internal note',
+        checkedInAt: null,
+        createdAt: '2026-11-01T10:00:00Z',
+        shiftTitle: 'Fixture shift',
+        shiftDate: '2026-11-05',
+        startTime: '08:00',
+        endTime: '10:00',
+        volunteerName: 'Ada Fixture',
+      },
+    ],
+  ],
+  [
+    /^\/api\/volunteers\/requests$/,
+    [
+      {
+        id: 'req-1',
+        userId: 'user-x',
+        userTenantId: 'user-ca',
+        eventId: 'event-1',
+        eventName: 'Fixture event',
+        status: 'pending',
+        createdAt: '2026-11-01T10:00:00Z',
+        shiftTitle: 'Fixture shift',
+        shiftDate: '2026-11-05',
+        startTime: '08:00',
+        endTime: '10:00',
+        volunteerName: 'Ada Fixture',
+      },
+    ],
   ],
   [
     /^\/api\/events\/[^/]+\/tickets$/,
@@ -122,9 +164,85 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
       },
     ],
   ],
+  // list_pending_approvals: the backend returns success(approvals) — a
+  // {success:true, data:[...]} envelope the adapter wraps under `approvals`.
+  [
+    /^\/api\/wallet\/schools\/[^/]+\/wallet\/approvals$/,
+    [
+      {
+        id: 'ap-1',
+        transactionType: 'cash_in',
+        amountCents: 5000,
+        description: 'Fixture cash-in',
+        status: 'pending',
+        requestedAt: '2026-11-01T10:00:00Z',
+        requesterName: 'Ada Fixture',
+        targetName: 'Sam Fixture',
+        requesterIsCaller: false,
+        targetIsCaller: false,
+        callerIsItemTarget: false,
+        itemCount: 1,
+        items: [{ amountCents: 5000, note: null, targetName: 'Sam Fixture' }],
+        treasurerConfirmed: false,
+        coordinatorConfirmed: false,
+        treasurerConfirmerName: null,
+        coordinatorConfirmerName: null,
+        requestedByUserId: 'user-hidden-1',
+        targetUserId: 'user-hidden-2',
+      },
+    ],
+  ],
   [
     /^\/api\/schools\/[^/]+\/restaurants$/,
     [{ id: 'restaurant-1', name: 'Fixture kitchen', description: null, isActive: 1, logoUrl: null }],
+  ],
+  [
+    /^\/api\/schools\/[^/]+\/reconciliation$/,
+    {
+      month: '2026-11',
+      daily: [
+        {
+          date: '2026-11-02',
+          revenueCents: 1250,
+          programRevenueCents: 0,
+          vendorCostCents: 400,
+          cardFeeCents: 40,
+          orderCount: 2,
+          donationCents: 0,
+          netProfitCents: 810,
+        },
+      ],
+      totals: {
+        revenueCents: 1250,
+        programRevenueCents: 0,
+        refundCents: 0,
+        vendorCostCents: 400,
+        cardFeeCents: 40,
+        platformFeeCents: 0,
+        donationCents: 0,
+        donationRefundCents: 0,
+        netProfitCents: 810,
+      },
+    },
+  ],
+  [
+    /^\/api\/schools\/[^/]+\/sales-stats$/,
+    {
+      date: '2026-11-02',
+      totalOrders: 2,
+      totalRevenueCents: 1250,
+      itemsSold: 3,
+      studentCount: 2,
+      itemBreakdown: [{ name: 'Fixture pizza', restaurant: 'Fixture kitchen', quantity: 3, revenueCents: 1250 }],
+      classBreakdown: [{ className: null, orderCount: 2, revenueCents: 1250 }],
+    },
+  ],
+  [
+    /^\/api\/exports\/meal-counts\.json$/,
+    {
+      date: '2026-11-02',
+      items: [{ restaurantName: 'Fixture kitchen', menuItemName: 'Fixture pizza', totalQuantity: 3 }],
+    },
   ],
   [
     /^\/api\/fundraising$/,
@@ -315,6 +433,7 @@ function sampleArgs(tool: ToolEntry): Json {
 function sampleValue(schema: Json): unknown {
   const enumValues = schema.enum as unknown[] | undefined;
   if (enumValues) return enumValues.find((v) => v !== null) ?? null;
+  if (schema.format === 'date') return '2026-01-05';
   const type = Array.isArray(schema.type) ? schema.type.find((t) => t !== 'null') : schema.type;
   switch (type) {
     case 'integer':
@@ -406,6 +525,8 @@ describe('tool outputSchema contract', () => {
       ['list_school_events', {}, 'events'],
       ['list_my_event_registrations', {}, 'tickets'],
       ['list_my_volunteer_signups', {}, 'signups'],
+      ['list_shift_signups', {}, 'signups'],
+      ['list_volunteer_requests', {}, 'requests'],
       ['list_school_restaurants', { school_slug: 'test-school' }, 'restaurants'],
       ['list_restaurant_menu_items', { restaurant_id: 'restaurant-1' }, 'items'],
       ['list_fundraising_campaigns', {}, 'campaigns'],
