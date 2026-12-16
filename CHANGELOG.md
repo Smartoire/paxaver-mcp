@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Backend-confirmation relay (#5086): a `202 confirmation_required` response
+  becomes an in-chat confirmation form for elicitation-capable clients, or an
+  app-approval result with the pending id for every other client. An accepted
+  confirmation relays to the backend confirm endpoint; the server never
+  confirms by itself.
 - `draft_announcement` drafts a school announcement for families (all families,
   a grade or division, event registrants or volunteers), with optional
   translations and a schedule. It returns the stored preview and an approval
@@ -60,6 +65,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   canonical arguments and a 10-minute window, so a model retry of the same
   write gets the same key. A new optional `request_id` argument on every
   write tool names one operation explicitly. The server does not forward it.
+
+### Changed
+
+- Elicitation state is now signed with `INTERNAL_SERVICE_SECRET` only. The
+  previous fallback to the caller's token is removed; a server without the
+  secret fails closed instead of issuing unverifiable states (#5086).
 
 ### Fixed
 

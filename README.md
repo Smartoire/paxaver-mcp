@@ -190,6 +190,16 @@ form, while `card` returns a `paymentUrl` Stripe Checkout link and its
 `paidAt`. `donate_to_campaign` debits the wallet for a fundraising campaign
 after the same confirmation form — it is wallet-only and needs no card.
 
+When the backend parks an action for confirmation (a `202
+confirmation_required` response), the server shows the backend's summary in a
+confirmation form for clients that support MCP elicitation, and the action
+runs only after the user accepts — the server relays the decision to the
+backend and never confirms by itself. A client that cannot show the form gets
+a result with the pending id and instructions to approve the action in the
+Paxaver app. Without `INTERNAL_SERVICE_SECRET`
+no in-chat confirmation state can be signed, so every client gets the
+app-approval result instead.
+
 ### Privacy
 
 The only contact information returned through MCP tools is the caller's own
