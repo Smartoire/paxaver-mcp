@@ -193,6 +193,22 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     mutates: true,
     requiresConfirmation: true,
   },
+  get_my_calendar: {
+    capability: 'view_events',
+    requiresEntitlement: false,
+    classifications: ['READ', 'PRIVACY_SENSITIVE'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  list_my_notifications: {
+    capability: 'view_account',
+    requiresEntitlement: false,
+    classifications: ['READ', 'PRIVACY_SENSITIVE'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
   list_my_event_registrations: {
     capability: 'view_events',
     requiresEntitlement: false,
