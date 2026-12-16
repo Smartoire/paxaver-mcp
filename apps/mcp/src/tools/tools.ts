@@ -96,8 +96,15 @@ function addDays(day: string, days: number): string {
   return new Date(Date.parse(day) + days * 86_400_000).toISOString().slice(0, 10);
 }
 
-// Orders in these states are not copied into a new order.
-const NOT_LIVE_STATUSES = new Set(['cancelled', 'canceled', 'refunded', 'discarded']);
+// School-tenant order statuses that are not copied into a new order.
+const NOT_LIVE_STATUSES = new Set([
+  'cancelled',
+  'cancelled_by_menu_edit',
+  'failed',
+  'canceled',
+  'refunded',
+  'discarded',
+]);
 
 // Copies the source week's live orders into one new draft per source day,
 // each shifted forward by shift_days. Drafts only: nothing is paid here.
@@ -160,14 +167,14 @@ async function createQuickOrder({
       continue;
     }
     const created = ((draft.data as { data?: unknown })?.data ?? draft.data) as Record<string, unknown>;
-    if (typeof created.id !== 'string' || typeof created.itemTotalCents !== 'number') {
+    if (typeof created.orderId !== 'string' || typeof created.itemTotalCents !== 'number') {
       errors.push({
         date,
         message: 'The draft was created but its total could not be read. Check it in the Paxaver app.',
       });
       continue;
     }
-    drafts.push({ date, orderId: created.id, itemTotalCents: created.itemTotalCents });
+    drafts.push({ date, orderId: created.orderId, itemTotalCents: created.itemTotalCents });
   }
   const totalCents = drafts.reduce((sum, d) => sum + d.itemTotalCents, 0);
   return { ok: true, status: 200, data: { drafts, errors, totalCents } };
@@ -384,7 +391,10 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
       if (endDate < startDate) throw new InvalidParamsError('end_date must not be before start_date');
       return {
         studentId: studentId === undefined ? undefined : String(studentId),
-        schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug,
+        schoolSlug:
+          (args.school_slug as string | undefined) ??
+          (studentId === undefined ? undefined : ctx.studentSchools?.[String(studentId)]) ??
+          ctx.schoolSlug,
         startDate,
         endDate,
       };

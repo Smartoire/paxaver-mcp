@@ -1599,8 +1599,11 @@ describe('idempotency key', () => {
 });
 
 describe('quick orders', () => {
-  // Source week: two live orders on 10-05 (one draft), one cancelled on 10-06,
-  // one live order on 10-07. The backend refuses the copy for 10-05 → 10-12.
+  // Source week, in the intended user-tenant shape (items[] with selectedChoices).
+  // NOTE: GET /api/lunch/orders does not return this shape today (school-tenant
+  // flat rows); these fixtures test the MCP mapping, not the live backend.
+  // Two live orders on 10-05, one cancelled on 10-06, one live on 10-07. The
+  // backend refuses the copy for 10-05 → 10-12.
   const sourceOrders = [
     {
       id: 'o1',
@@ -1656,7 +1659,8 @@ describe('quick orders', () => {
             { status: 422 },
           );
         }
-        return Response.json({ data: { id: `draft-${body.menuDate}`, itemTotalCents: 1100 } });
+        // Real POST /orders/draft response: { orderId, itemTotalCents }.
+        return Response.json({ data: { orderId: `draft-${body.menuDate}`, itemTotalCents: 1100 } });
       }
       return response;
     },
