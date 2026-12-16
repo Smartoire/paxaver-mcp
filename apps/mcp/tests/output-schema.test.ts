@@ -95,21 +95,6 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
     /^\/api\/volunteers\/my-signups$/,
     [{ id: 'signup-1', shiftId: 'shift-1', status: 'confirmed', title: 'Fixture shift' }],
   ],
-  [
-    /^\/api\/events\/[^/]+\/tickets$/,
-    [
-      {
-        id: 'ticket-1',
-        eventId: 'event-1',
-        firstName: 'Ada',
-        lastName: 'Fixture',
-        quantity: 1,
-        status: 'paid',
-        checkedInAt: null,
-        email: 'hidden@example.com',
-      },
-    ],
-  ],
   // register_for_program reads the fee before it registers (#4634); the
   // fixture id matches the 'fixture-1' string sampleArgs generates, and a
   // free program needs no charge confirmation.
@@ -302,9 +287,51 @@ const fixtureBackend = {
       });
     }
     // A free event: register_for_event reads the price before it registers
-    // (#3805), and a free event needs no charge confirmation.
+    // (#3805), and a free event needs no charge confirmation. The shape
+    // follows getEventDetail plus the detail route's own keys.
     if (req.method === 'GET' && /^\/api\/events\/[^/]+\/detail$/.test(url.pathname)) {
-      return Response.json({ data: { id: 'event-1', name: 'Fixture event', ticketPriceCents: 0 } });
+      return Response.json({
+        data: {
+          id: 'event-1',
+          schoolSlug: 'test-school',
+          name: 'Fixture event',
+          description: null,
+          eventDate: '2026-11-20',
+          startsAt: null,
+          endsAt: null,
+          location: null,
+          maxCapacity: null,
+          ticketPriceCents: 0,
+          status: 'active',
+          sold: 0,
+          isClosed: 0,
+          visibility: 'public',
+          registrationOpen: true,
+          shifts: [],
+          mySignups: [],
+          contributions: { booths: [], items: [] },
+          myPledges: [],
+        },
+      });
+    }
+    // The attendee list route always sends its pagination envelope
+    // (success(rows, { perPage, nextCursor, hasMore })).
+    if (req.method === 'GET' && /^\/api\/events\/[^/]+\/tickets$/.test(url.pathname)) {
+      return Response.json({
+        data: [
+          {
+            id: 'ticket-1',
+            eventId: 'event-1',
+            firstName: 'Ada',
+            lastName: 'Fixture',
+            quantity: 1,
+            status: 'paid',
+            checkedInAt: null,
+            email: 'hidden@example.com',
+          },
+        ],
+        pagination: { perPage: 50, nextCursor: null, hasMore: false },
+      });
     }
     if (req.method === 'GET') {
       const match = LIST_FIXTURES.find(([pattern]) => pattern.test(url.pathname));

@@ -1041,11 +1041,13 @@
                 "type": "boolean",
                 "description": "Whether registration is closed"
               }
-            }
+            },
+            "required": ["id", "name", "eventDate", "startsAt", "endsAt", "location", "isClosed"]
           },
           "description": "Upcoming events matching the date range"
         }
-      }
+      },
+      "required": ["events"]
     },
     "annotations": {
       "readOnlyHint": true,
@@ -1173,7 +1175,8 @@
                 "type": "string",
                 "description": "Shift status (open, filled, closed)"
               }
-            }
+            },
+            "required": ["id", "title", "description", "shiftDate", "startTime", "endTime", "slots", "filled", "status"]
           },
           "description": "Volunteer shifts attached to the event; cancelled shifts are excluded"
         },
@@ -1194,11 +1197,29 @@
                 "type": "string",
                 "description": "Signup status"
               }
-            }
+            },
+            "required": ["shiftId", "signupId", "status"]
           },
           "description": "Caller's active signups on this event's shifts; cancelled signups are excluded"
         }
-      }
+      },
+      "required": [
+        "id",
+        "schoolSlug",
+        "name",
+        "description",
+        "eventDate",
+        "startsAt",
+        "endsAt",
+        "location",
+        "maxCapacity",
+        "ticketPriceCents",
+        "status",
+        "sold",
+        "isClosed",
+        "shifts",
+        "mySignups"
+      ]
     },
     "annotations": {
       "readOnlyHint": true,
@@ -1274,7 +1295,8 @@
                 "type": ["string", "null"],
                 "description": "ISO timestamp the ticket was checked in; null until then"
               }
-            }
+            },
+            "required": ["id", "eventId", "firstName", "lastName", "quantity", "status", "checkedInAt"]
           },
           "description": "Attendee tickets for the event, newest first"
         },
@@ -1286,7 +1308,8 @@
           "type": "integer",
           "description": "Page size applied"
         }
-      }
+      },
+      "required": ["attendees", "hasMore", "perPage"]
     },
     "annotations": {
       "readOnlyHint": true,
