@@ -3197,7 +3197,7 @@
   {
     "name": "list_fundraising_campaigns",
     "title": "List Fundraising Campaigns",
-    "description": "Returns the active fundraising campaigns for the user's active school: name, description, goal, amount raised so far, percent of goal, and start/end dates. Only campaigns that are still running are listed - a campaign past its end date or switched off does not appear. percent is null when the campaign has no goal and can pass 100 when donations exceed the goal; raised counts tagged wallet donations only. This is a read-only progress view - donations are made in the Paxaver app. Optionally scope to another of the user's schools with school_slug.",
+    "description": "Returns the active fundraising campaigns for the user's active school: name, description, goal, amount raised so far, percent of goal, and start/end dates. Only campaigns that are still running are listed - a campaign past its end date or switched off does not appear. percent is null when the campaign has no goal and can pass 100 when donations exceed the goal; raised counts tagged wallet donations only. To give to a campaign use donate_to_campaign with the campaign id. Optionally scope to another of the user's schools with school_slug.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -3260,6 +3260,47 @@
       "idempotentHint": true,
       "openWorldHint": false,
       "title": "List Fundraising Campaigns"
+    }
+  },
+  {
+    "name": "donate_to_campaign",
+    "title": "Donate to Campaign",
+    "description": "Donates to a school fundraising campaign from the user's Paxaver wallet at their active school - the amount debits the wallet once and counts toward the campaign's raised total (the progress figure can lag briefly while the donation is applied). campaign_id comes from list_fundraising_campaigns; amount_cents is a whole number of cents, minimum 100. Wallet-only: there is no card option, and an insufficient balance fails with an error directing the user to top up at the regional Paxaver top-up page, then retry. FINANCIAL: before the debit the server asks the user to confirm the amount in a form (MCP elicitation); clients that cannot show the form get an error and the user donates in the Paxaver app. Collect each required input one at a time and confirm the details with the user before calling.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "campaign_id": {
+          "type": "string",
+          "description": "Campaign ID - from list_fundraising_campaigns"
+        },
+        "amount_cents": {
+          "type": "integer",
+          "description": "Donation amount in cents (whole units, minimum 100)",
+          "minimum": 100
+        }
+      },
+      "required": ["campaign_id", "amount_cents"],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "donationId": {
+          "type": "string",
+          "description": "Donation ID recorded by the backend"
+        },
+        "amountCents": {
+          "type": "integer",
+          "description": "Amount debited from the wallet, in cents"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "title": "Donate to Campaign"
     }
   },
   {

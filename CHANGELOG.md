@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   server-side, and settles the signed wallet difference — wallet-only,
   with backend-confirmed price deltas once the backend confirmation flow
   ships.
+- `donate_to_campaign` tool: debits the caller's wallet for a fundraising
+  campaign (`campaign_id` from `list_fundraising_campaigns`, `amount_cents`
+  of at least 100) after the same server-side confirmation form the paid
+  registrations use. Wallet-only, with the idempotency key and the
+  assistant wallet-spend consent enforced by the backend (#5105).
 
 ### Fixed
 

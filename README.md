@@ -106,7 +106,7 @@ before dispatch, and the backend re-checks data-level access (defense-in-depth).
 | Event administration    | `create_school_event`, `update_school_event`, `cancel_school_event`, `list_event_attendees`, `check_in_event_ticket`, `create_volunteer_shift`, `list_event_contribution_roster`, `create_event_contribution_item`, `update_event_contribution_item`, `create_event_contribution_booth`, `update_event_contribution_booth` |
 | Sports days             | `list_sports_meets`, `get_sports_results`                                                                                                                                                                                                                                                                                  |
 | Programs                | `list_school_programs`, `register_for_program`, `cancel_program_registration`, `list_program_registrations`, `admit_program_registration`                                                                                                                                                                                  |
-| Fundraising             | `list_fundraising_campaigns`                                                                                                                                                                                                                                                                                               |
+| Fundraising             | `list_fundraising_campaigns`, `donate_to_campaign`                                                                                                                                                                                                                                                                         |
 | Restaurant / menu admin | `list_school_restaurants`, `create_school_restaurant`, `list_restaurant_menu_items`, `create_restaurant_menu_item`, `update_restaurant_menu_item`, `archive_restaurant_menu_item`, `schedule_lunch_menu_item`                                                                                                              |
 
 ### Prompts
@@ -139,7 +139,8 @@ follow the same pattern: `register_for_program` takes `payment_method` —
 form, while `card` returns a `paymentUrl` Stripe Checkout link and its
 `paymentStatus` stays `pending` until the payment settles.
 `list_program_registrations` rows report `paymentStatus`, `paymentMethod` and
-`paidAt`.
+`paidAt`. `donate_to_campaign` debits the wallet for a fundraising campaign
+after the same confirmation form — it is wallet-only and needs no card.
 
 ### Privacy
 

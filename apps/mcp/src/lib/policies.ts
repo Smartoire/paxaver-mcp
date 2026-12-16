@@ -379,6 +379,14 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     mutates: false,
     requiresConfirmation: false,
   },
+  donate_to_campaign: {
+    capability: 'ai_write',
+    requiresEntitlement: true,
+    classifications: ['FINANCIAL', 'WRITE'],
+    requiredRoles: [],
+    mutates: true,
+    requiresConfirmation: true,
+  },
 
   // --- Admin: restaurants ---
   list_school_restaurants: {
