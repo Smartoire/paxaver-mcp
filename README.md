@@ -109,6 +109,22 @@ before dispatch, and the backend re-checks data-level access (defense-in-depth).
 | Fundraising             | `list_fundraising_campaigns`, `donate_to_campaign`                                                                                                                                                                                                                                                                         |
 | Restaurant / menu admin | `list_school_restaurants`, `create_school_restaurant`, `list_restaurant_menu_items`, `create_restaurant_menu_item`, `update_restaurant_menu_item`, `archive_restaurant_menu_item`, `schedule_lunch_menu_item`                                                                                                              |
 
+### Retrying writes
+
+Each write tool sends an idempotency key to the backend. The key comes from
+the user, the tool and the arguments, within a 10-minute window. A retry of
+the same write in that window returns the first result and does not run the
+write again, even when the client sends a new JSON-RPC id or session. An
+identical call in the window is therefore not a second write: after a
+deliberate second identical write, a new `request_id` is needed.
+
+Every write tool that takes input also accepts an optional `request_id`. It
+names one operation: the same value is the same write, and a new value is a
+new write. Use a new value for a deliberate repeat, or keep the same value
+to retry safely after the window. Do not reuse a `request_id` for a
+different write: the backend rejects the request with a conflict error. The
+server never sends `request_id` to the backend.
+
 ### Prompts
 
 The server registers four prompts: `daily_lunch_menu`, `wallet_balance`,

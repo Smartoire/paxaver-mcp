@@ -23,6 +23,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   registrations use. Wallet-only, with the idempotency key and the
   assistant wallet-spend consent enforced by the backend (#5105).
 
+### Changed
+
+- The `Idempotency-Key` for a write no longer depends on the JSON-RPC id,
+  the session or the correlation id. It covers the user, the tool, the
+  canonical arguments and a 10-minute window, so a model retry of the same
+  write gets the same key. A new optional `request_id` argument on every
+  write tool names one operation explicitly. The server does not forward it.
+
 ### Fixed
 
 - Corrected public capability copy: the connector registers for school events,
