@@ -263,7 +263,22 @@
                 "type": "string",
                 "description": "ISO currency code (CAD, USD, or MXN)"
               }
-            }
+            },
+            "required": [
+              "id",
+              "type",
+              "amountCents",
+              "balanceBeforeCents",
+              "balanceAfterCents",
+              "description",
+              "paymentMethod",
+              "status",
+              "createdAt",
+              "updatedAt",
+              "schoolSlug",
+              "schoolName",
+              "currency"
+            ]
           },
           "description": "Transactions matching the filters, newest first"
         },
@@ -283,7 +298,8 @@
           "type": "string",
           "description": "Regional Paxaver wallet top-up page - hand this URL to the user when they ask to add funds. Topping up happens on the Paxaver site, never through this tool"
         }
-      }
+      },
+      "required": ["transactions", "nextCursor", "hasMore", "topUpUrl"]
     },
     "annotations": {
       "readOnlyHint": true,
