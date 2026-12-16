@@ -721,6 +721,20 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
         envelope.data = { campaigns: mapCampaigns(envelope.data as Record<string, unknown>[]) };
     },
   },
+  // POST /api/donations debits the wallet at the caller's active school.
+  // The body is snake_case and the campaign is required — the backend also
+  // accepts untagged donations, but an agent donation always counts toward
+  // a campaign. school_slug pins the debit to the verified active school.
+  donate_to_campaign: {
+    method: 'POST',
+    path: '/api/donations',
+    required: ['campaign_id', 'amount_cents'],
+    body: (args, ctx) => ({
+      school_slug: ctx.schoolSlug || undefined,
+      campaign_id: args.campaign_id,
+      amount_cents: args.amount_cents,
+    }),
+  },
 
   // Restaurant
   list_school_restaurants: {
