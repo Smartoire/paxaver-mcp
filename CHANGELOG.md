@@ -9,12 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `donate_to_campaign` tool: debits the caller's wallet for a fundraising
+  campaign (`campaign_id` from `list_fundraising_campaigns`, `amount_cents`
+  of at least 100) after the same server-side confirmation form the paid
+  registrations use. Wallet-only, with the idempotency key and the
+  assistant wallet-spend consent enforced by the backend (#5105).
 - Three read-only admin report tools for school treasurers and PAC/lunch
   coordinators: `get_reconciliation_summary` (monthly reconciliation),
   `get_sales_stats` (one day of lunch sales) and `get_meal_counts` (meal
   counts for one day, PAC coordinators only). Money is integer cents with a
-  `currency` field. Each tool follows its backend route's role guard. The
-  tools need the backend to allow tool tokens on those routes (#5111).
+  `currency` field. Each tool follows its backend route's role guard.
 
 ### Fixed
 

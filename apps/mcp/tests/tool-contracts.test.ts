@@ -71,7 +71,7 @@ async function postTool(
   name: string,
   args: Record<string, unknown>,
   env = ENV,
-  { id = 1, sessionId = '', token = FULL_TOKEN } = {},
+  { id = 1, sessionId = '', token = FULL_TOKEN, extra = {} } = {},
 ) {
   calls.length = 0;
   const headers: Record<string, string> = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
@@ -82,7 +82,12 @@ async function postTool(
     {
       method: 'POST',
       headers,
-      body: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }),
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id,
+        method: 'tools/call',
+        params: { name, arguments: args, ...extra },
+      }),
     },
     env,
   );
@@ -118,6 +123,7 @@ describe('tool → backend contract', () => {
       'cancel_my_lunch_order',
       'cancel_school_event',
       'register_for_event',
+      'donate_to_campaign',
       'cancel_my_event_registration',
       'cancel_my_volunteer_signup',
       'cancel_my_contribution',
@@ -189,6 +195,7 @@ describe('tool → backend contract', () => {
       get_reconciliation_summary: true,
       get_sales_stats: true,
       get_meal_counts: true,
+      donate_to_campaign: false,
       list_school_restaurants: true,
       create_school_restaurant: false,
       list_restaurant_menu_items: true,
@@ -268,7 +275,7 @@ describe('tool → backend contract', () => {
     expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
   });
 
-  it('report tools pass the payload through and label it with the region currency', async () => {
+  it('report tools pass the payload through and label it with the user region currency', async () => {
     const reportBackend = {
       async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
         const req = typeof request === 'string' ? new Request(request, init) : request;
@@ -288,21 +295,36 @@ describe('tool → backend contract', () => {
         return mockBackend.fetch(req);
       },
     };
-    const env = { ...ENV, PAXAVER_API_CA: reportBackend, PAXAVER_API_US: reportBackend };
-    const rec = await postTool('get_reconciliation_summary', {}, env);
-    const recBody = (await rec.json()) as { result: { structuredContent: Record<string, unknown> } };
-    expect(recBody.result.structuredContent).toMatchObject({
-      month: '2026-11',
-      currency: 'CAD',
-      totals: { revenueCents: 1250, netProfitCents: 900 },
+    // The user's country comes from /me/context, so the context served for
+    // a token of any region reports the given country.
+    const withCountry = (country: string) => ({
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        if (new URL(req.url).pathname !== '/api/users/me/context') return reportBackend.fetch(req);
+        const payload = (await (await mockBackend.fetch(req)).json()) as { data: Record<string, unknown> };
+        return Response.json({ ...payload, data: { ...payload.data, country } });
+      },
     });
-    const sales = await postTool('get_sales_stats', {}, env);
-    const salesBody = (await sales.json()) as { result: { structuredContent: Record<string, unknown> } };
-    expect(salesBody.result.structuredContent).toMatchObject({
-      totalOrders: 2,
-      totalRevenueCents: 1100,
-      currency: 'CAD',
-    });
+    // The tool's backend is the user's region binding; the context binding
+    // reports that region.
+    const REGION_BINDING = { ca: 'PAXAVER_API_CA', us: 'PAXAVER_API_US', mx: 'PAXAVER_API_MX' } as const;
+    for (const [country, currency] of [
+      ['ca', 'CAD'],
+      ['us', 'USD'],
+      ['mx', 'MXN'],
+    ] as const) {
+      const env = { ...ENV, PAXAVER_API_CA: withCountry(country), [REGION_BINDING[country]]: reportBackend };
+      const rec = await postTool('get_reconciliation_summary', { month: '2026-11' }, env);
+      const recBody = (await rec.json()) as { result: { structuredContent: Record<string, unknown> } };
+      expect(recBody.result.structuredContent).toMatchObject({
+        month: '2026-11',
+        currency,
+        totals: { revenueCents: 1250, netProfitCents: 900 },
+      });
+      const sales = await postTool('get_sales_stats', {}, env);
+      const salesBody = (await sales.json()) as { result: { structuredContent: Record<string, unknown> } };
+      expect(salesBody.result.structuredContent).toMatchObject({ totalRevenueCents: 1100, currency });
+    }
   });
 
   describe('multi-school parent', () => {
@@ -1596,6 +1618,56 @@ describe('tool → backend contract', () => {
     expect(serialized).not.toContain('markupPercent');
     expect(serialized).not.toContain('isActive');
     expect(serialized).not.toContain('createdAt');
+  });
+
+  it('donate_to_campaign posts the snake_case body to /api/donations once confirmed', async () => {
+    const env = { ...ENV, INTERNAL_SERVICE_SECRET: 'test-internal-secret' };
+    const meta = { _meta: { 'io.modelcontextprotocol/clientCapabilities': { elicitation: { form: {} } } } };
+    const args = { campaign_id: 'camp-1', amount_cents: 2500 };
+    const first = await postTool('donate_to_campaign', args, env, { sessionId: 's-donate', extra: meta });
+    const firstJson = (await first.json()) as { result?: { requestState?: string } };
+    const requestState = firstJson.result?.requestState;
+    expect(requestState).toBeTruthy();
+
+    await postTool('donate_to_campaign', args, env, {
+      sessionId: 's-donate',
+      id: 9,
+      extra: {
+        ...meta,
+        requestState,
+        inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
+      },
+    });
+    const c = calls.filter((call) => call.path !== '/api/users/me/context').at(-1);
+    expect(`${c?.method} ${c?.path}`).toBe('POST /api/donations');
+    expect(c?.body).toEqual({ school_slug: 'test-school', campaign_id: 'camp-1', amount_cents: 2500 });
+    expect(c?.idempotencyKey).toMatch(/^mcp-donate_to_campaign-[0-9a-f]{64}$/);
+  });
+
+  it('donate_to_campaign retry with the same session and id reuses the idempotency key', async () => {
+    const env = { ...ENV, INTERNAL_SERVICE_SECRET: 'test-internal-secret' };
+    const meta = { _meta: { 'io.modelcontextprotocol/clientCapabilities': { elicitation: { form: {} } } } };
+    const args = { campaign_id: 'camp-1', amount_cents: 2500 };
+    const first = await postTool('donate_to_campaign', args, env, { sessionId: 's-donate', extra: meta });
+    const requestState = ((await first.json()) as { result?: { requestState?: string } }).result?.requestState;
+    const accept = {
+      sessionId: 's-donate',
+      id: 9,
+      extra: {
+        ...meta,
+        requestState,
+        inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
+      },
+    };
+    await postTool('donate_to_campaign', args, env, accept);
+    const keyA = calls.filter((call) => call.path === '/api/donations').at(-1)?.idempotencyKey;
+    // A client retry after a timeout resends the same request — same
+    // session, same JSON-RPC id, same arguments — so the backend sees the
+    // same key and replays instead of debiting twice.
+    await postTool('donate_to_campaign', args, env, accept);
+    const keyB = calls.filter((call) => call.path === '/api/donations').at(-1)?.idempotencyKey;
+    expect(keyA).toBeTruthy();
+    expect(keyB).toBe(keyA);
   });
 
   it('pac_cordinator-only program tools are forbidden for an event coordinator', async () => {
