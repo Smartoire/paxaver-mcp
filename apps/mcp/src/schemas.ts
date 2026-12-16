@@ -374,10 +374,15 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                 description: 'ISO timestamp the order was placed',
               },
             },
+            required: ['id', 'studentId', 'menuDate', 'status', 'createdAt'],
           },
           description: 'Orders matching the filters',
         },
       },
+      // The backend SELECT always returns these columns (null when empty), and an empty
+      // list still arrives as orders: []. itemTotalCents and items are not required:
+      // the backend row has totalCents and no items key.
+      required: ['orders'],
     },
     annotations: {
       readOnlyHint: true,

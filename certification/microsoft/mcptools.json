@@ -381,11 +381,13 @@
                 "type": "string",
                 "description": "ISO timestamp the order was placed"
               }
-            }
+            },
+            "required": ["id", "studentId", "menuDate", "status", "createdAt"]
           },
           "description": "Orders matching the filters"
         }
-      }
+      },
+      "required": ["orders"]
     },
     "annotations": {
       "readOnlyHint": true,

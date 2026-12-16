@@ -30,7 +30,32 @@ interface ToolEntry {
 const LIST_FIXTURES: Array<[RegExp, unknown]> = [
   [
     /^\/api\/lunch\/orders$/,
-    [{ id: 'order-1', status: 'paid', menuDate: '2026-11-02', itemTotalCents: 550, studentId: 'student-1' }],
+    [
+      {
+        id: 'order-1',
+        studentId: 'student-1',
+        restaurantId: null,
+        menuItemId: null,
+        menuDate: '2026-11-02',
+        quantity: 1,
+        unitPriceCents: 550,
+        totalCents: 550,
+        status: 'paid',
+        paymentStatus: 'paid',
+        paymentMethod: null,
+        notes: null,
+        createdAt: '2026-11-01T10:00:00Z',
+        createdByUserId: 'user-1',
+        studentName: 'Fixture Student',
+        menuItemName: 'Fixture item',
+        menuItemDescription: null,
+        ingredients: [],
+        dietaryTags: [],
+        restaurantName: null,
+        schoolDestinationId: null,
+        deliveryLabel: null,
+      },
+    ],
   ],
   [
     /^\/api\/events$/,
