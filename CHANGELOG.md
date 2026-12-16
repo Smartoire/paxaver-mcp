@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Tool visibility follows the granted scopes (#5078). `tools/list` shows only
+  the tools a connection's narrow scopes cover. A call the grant does not cover
+  returns HTTP 403 with `WWW-Authenticate: Bearer error="insufficient_scope"` and
+  the missing scopes, so a client can ask for them. Protected-resource metadata
+  advertises the narrow scopes. Legacy `tools` tokens keep every tool.
+
 - `get_my_calendar` returns the caller's calendar for one month (`month`,
   `YYYY-MM`, default current month) and `list_my_notifications` returns their
   recent notifications (`limit`, 1-100). Both are own-data reads, hidden from
