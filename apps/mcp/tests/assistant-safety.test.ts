@@ -219,6 +219,10 @@ describe('ASSISTANT_PAYMENTS_DISABLED', () => {
 });
 
 describe('guided-flow elicitation', () => {
+  // States are signed with INTERNAL_SERVICE_SECRET only (#5086); TEST_ENV
+  // has none, so the elicitation round-trips run under this env.
+  const ENV = { ...TEST_ENV, INTERNAL_SERVICE_SECRET: 'test-internal-secret' };
+
   it('returns -32602 for a missing required arg without elicitation support', async () => {
     const res = await callTool('pay_lunch_order_draft', {});
     const err = await rpcError(res);
@@ -226,8 +230,36 @@ describe('guided-flow elicitation', () => {
     expect(err.message).toContain('order_id');
   });
 
-  it('returns input_required when the client declares form elicitation', async () => {
+  it('without INTERNAL_SERVICE_SECRET the missing-args flow fails closed (#5086)', async () => {
     const res = await callTool('pay_lunch_order_draft', {}, FULL_TOKEN, { _meta: ELICIT_META });
+    const json = (await res.json()) as { result?: { resultType?: string }; error?: { code: number } };
+    expect(json.result?.resultType).not.toBe('input_required');
+    expect(json.error?.code).toBe(-32602);
+  });
+
+  it('a missing-args state signed with the caller token is refused (#5086)', async () => {
+    const forged = await signStateWithKey(
+      { v: 1, u: 'user-full', t: 'pay_lunch_order_draft', f: ['order_id'], exp: Date.now() + 60000 },
+      FULL_TOKEN,
+    );
+    const res = await callTool(
+      'pay_lunch_order_draft',
+      {},
+      FULL_TOKEN,
+      {
+        requestState: forged,
+        inputResponses: { tool_args: { action: 'accept', content: { order_id: 'draft-9' } } },
+      },
+      ENV,
+    );
+    const err = await rpcError(res);
+    expect(err.code).toBe(-32602);
+    expect(err.message).toContain('order_id');
+    expect(backendCalls.some((c) => c.includes('/finalize'))).toBe(false);
+  });
+
+  it('returns input_required when the client declares form elicitation', async () => {
+    const res = await callTool('pay_lunch_order_draft', {}, FULL_TOKEN, { _meta: ELICIT_META }, ENV);
     const json = (await res.json()) as {
       result?: {
         resultType?: string;
@@ -250,9 +282,13 @@ describe('guided-flow elicitation', () => {
   });
 
   it('an empty elicitation capability object also counts as form support', async () => {
-    const res = await callTool('pay_lunch_order_draft', {}, FULL_TOKEN, {
-      _meta: { 'io.modelcontextprotocol/clientCapabilities': { elicitation: {} } },
-    });
+    const res = await callTool(
+      'pay_lunch_order_draft',
+      {},
+      FULL_TOKEN,
+      { _meta: { 'io.modelcontextprotocol/clientCapabilities': { elicitation: {} } } },
+      ENV,
+    );
     const json = (await res.json()) as { result?: { resultType?: string } };
     expect(json.result?.resultType).toBe('input_required');
   });
@@ -266,16 +302,22 @@ describe('guided-flow elicitation', () => {
   });
 
   it('a retry with accepted inputResponses completes the call', async () => {
-    const first = await callTool('pay_lunch_order_draft', {}, FULL_TOKEN, { _meta: ELICIT_META });
+    const first = await callTool('pay_lunch_order_draft', {}, FULL_TOKEN, { _meta: ELICIT_META }, ENV);
     const firstJson = (await first.json()) as { result?: { requestState?: string } };
     const requestState = firstJson.result?.requestState;
     expect(requestState).toBeTruthy();
 
-    const res = await callTool('pay_lunch_order_draft', {}, FULL_TOKEN, {
-      _meta: ELICIT_META,
-      requestState,
-      inputResponses: { tool_args: { action: 'accept', content: { order_id: 'draft-9' } } },
-    });
+    const res = await callTool(
+      'pay_lunch_order_draft',
+      {},
+      FULL_TOKEN,
+      {
+        _meta: ELICIT_META,
+        requestState,
+        inputResponses: { tool_args: { action: 'accept', content: { order_id: 'draft-9' } } },
+      },
+      ENV,
+    );
     expect(res.status).toBe(200);
     expect(backendCalls).toContain('POST /api/lunch/orders/draft-9/finalize');
   });
@@ -292,13 +334,19 @@ describe('guided-flow elicitation', () => {
   });
 
   it('a declined elicitation falls back to -32602', async () => {
-    const first = await callTool('pay_lunch_order_draft', {}, FULL_TOKEN, { _meta: ELICIT_META });
+    const first = await callTool('pay_lunch_order_draft', {}, FULL_TOKEN, { _meta: ELICIT_META }, ENV);
     const firstJson = (await first.json()) as { result?: { requestState?: string } };
-    const res = await callTool('pay_lunch_order_draft', {}, FULL_TOKEN, {
-      _meta: ELICIT_META,
-      requestState: firstJson.result?.requestState,
-      inputResponses: { tool_args: { action: 'decline' } },
-    });
+    const res = await callTool(
+      'pay_lunch_order_draft',
+      {},
+      FULL_TOKEN,
+      {
+        _meta: ELICIT_META,
+        requestState: firstJson.result?.requestState,
+        inputResponses: { tool_args: { action: 'decline' } },
+      },
+      ENV,
+    );
     const err = await rpcError(res);
     expect(err.code).toBe(-32602);
     expect(err.message).toContain('order_id');

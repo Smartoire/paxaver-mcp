@@ -192,6 +192,14 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
     },
   },
 
+  // Backend confirmation status (#5086): the pending id comes from a
+  // confirmation_required result; the backend enforces ownership.
+  get_confirmation_status: {
+    method: 'GET',
+    path: '/api/confirmations/:confirmation_id',
+    required: ['confirmation_id'],
+  },
+
   // Wallet
   get_my_wallet_balance: {
     method: 'GET',

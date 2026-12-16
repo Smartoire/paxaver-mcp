@@ -44,6 +44,14 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     mutates: true,
     requiresConfirmation: true,
   },
+  get_confirmation_status: {
+    capability: 'view_account',
+    requiresEntitlement: false,
+    classifications: ['READ'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
   // --- Wallet ---
   get_my_wallet_balance: {
     capability: 'view_balance',

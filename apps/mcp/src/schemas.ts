@@ -144,6 +144,51 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
       title: 'Sign Out',
     },
   },
+  {
+    name: 'get_confirmation_status',
+    title: 'Get Confirmation Status',
+    description:
+      'Read-only lookup - never moves funds or has side effects. Requires authentication: returns the status of a pending confirmation the backend parked (a confirmation_required result from a mutating tool such as pay_lunch_order_draft). Pass the pendingId from that result as confirmation_id. The status tells whether the user still needs to approve the action in the Paxaver app or it already completed, expired or was cancelled. Call it when the user asks what happened to a pending action, or after they say they approved it in the app.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        confirmation_id: {
+          type: 'string',
+          description: 'The pendingId from a confirmation_required result',
+        },
+      },
+      required: ['confirmation_id'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        status: {
+          type: ['string', 'null'],
+          description: 'Confirmation status (for example pending, confirmed, completed, expired, cancelled)',
+        },
+        pendingId: {
+          type: ['string', 'null'],
+          description: 'The confirmation id',
+        },
+        summary: {
+          type: ['string', 'null'],
+          description: 'What the pending action covers',
+        },
+        expiresAt: {
+          type: ['string', 'null'],
+          description: 'ISO timestamp when the confirmation expires',
+        },
+      },
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Get Confirmation Status',
+    },
+  },
   // --- Wallet ---
   {
     name: 'get_my_wallet_balance',

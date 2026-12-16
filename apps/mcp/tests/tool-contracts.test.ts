@@ -147,6 +147,7 @@ describe('tool → backend contract', () => {
     const expected: Record<string, boolean | undefined> = {
       get_my_context: true,
       sign_out: true,
+      get_confirmation_status: true,
       get_my_wallet_balance: true,
       list_my_wallet_transactions: true,
       list_my_lunch_orders: true,

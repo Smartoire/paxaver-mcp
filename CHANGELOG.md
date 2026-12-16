@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Backend-confirmation relay (#5086): a `202 confirmation_required` response
+  becomes an in-chat confirmation form for elicitation-capable clients, or an
+  app-approval result with the pending id for every other client. An accepted
+  confirmation relays to the backend confirm endpoint; the server never
+  confirms by itself. New read-only `get_confirmation_status` tool reports a
+  pending confirmation's outcome.
+
+### Changed
+
+- Elicitation state is now signed with `INTERNAL_SERVICE_SECRET` only. The
+  previous fallback to the caller's token is removed; a server without the
+  secret fails closed instead of issuing unverifiable states (#5086).
+
 ### Fixed
 
 - Corrected public capability copy: the connector registers for school events,
