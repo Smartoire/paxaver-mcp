@@ -68,6 +68,7 @@ const WALLET_CHARGE_TOOLS = new Set([
 // error. Every 422 these routes raise is an AppError.validation message
 // written for end users.
 const VALIDATION_MESSAGE_TOOLS = new Set([
+  'draft_announcement',
   'create_lunch_order_draft',
   'update_lunch_order_draft',
   'pledge_event_contribution',

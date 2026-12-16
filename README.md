@@ -94,7 +94,7 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) for the full development setup.
 
 ## Tools
 
-The server exposes 60 tools grouped into nine categories. Visibility in
+The server exposes 62 tools grouped into nine categories. Visibility in
 `tools/list` is filtered by the caller's roles and granted scopes (see
 [Scopes](#scopes)); every call is re-authorized before dispatch, and the backend
 re-checks data-level access (defense-in-depth).
@@ -108,6 +108,7 @@ re-checks data-level access (defense-in-depth).
 | Sports days             | `list_sports_meets`, `get_sports_results`                                                                                                                                                                                                                                                                                                                                                                                     |
 | Programs                | `list_school_programs`, `register_for_program`, `cancel_program_registration`, `list_program_registrations`, `admit_program_registration`                                                                                                                                                                                                                                                                                     |
 | Fundraising             | `list_fundraising_campaigns`, `donate_to_campaign`                                                                                                                                                                                                                                                                                                                                                                            |
+| Announcements (admin)   | `draft_announcement`, `get_operation_status`                                                                                                                                                                                                                                                                                                                                                                                  |
 | Restaurant / menu admin | `list_school_restaurants`, `create_school_restaurant`, `list_restaurant_menu_items`, `create_restaurant_menu_item`, `update_restaurant_menu_item`, `archive_restaurant_menu_item`, `schedule_lunch_menu_item`                                                                                                                                                                                                                 |
 | Reports                 | `get_reconciliation_summary`, `get_sales_stats`, `get_meal_counts`                                                                                                                                                                                                                                                                                                                                                            |
 
@@ -139,7 +140,8 @@ sees only the tools those scopes cover. Calls that debit a wallet also need
 free event or program, because the same tool covers both.
 
 Some tools (`get_reconciliation_summary`, `get_sales_stats`, `get_meal_counts`,
-`list_pending_approvals`) have no backend route for MCP tokens. The server does
+`list_pending_approvals`, `draft_announcement`, `get_operation_status`) have no
+backend route for MCP tokens. The server does
 not block them with a scope; the backend refuses those calls.
 
 ### Retrying writes

@@ -992,6 +992,28 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
     }),
   },
 
+  // Announcements: the backend stores the draft and returns its preview and
+  // approval link. No send route exists on the MCP side (#5110).
+  draft_announcement: {
+    method: 'POST',
+    path: '/api/announcements/drafts',
+    required: ['audience', 'message'],
+    body: (args, ctx) => ({
+      schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug,
+      audience: args.audience,
+      gradeOrDivision: args.grade_or_division,
+      eventId: args.event_id,
+      message: args.message,
+      translations: args.translations,
+      scheduledAt: args.schedule,
+    }),
+  },
+  get_operation_status: {
+    method: 'GET',
+    path: '/api/announcements/drafts/:operation_id',
+    required: ['operation_id'],
+  },
+
   // Menu
   list_restaurant_menu_items: {
     method: 'GET',
