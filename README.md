@@ -53,6 +53,29 @@ its `server/discover` response also advertises `2026-07-28`. One endpoint
 serves all regions; the user's region is resolved from their account at
 sign-in.
 
+### Client compatibility
+
+| Client                    | Transport                      | Auth                         | Status    | Notes                                                                                                            |
+| ------------------------- | ------------------------------ | ---------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------- |
+| ChatGPT                   | Streamable HTTP                | OAuth 2.1 (Auth Code + PKCE) | Supported | Listed in the ChatGPT plugin directory (link above).                                                             |
+| Claude (claude.ai)        | Streamable HTTP                | OAuth 2.1 (Auth Code + PKCE) | Supported | `claude.ai` is an allowed origin.                                                                                |
+| Perplexity                | Streamable HTTP                | OAuth 2.1 (Auth Code + PKCE) | Supported | `www.perplexity.ai` is an allowed origin.                                                                        |
+| Cursor                    | Streamable HTTP                | OAuth 2.1 (Auth Code + PKCE) | Supported | Deeplink install (above) and the `.cursor-plugin/` manifest.                                                     |
+| VS Code                   | Streamable HTTP                | OAuth 2.1                    | Supported | `vscode.dev` and `insiders.vscode.dev` are allowed origins.                                                      |
+| Microsoft Copilot / Teams | Streamable HTTP                | OAuth 2.1                    | Supported | `*.teams.microsoft.com` and `*.cloud.microsoft` are allowed origins; `certification/microsoft/` ships a package. |
+| Glama                     | stdio bridge → Streamable HTTP | OAuth 2.1                    | Listed    | Registry listing (`glama.json`); Glama reaches the hosted endpoint through `scripts/stdio-bridge.mjs`.           |
+| Alexa                     | —                              | —                            | Not MCP   | Alexa is a separate intent layer (`apps/mcp/src/alexa/`), not an MCP client.                                     |
+
+"Supported" means the client has a working install path and its origin is
+allowed; it is not an automated per-client verification. Protocol conformance
+is checked by `pnpm conformance`, which runs the official
+`@modelcontextprotocol/conformance` suite at spec version `2025-06-18`
+against a local `wrangler dev` server. The suite exercises the anonymous
+discovery surface only — methods that require a Bearer token are listed in
+`conformance/expected-failures.yaml` because the conformance client cannot
+send auth headers; `tools/call` and other authenticated behavior is covered
+by the repository's unit and API tests.
+
 Tool calls and prompts require an active Paxaver subscription (Parent AI or
 PAC AI); `sign_out` is the only exception. Role-gated school write tools
 additionally require the PAC AI `full` tool level; the role-gated staff read
