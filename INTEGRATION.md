@@ -15,9 +15,10 @@ https://mcp.paxaver.com/mcp
 The staging endpoint is `https://mcp.paxaver.dev/mcp`. Both speak MCP protocol
 `2025-06-18` over Streamable HTTP (`POST` JSON-RPC). `server/discover` also
 advertises `2026-07-28`. The server accepts a bare `POST /` as `POST /mcp` for
-clients that register only an origin. Every unauthenticated call returns
+clients that register only an origin. Every call that requires a token returns
 `401` with a `WWW-Authenticate` header that names the protected-resource
-metadata URL — use it to start the sign-in flow.
+metadata URL — use it to start the sign-in flow. `server/discover`,
+`/.well-known/*`, the OAuth endpoints and `/health` are public by design.
 
 ## Discovery chain
 
@@ -38,7 +39,8 @@ Do not hard-code endpoint URLs. Resolve them in this order:
    `require_pkce: true`, `resource_parameter_supported: true` and
    `scopes_supported`.
 3. `GET /.well-known/mcp/server-card.json` returns an unauthenticated snapshot
-   of every tool and prompt with its input schema. Use it to inspect the
+   of every tool's input schema and every prompt's arguments. Use it to
+   inspect the
    contract before sign-in; for the live, role- and scope-filtered catalogue
    call `tools/list` after authentication.
 
@@ -95,11 +97,13 @@ distinct.
   optional `request_id`; the same value is the same write, a new value is a
   new write. Do not reuse a `request_id` for a different write — the backend
   rejects it with a conflict error. Details in the README's "Retrying writes".
-- When the backend parks an action for approval (`202
-confirmation_required`), the server shows the summary in a confirmation
-  form for clients that support MCP elicitation. A client without elicitation
-  gets a pending result with instructions to approve in the Paxaver app; poll
-  `get_confirmation_status` or `get_operation_status` for the outcome.
+- When the backend parks an action for approval, it answers `202` with a
+  `confirmation_required` result. The server shows the summary in a
+  confirmation form for clients that support MCP elicitation. A client without elicitation
+  gets a pending result with instructions to approve in the Paxaver app. Poll
+  `get_confirmation_status` for the outcome — pass the pending id as
+  `confirmation_id`. (`get_operation_status` is unrelated: it polls
+  announcement drafts and is staff-role-gated.)
 
 ## Errors and privacy
 
