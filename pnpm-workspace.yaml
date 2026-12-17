@@ -4,7 +4,7 @@ catalog:
   '@types/node': ^26.6.6
   eslint: ^10.14.0
   globals: ^17.14.0
-  hono: ^4.13.7
+  hono: ^5.0.2
   jose: ^6.2.15
   prettier: ^3.9.10
   '@typescript/native': npm:typescript@^7.0.2
