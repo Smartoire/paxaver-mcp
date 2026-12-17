@@ -222,7 +222,7 @@ describe('sign_out', () => {
       result?: { isError?: boolean; structuredContent?: { error?: { code: string } } };
     };
     expect(json.result?.isError).toBe(true);
-    expect(json.result?.structuredContent?.error?.code).toBe('UPSTREAM_UNAVAILABLE');
+    expect(json.result?.structuredContent?.error?.code).toBe('SIGN_OUT_UNAVAILABLE');
     expect(authCalls).toHaveLength(0);
   });
 });

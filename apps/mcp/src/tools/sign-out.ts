@@ -39,7 +39,7 @@ export async function signOut(env: Env, ctx: AppVariables): Promise<ApiCallResul
   const token = ctx.userToken;
   const clientId = token ? tokenClientId(token) : undefined;
   if (!token || !clientId) {
-    return { ok: false, status: 503, data: { error: 'session_unavailable' } };
+    return { ok: false, status: 503, data: { error: { code: 'SIGN_OUT_UNAVAILABLE' } } };
   }
 
   // The request a public client sends to POST /oauth/revoke; the router

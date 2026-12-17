@@ -143,6 +143,7 @@ The result carries a machine-readable object in `structuredContent.error`:
 | `VALIDATION_ERROR`            | no        | The request was invalid. Check the parameters.               |
 | `INSUFFICIENT_FUNDS`          | no        | The wallet balance does not cover the charge.                |
 | `CONFLICT`                    | no        | The action conflicts with the current state.                 |
+| `SIGN_OUT_UNAVAILABLE`        | no        | This session cannot be signed out here. Disconnect the app.  |
 | `ALREADY_CANCELLED`           | no        | The item is already cancelled.                               |
 | `LABELS_SENT`                 | no        | The order can no longer change because its labels were sent. |
 | `ORDER_TOTAL_MISMATCH`        | no        | The order total changed. Review the order and try again.     |

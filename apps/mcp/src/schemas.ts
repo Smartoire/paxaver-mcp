@@ -360,16 +360,13 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                 type: 'string',
                 description: 'Order status',
               },
-              itemTotalCents: {
+              totalCents: {
                 type: 'integer',
-                description: 'Item total in cents',
+                description: 'Order total in cents',
               },
-              items: {
-                type: 'array',
-                items: {
-                  type: 'object',
-                },
-                description: 'Ordered line items',
+              menuItemName: {
+                type: ['string', 'null'],
+                description: 'Name of the ordered menu item',
               },
               createdAt: {
                 type: 'string',
@@ -382,8 +379,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         },
       },
       // The backend SELECT always returns these columns (null when empty), and an empty
-      // list still arrives as orders: []. itemTotalCents and items are not required:
-      // the backend row has totalCents and no items key.
+      // list still arrives as orders: [].
       required: ['orders'],
     },
     annotations: {
@@ -715,38 +711,16 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     outputSchema: {
       type: 'object',
       properties: {
-        id: {
+        orderId: {
           type: 'string',
-          description: 'Draft order ID - pass to pay_lunch_order_draft',
-        },
-        studentId: {
-          type: 'string',
-          description: 'Student the order is for',
-        },
-        schoolSlug: {
-          type: 'string',
-          description: 'School the order was placed at',
-        },
-        menuDate: {
-          type: 'string',
-          description: 'Date the lunch is served, YYYY-MM-DD',
-        },
-        status: {
-          type: 'string',
-          description: 'Order status (draft)',
+          description: 'Draft order ID - pass to pay_lunch_order_draft as order_id',
         },
         itemTotalCents: {
           type: 'integer',
           description: 'Item total in cents - charged on finalize',
         },
-        items: {
-          type: 'array',
-          items: {
-            type: 'object',
-          },
-          description: 'Draft line items',
-        },
       },
+      required: ['orderId', 'itemTotalCents'],
     },
     annotations: {
       readOnlyHint: false,
@@ -794,6 +768,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           description: 'PAC donation added, in cents',
         },
       },
+      required: ['orderId', 'status', 'itemTotalCents'],
     },
     annotations: {
       readOnlyHint: false,
@@ -860,6 +835,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         orderId: { type: 'string', description: 'Updated draft order ID' },
         status: { type: 'string', description: 'Order status (draft)' },
       },
+      required: ['orderId', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -891,6 +867,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         orderId: { type: 'string', description: 'Discarded draft order ID' },
         status: { type: 'string', description: 'Order status (discarded)' },
       },
+      required: ['orderId', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -928,13 +905,9 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           type: 'string',
           description: 'Order status (cancelled)',
         },
-        refundCents: {
-          type: 'integer',
-          description: 'Amount refunded to the wallet, in cents',
-        },
-        balanceCents: {
-          type: ['number', 'null'],
-          description: 'Wallet balance after the refund, in cents',
+        orderId: {
+          type: 'string',
+          description: 'Cancelled order ID',
         },
       },
     },
@@ -1269,9 +1242,10 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     outputSchema: {
       type: 'object',
       properties: {
-        id: {
-          type: 'string',
-          description: 'Event ID',
+        ids: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'IDs of the created events, one per date',
         },
         name: {
           type: 'string',
@@ -1281,11 +1255,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           type: 'string',
           description: 'Event date, YYYY-MM-DD',
         },
-        status: {
-          type: 'string',
-          description: 'Event status (e.g. active)',
-        },
       },
+      required: ['ids', 'name', 'eventDate'],
     },
     annotations: {
       readOnlyHint: false,
@@ -1324,23 +1295,16 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     outputSchema: {
       type: 'object',
       properties: {
-        id: {
+        updated: {
+          type: 'boolean',
+          description: 'Whether the event was updated',
+        },
+        eventId: {
           type: 'string',
           description: 'Event ID',
         },
-        name: {
-          type: 'string',
-          description: 'Event name',
-        },
-        eventDate: {
-          type: 'string',
-          description: 'Event date, YYYY-MM-DD',
-        },
-        status: {
-          type: 'string',
-          description: 'Event status after the update',
-        },
       },
+      required: ['updated', 'eventId'],
     },
     annotations: {
       readOnlyHint: false,
@@ -1369,15 +1333,16 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     outputSchema: {
       type: 'object',
       properties: {
-        id: {
+        cancelled: {
+          type: 'boolean',
+          description: 'Whether the event was cancelled',
+        },
+        eventId: {
           type: 'string',
           description: 'Event ID',
         },
-        status: {
-          type: 'string',
-          description: 'Event status (cancelled)',
-        },
       },
+      required: ['cancelled', 'eventId'],
     },
     annotations: {
       readOnlyHint: false,
@@ -2774,10 +2739,12 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                 description: 'Restaurant logo URL',
               },
             },
+            required: ['id', 'name', 'description', 'isActive', 'logoUrl'],
           },
           description: 'Active restaurants attached to the school (inactive ones are excluded)',
         },
       },
+      required: ['restaurants'],
     },
     annotations: {
       readOnlyHint: true,
@@ -2809,15 +2776,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           type: 'string',
           description: 'Restaurant ID',
         },
-        name: {
-          type: 'string',
-          description: 'Restaurant name',
-        },
-        isActive: {
-          type: 'boolean',
-          description: 'Whether the restaurant is active',
-        },
       },
+      required: ['id'],
     },
     annotations: {
       readOnlyHint: false,
@@ -2862,10 +2822,6 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                 type: ['string', 'null'],
                 description: 'Item description',
               },
-              priceCents: {
-                type: 'integer',
-                description: 'Sale price in cents',
-              },
               costCents: {
                 type: ['integer', 'null'],
                 description: 'Kitchen cost in cents',
@@ -2873,10 +2829,6 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               isActive: {
                 type: 'boolean',
                 description: 'Whether the item is on the restaurant menu',
-              },
-              isAvailable: {
-                type: 'boolean',
-                description: 'Whether the item can currently be ordered',
               },
               calories: {
                 type: ['integer', 'null'],
@@ -2888,10 +2840,12 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                 description: 'Ingredient list, as accepted by create_restaurant_menu_item',
               },
             },
+            required: ['id', 'name', 'description', 'costCents', 'isActive', 'calories', 'ingredients'],
           },
           description: 'Full catalog items, including inactive and unavailable',
         },
       },
+      required: ['items'],
     },
     annotations: {
       readOnlyHint: true,
@@ -2926,19 +2880,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           type: 'string',
           description: 'Menu item ID',
         },
-        name: {
-          type: 'string',
-          description: 'Item name',
-        },
-        priceCents: {
-          type: 'integer',
-          description: 'Sale price in cents',
-        },
-        isActive: {
-          type: 'boolean',
-          description: 'Whether the item is on the restaurant menu',
-        },
       },
+      required: ['id'],
     },
     annotations: {
       readOnlyHint: false,
@@ -2975,27 +2918,12 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     outputSchema: {
       type: 'object',
       properties: {
-        id: {
-          type: 'string',
-          description: 'Menu item ID',
-        },
-        name: {
-          type: 'string',
-          description: 'Item name',
-        },
-        priceCents: {
-          type: 'integer',
-          description: 'Sale price in cents',
-        },
-        isActive: {
+        updated: {
           type: 'boolean',
-          description: 'Whether the item is on the restaurant menu',
-        },
-        isAvailable: {
-          type: 'boolean',
-          description: 'Whether the item can currently be ordered',
+          description: 'Whether the item was updated',
         },
       },
+      required: ['updated'],
     },
     annotations: {
       readOnlyHint: false,
@@ -3022,15 +2950,12 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     outputSchema: {
       type: 'object',
       properties: {
-        id: {
-          type: 'string',
-          description: 'Menu item ID',
-        },
         deleted: {
           type: 'boolean',
           description: 'Whether the item was soft-deleted',
         },
       },
+      required: ['deleted'],
     },
     annotations: {
       readOnlyHint: false,
@@ -3064,19 +2989,12 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           type: 'string',
           description: 'Daily-menu entry ID',
         },
-        menuItemId: {
-          type: 'string',
-          description: 'Menu item scheduled',
-        },
-        menuDate: {
-          type: 'string',
-          description: 'Date the item is orderable, YYYY-MM-DD',
-        },
-        availableQty: {
-          type: ['integer', 'null'],
-          description: 'Portion cap for the day; null means unlimited',
+        updated: {
+          type: 'boolean',
+          description: 'True when an existing entry for the date was updated',
         },
       },
+      required: ['id'],
     },
     annotations: {
       readOnlyHint: false,

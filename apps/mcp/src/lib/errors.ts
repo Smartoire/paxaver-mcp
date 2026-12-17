@@ -66,6 +66,7 @@ export const PUBLIC_TOOL_ERROR_CODES = [
   'PARSE_ERROR',
   'INTERNAL_SERVER_ERROR',
   'UPSTREAM_UNAVAILABLE',
+  'SIGN_OUT_UNAVAILABLE',
   'BACKEND_ERROR',
 ] as const;
 
@@ -129,6 +130,10 @@ const PUBLIC_MESSAGES: Record<PublicToolErrorCode, { message: string; retryable:
   UPSTREAM_UNAVAILABLE: {
     message: 'The Paxaver service is temporarily unavailable. Try again later.',
     retryable: true,
+  },
+  SIGN_OUT_UNAVAILABLE: {
+    message: 'This session cannot be signed out here. Disconnect Paxaver in the app or in your account settings.',
+    retryable: false,
   },
   BACKEND_ERROR: { message: 'The request could not be completed. Please try again later.', retryable: false },
 };

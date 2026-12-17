@@ -732,7 +732,17 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
     method: 'GET',
     path: (args, ctx) =>
       `/api/schools/${validatePathId(args.school_slug || ctx.schoolSlug, 'school_slug')}/restaurants`,
-    after: (result) => wrapListBody('restaurants', result),
+    after: (result) => {
+      if (!result.ok) return;
+      const withId = (rows: unknown[]) =>
+        (rows as Record<string, unknown>[]).map((r) => ({ ...r, id: r.restaurantId }));
+      if (Array.isArray(result.data)) result.data = withId(result.data);
+      else {
+        const envelope = result.data as { data?: unknown } | undefined;
+        if (Array.isArray(envelope?.data)) envelope.data = withId(envelope.data);
+      }
+      wrapListBody('restaurants', result);
+    },
   },
   // restaurantCreateSchema is camelCase and requires schoolSlug.
   create_school_restaurant: {

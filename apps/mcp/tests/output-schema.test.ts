@@ -213,7 +213,7 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
   ],
   [
     /^\/api\/schools\/[^/]+\/restaurants$/,
-    [{ id: 'restaurant-1', name: 'Fixture kitchen', description: null, isActive: 1, logoUrl: null }],
+    [{ restaurantId: 'restaurant-1', name: 'Fixture kitchen', description: null, isActive: 1, logoUrl: null }],
   ],
   [
     /^\/api\/fundraising$/,
@@ -556,6 +556,46 @@ const fixtureBackend = {
     }
     if (req.method === 'PATCH' && /^\/api\/events\/[^/]+\/contributions\/booths\/[^/]+$/.test(url.pathname)) {
       return Response.json({ data: { updated: true, boothId: 'booth-1' } });
+    }
+    // Lunch, event and restaurant writes answer with the literal shapes their
+    // backend handlers return (apps/backend routes/lunch, routes/events, routes/schools).
+    if (req.method === 'POST' && url.pathname === '/api/lunch/orders/draft') {
+      return Response.json({ data: { orderId: 'order-1', itemTotalCents: 550 } });
+    }
+    if (req.method === 'POST' && /^\/api\/lunch\/orders\/[^/]+\/finalize$/.test(url.pathname)) {
+      return Response.json({ data: { orderId: 'order-1', status: 'finalized', itemTotalCents: 550, tipCents: 0 } });
+    }
+    if (req.method === 'PATCH' && /^\/api\/lunch\/orders\/[^/]+$/.test(url.pathname)) {
+      return Response.json({ data: { orderId: 'order-1', status: 'draft' } });
+    }
+    if (req.method === 'DELETE' && /^\/api\/lunch\/orders\/[^/]+$/.test(url.pathname)) {
+      return Response.json({ data: { orderId: 'order-1', status: 'discarded' } });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/events') {
+      return Response.json({
+        data: { ids: ['event-1'], schoolSlug: 'test-school', name: 'Fixture event', eventDate: '2026-11-20' },
+      });
+    }
+    if (req.method === 'PATCH' && /^\/api\/events\/[^/]+$/.test(url.pathname)) {
+      return Response.json({ data: { updated: true, eventId: 'event-1' } });
+    }
+    if (req.method === 'POST' && /^\/api\/events\/[^/]+\/cancel$/.test(url.pathname)) {
+      return Response.json({ data: { cancelled: true, eventId: 'event-1' } });
+    }
+    if (req.method === 'POST' && /^\/api\/schools\/[^/]+\/restaurants$/.test(url.pathname)) {
+      return Response.json({ data: { id: 'restaurant-1', restaurantId: 'restaurant-1' } });
+    }
+    if (req.method === 'POST' && /^\/api\/restaurants\/[^/]+\/items$/.test(url.pathname)) {
+      return Response.json({ data: { id: 'item-1' } });
+    }
+    if (req.method === 'PATCH' && /^\/api\/restaurants\/[^/]+\/items\/[^/]+$/.test(url.pathname)) {
+      return Response.json({ data: { updated: true } });
+    }
+    if (req.method === 'DELETE' && /^\/api\/restaurants\/[^/]+\/items\/[^/]+$/.test(url.pathname)) {
+      return Response.json({ data: { deleted: true } });
+    }
+    if (req.method === 'POST' && /^\/api\/schools\/[^/]+\/menu\/daily$/.test(url.pathname)) {
+      return Response.json({ data: { id: 'daily-1' } });
     }
     if (req.method === 'GET') {
       const match = LIST_FIXTURES.find(([pattern]) => pattern.test(url.pathname));
