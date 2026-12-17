@@ -249,11 +249,12 @@ reports `assistantMode: 'child'` with `assistantWalletSpend: false`.
 
 ## Documentation
 
-| Document                             | Topic                                      |
-| ------------------------------------ | ------------------------------------------ |
-| [CHANGELOG.md](./CHANGELOG.md)       | Release history                            |
-| [SECURITY.md](./SECURITY.md)         | Vulnerability reporting policy             |
-| [CONTRIBUTING.md](./CONTRIBUTING.md) | Development setup and contribution process |
+| Document                             | Topic                                                                |
+| ------------------------------------ | -------------------------------------------------------------------- |
+| [INTEGRATION.md](./INTEGRATION.md)   | Agent and client integration: discovery, OAuth, scopes, confirmation |
+| [CHANGELOG.md](./CHANGELOG.md)       | Release history                                                      |
+| [SECURITY.md](./SECURITY.md)         | Vulnerability reporting policy                                       |
+| [CONTRIBUTING.md](./CONTRIBUTING.md) | Development setup and contribution process                           |
 
 Internal documentation (architecture, authentication, authorization, full tool
 reference, deployment, security model, test scenarios) lives in the private
