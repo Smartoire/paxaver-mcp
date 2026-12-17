@@ -25,6 +25,7 @@ import type { ApiCallResult } from '../api/client.js';
 import type { DispatchContext, RpcId } from './shared.js';
 import { InvalidParamsError, validatePathId } from './shared.js';
 import { coerceOutput } from './coerce.js';
+import { cleanUntrusted } from '../lib/untrusted.js';
 import { handleTool, requiredArgsFor, REGION_CURRENCY } from './tools.js';
 import {
   applyElicitedArgs,
@@ -38,16 +39,20 @@ import {
 } from './elicitation.js';
 import type { ElicitationContext, PendingBackendConfirmation } from './elicitation.js';
 
-function toolResult(id: RpcId, data: unknown): Response {
-  return Response.json({
-    jsonrpc: '2.0',
-    id,
-    result: {
-      resultType: 'complete',
-      content: [{ type: 'text', text: JSON.stringify(data) }],
-      structuredContent: data as Record<string, unknown>,
-    },
-  });
+function toolResult(id: RpcId, name: string, data: unknown): Response {
+  // Free-text fields another user wrote get invisible/bidi characters
+  // stripped and are named under _meta so the client knows to treat
+  // them as data, not instructions (#5379).
+  const { data: cleaned, paths } = cleanUntrusted(name, data);
+  const result: Record<string, unknown> = {
+    resultType: 'complete',
+    content: [{ type: 'text', text: JSON.stringify(cleaned) }],
+    structuredContent: cleaned as Record<string, unknown>,
+  };
+  if (paths.length > 0) {
+    result._meta = { 'io.paxaver/untrustedFields': paths };
+  }
+  return Response.json({ jsonrpc: '2.0', id, result });
 }
 
 function toolError(id: RpcId, code: number, message: string): Response {
@@ -430,7 +435,7 @@ function shapeToolResult(id: RpcId, name: string, env: Env, ctx: AppVariables, r
     );
   }
 
-  return toolResult(id, data);
+  return toolResult(id, name, data);
 }
 
 // Settlement currency per region, mirroring the backend's

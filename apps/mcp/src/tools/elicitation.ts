@@ -16,6 +16,7 @@ import { ALL_TOOLS } from '../schemas.js';
 import type { Env, AppVariables } from '../env.js';
 import type { RpcId } from './shared.js';
 import { InvalidParamsError } from './shared.js';
+import { cleanUntrustedText } from '../lib/untrusted.js';
 
 export interface ElicitationContext {
   /** Client declared form-mode elicitation in _meta clientCapabilities. */
@@ -340,7 +341,9 @@ export async function confirmPaidRegistration(
   );
   const total = (reg.totalCents / 100).toFixed(2);
   const unitWord = reg.quantity === 1 ? reg.unit : `${reg.unit}s`;
-  const name = reg.itemName.slice(0, 200);
+  // The item name is school-entered free text — strip invisible and
+  // bidi characters before it reaches the confirmation message (#5379).
+  const name = cleanUntrustedText(reg.itemName).slice(0, 200);
   return Response.json({
     jsonrpc: '2.0',
     id,
@@ -453,16 +456,16 @@ export function parseBackendConfirmation(data: unknown): BackendConfirmation | n
   return null;
 }
 
-function completeResult(id: RpcId, payload: Record<string, unknown>): Response {
-  return Response.json({
-    jsonrpc: '2.0',
-    id,
-    result: {
-      resultType: 'complete',
-      content: [{ type: 'text', text: JSON.stringify(payload) }],
-      structuredContent: payload,
-    },
-  });
+function completeResult(id: RpcId, payload: Record<string, unknown>, untrustedPaths: string[] = []): Response {
+  const result: Record<string, unknown> = {
+    resultType: 'complete',
+    content: [{ type: 'text', text: JSON.stringify(payload) }],
+    structuredContent: payload,
+  };
+  if (untrustedPaths.length > 0) {
+    result._meta = { 'io.paxaver/untrustedFields': untrustedPaths };
+  }
+  return Response.json({ jsonrpc: '2.0', id, result });
 }
 
 /**
@@ -479,6 +482,7 @@ export async function backendConfirmationInputRequired(
   env: Env,
 ): Promise<Response | null> {
   if (!env.INTERNAL_SERVICE_SECRET) return null;
+  const cleanSummary = cleanUntrustedText(summary);
   const requestState = await signState(
     {
       v: 1,
@@ -486,12 +490,12 @@ export async function backendConfirmationInputRequired(
       u: ctx.userId,
       t: toolName,
       p: pendingId,
-      m: summary.slice(0, 500),
+      m: cleanSummary.slice(0, 500),
       exp: Date.now() + STATE_TTL_MS,
     },
     env,
   );
-  const message = summary || 'Paxaver needs the user to confirm this action before it runs.';
+  const message = cleanSummary || 'Paxaver needs the user to confirm this action before it runs.';
   return Response.json({
     jsonrpc: '2.0',
     id,
@@ -542,17 +546,20 @@ export async function buildBackendConfirmation(
     const inputRequired = await backendConfirmationInputRequired(id, conf.pendingId, conf.summary, toolName, ctx, env);
     if (inputRequired) return inputRequired;
   }
+  // The backend summary can embed school-entered names — strip invisible
+  // and bidi characters and mark the field as untrusted (#5379).
+  const summary = cleanUntrustedText(conf.summary);
   const payload: Record<string, unknown> = {
     status: 'confirmation_required',
     pendingId: conf.pendingId,
-    summary: conf.summary || null,
+    summary: summary || null,
     expiresAt: conf.expiresAt,
     approval: 'paxaver_app',
     message:
       'This action is waiting for the user to approve it in the Paxaver app. ' +
       'Ask the user to approve it there; the action completes only after that approval.',
   };
-  return completeResult(id, payload);
+  return completeResult(id, payload, summary ? ['summary'] : []);
 }
 
 export interface PendingBackendConfirmation {
