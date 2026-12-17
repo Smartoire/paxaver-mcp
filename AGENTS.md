@@ -37,7 +37,7 @@ The server is a thin adapter. It contains no business logic and never touches th
 Internal documentation is kept out of this repository: it lives in the private
 Paxaver monorepo under `docs/paxaver-mcp/` (`architecture.md`,
 `authentication.md`, `authorization.md`, `tools.md`, `deployment.md`,
-`security.md`, `compatibility.md`, `migration.md`, `TEST_SCENARIOS.md`,
+`security.md`, `compatibility.md`, `TEST_SCENARIOS.md`,
 `CONTEXT-MAP.md`, `privacy/compliance.md`).
 
 ## Tech Stack

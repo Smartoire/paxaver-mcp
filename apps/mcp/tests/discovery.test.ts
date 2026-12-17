@@ -5,6 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import { wellKnownApp } from '../src/discovery/well-known.js';
 import { request } from './request.js';
+import { TOOL_SCOPE_VOCABULARY } from '../src/lib/tool-scopes.generated.js';
 
 function mockEnv(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -24,7 +25,7 @@ describe('well-known endpoints', () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
     expect(body.authorization_servers).toEqual(['https://localhost']);
-    expect(body.scopes_supported).toEqual(['openid', 'profile', 'email', 'offline_access', 'tools']);
+    expect(body.scopes_supported).toEqual(['openid', 'email', 'offline_access', 'tools', ...TOOL_SCOPE_VOCABULARY]);
     expect(body.bearer_methods_supported).toEqual(['header']);
     expect(body.resource).toBe('https://localhost/mcp');
   });

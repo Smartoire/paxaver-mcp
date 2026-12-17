@@ -76,6 +76,7 @@
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
+      "idempotentHint": true,
       "openWorldHint": false,
       "title": "Get My Context"
     }
@@ -149,6 +150,7 @@
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
+      "idempotentHint": true,
       "openWorldHint": false,
       "title": "Get My Wallet Balance"
     }
@@ -322,6 +324,201 @@
     }
   },
   {
+    "name": "list_my_notifications",
+    "title": "List My Notifications",
+    "description": "Read-only, no side effects. Returns the authenticated user's own recent notifications (category, title, body, status, created and sent timestamps), newest first. Pass limit to cap the count (1-100, default 20). There is no read/unread state yet, so every recent notification is returned.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "description": "Maximum notifications to return, 1-100 (default 20)",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "notifications": {
+          "type": "array",
+          "description": "Caller's recent notifications, newest first"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "title": "List My Notifications"
+    }
+  },
+  {
+    "name": "list_pending_approvals",
+    "title": "List Pending Approvals (Admin)",
+    "description": "ADMIN: Read-only list of the school's pending wallet approvals - cash and adjustment requests waiting for the dual Treasurer + PAC Coordinator sign-off, the same queue the school's financial page in the Paxaver app shows. Each row carries the amount, requester and target display names, per-line items, which confirmations are already in, and flags marking rows the caller recorded or that move the caller's own wallet (the backend refuses those confirmations). approveUrl is the deep link to the pending-approvals section of the school's financial page - approving or rejecting is always a human action there; no MCP tool can do it, by design (maker/checker control stays human). Requires pac_cordinator or treasurer role. Defaults to the active school; pass school_slug for another school the caller belongs to.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "school_slug": {
+          "type": "string",
+          "description": "School slug (defaults to the active school)"
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "approvals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Approval ID"
+              },
+              "transactionType": {
+                "type": "string",
+                "description": "Wallet transaction type the approval covers (e.g. cash_in, cash_out, adjustment)"
+              },
+              "amountCents": {
+                "type": "integer",
+                "description": "Approved amount in cents"
+              },
+              "description": {
+                "type": ["string", "null"],
+                "description": "Request description"
+              },
+              "status": {
+                "type": "string",
+                "description": "Approval status - 'pending' for every row"
+              },
+              "requestedAt": {
+                "type": "string",
+                "description": "ISO timestamp the request was submitted"
+              },
+              "requesterName": {
+                "type": "string",
+                "description": "Display name of the user who recorded the request"
+              },
+              "targetName": {
+                "type": "string",
+                "description": "Display name of the wallet owner the request moves"
+              },
+              "requesterIsCaller": {
+                "type": "boolean",
+                "description": "True when the caller recorded this request - the backend refuses their confirmation"
+              },
+              "targetIsCaller": {
+                "type": "boolean",
+                "description": "True when the request moves the caller's own wallet - the backend refuses their confirmation"
+              },
+              "callerIsItemTarget": {
+                "type": "boolean",
+                "description": "True when a batch line credits the caller - the backend refuses their confirmation"
+              },
+              "itemCount": {
+                "type": "integer",
+                "description": "Number of line items (1 for a single-wallet request)"
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "amountCents": {
+                      "type": "integer",
+                      "description": "Line amount in cents"
+                    },
+                    "note": {
+                      "type": ["string", "null"],
+                      "description": "Optional line note"
+                    },
+                    "targetName": {
+                      "type": "string",
+                      "description": "Display name of the wallet owner for this line"
+                    }
+                  }
+                },
+                "description": "Line items of a batch approval"
+              },
+              "treasurerConfirmed": {
+                "type": "boolean",
+                "description": "Whether a Treasurer already signed off"
+              },
+              "coordinatorConfirmed": {
+                "type": "boolean",
+                "description": "Whether a PAC Coordinator already signed off"
+              },
+              "treasurerConfirmerName": {
+                "type": ["string", "null"],
+                "description": "Display name of the Treasurer who confirmed; null until then"
+              },
+              "coordinatorConfirmerName": {
+                "type": ["string", "null"],
+                "description": "Display name of the Coordinator who confirmed; null until then"
+              }
+            }
+          },
+          "description": "Pending approvals at the school, newest first"
+        },
+        "approveUrl": {
+          "type": "string",
+          "description": "Deep link to the school's financial page in the Paxaver app at the pending-approvals section - approving or rejecting happens there as a human action; no MCP tool can approve"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "title": "List Pending Approvals (Admin)"
+    }
+  },
+  {
+    "name": "get_confirmation_status",
+    "title": "Get Confirmation Status",
+    "description": "Read-only lookup - never moves funds or has side effects. Returns the status of one of the caller's own pending confirmations: 'pending', 'confirmed', 'cancelled' or 'expired', with its expiry time. Use it to check whether a wallet charge the server asked the user to confirm (a confirmation_required result, or the pending id from an app approval) has already run - for example when the user approved or declined in the Paxaver app instead of answering the in-chat form. confirmation_id is the pending id from that confirmation_required result. An unknown, used, expired-past or foreign id reads as not found - ids cannot be probed.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "confirmation_id": {
+          "type": "string",
+          "description": "Pending confirmation ID from a confirmation_required result"
+        }
+      },
+      "required": ["confirmation_id"],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["pending", "confirmed", "cancelled", "expired"],
+          "description": "Current state of the confirmation"
+        },
+        "expiresAt": {
+          "type": "string",
+          "description": "ISO timestamp when the pending confirmation expires"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "title": "Get Confirmation Status"
+    }
+  },
+  {
     "name": "list_my_lunch_orders",
     "title": "List My Lunch Orders",
     "description": "Returns lunch orders already placed - items, menu date, status, and total - for the authenticated user's students, newest first (up to ~100 most recent). Filters combine with AND: student_id narrows to one student; menu_date and month narrow the date range, and if both are given menu_date wins. With no filters returns recent orders across all of the user's students. Admins (pac_cordinator, lunch_cordinator) see school-wide orders; parents only their own students. For what can be ordered (menu and prices), use get_lunch_menu.",
@@ -390,6 +587,7 @@
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
+      "idempotentHint": true,
       "openWorldHint": false,
       "title": "List My Lunch Orders"
     }
@@ -697,8 +895,68 @@
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
+      "idempotentHint": true,
       "openWorldHint": false,
       "title": "Get Lunch Menu"
+    }
+  },
+  {
+    "name": "get_quick_picks",
+    "title": "Get Quick Picks",
+    "description": "Read-only. Returns the lunch items and choices the student usually orders (last 90 days), plus the item and date keys that already have an order in the window, so the agent can suggest a repeat order. It does not copy an order, create a draft or charge anything.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "student_id": {
+          "type": "string",
+          "description": "Student ID (must be your own student; from get_my_context); defaults to their only student"
+        },
+        "school_slug": {
+          "type": "string",
+          "description": "School slug (from get_my_context); defaults to the active school"
+        },
+        "start_date": {
+          "type": "string",
+          "format": "date",
+          "description": "First day of the window, YYYY-MM-DD; defaults to today"
+        },
+        "end_date": {
+          "type": "string",
+          "format": "date",
+          "description": "Last day of the window, YYYY-MM-DD; defaults to 13 days after start_date"
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "remembered": {
+          "type": "object",
+          "description": "Remembered choices per menu item ID"
+        },
+        "usualItemIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Menu item IDs the student orders most often"
+        },
+        "orderedItemKeys": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Items already ordered in the window, as 'YYYY-MM-DD|menuItemId'"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "title": "Get Quick Picks"
     }
   },
   {
@@ -757,10 +1015,23 @@
                   "required": ["group_id", "option_id"],
                   "additionalProperties": false
                 }
+              },
+              "selected_toppings": {
+                "type": "array",
+                "description": "Topping names for the item, exactly as get_lunch_menu lists them in the item's toppings (toppings[].name). The server prices them from the menu; unknown or duplicate names are rejected",
+                "items": {
+                  "type": "string"
+                }
               }
             },
             "required": ["menu_item_id", "menu_item_name", "quantity"]
           }
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["menu_date", "items"],
@@ -803,6 +1074,12 @@
           "type": "integer",
           "description": "Tip in cents (donated to school PAC)",
           "default": 0
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["order_id"],
@@ -832,7 +1109,7 @@
     },
     "annotations": {
       "readOnlyHint": false,
-      "destructiveHint": false,
+      "destructiveHint": true,
       "idempotentHint": false,
       "openWorldHint": false,
       "title": "Pay Lunch Order Draft"
@@ -886,6 +1163,13 @@
                   "required": ["group_id", "option_id"],
                   "additionalProperties": false
                 }
+              },
+              "selected_toppings": {
+                "type": "array",
+                "description": "Topping names for the item, exactly as get_lunch_menu lists them in the item's toppings (toppings[].name). The server prices them from the menu; unknown or duplicate names are rejected",
+                "items": {
+                  "type": "string"
+                }
               }
             },
             "required": ["menu_item_id", "menu_item_name", "quantity"]
@@ -894,6 +1178,12 @@
         "menu_date": {
           "type": "string",
           "description": "New date the lunch is served, YYYY-MM-DD"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["order_id"],
@@ -931,6 +1221,12 @@
         "order_id": {
           "type": "string",
           "description": "Draft order ID from create_lunch_order_draft - must still be in draft status"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["order_id"],
@@ -968,6 +1264,12 @@
         "order_id": {
           "type": "string",
           "description": "ID of a finalized order - from list_my_lunch_orders; the order must still be finalized and not yet have labels sent"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["order_id"],
@@ -996,6 +1298,121 @@
       "idempotentHint": false,
       "openWorldHint": false,
       "title": "Cancel My Lunch Order"
+    }
+  },
+  {
+    "name": "change_lunch_order",
+    "title": "Change Lunch Order",
+    "description": "Changes a finalized lunch order before the ordering freeze. order_id comes from list_my_lunch_orders and items is the COMPLETE replacement list - every line the order should have after the change, not only the lines that differ. Copy unchanged lines from the existing order exactly (menu_item_id, menu_item_name, quantity, selected_choices, selected_toppings); use get_lunch_menu for the order's menu date to substitute or add items. The server reprices the order and settles the wallet difference: a higher total charges the wallet, a lower total refunds it, and the user confirms the difference before money moves. Wallet-only: an insufficient balance fails with top-up guidance, never a card payment. Draft orders use update_lunch_order_draft instead; orders past the freeze or with labels sent are refused. FINANCIAL - confirm the new items and the price difference with the user. Collect each required input one at a time and confirm the details with the user before calling.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "order_id": {
+          "type": "string",
+          "description": "ID of a finalized order - from list_my_lunch_orders; the order must still be finalized and not past the ordering freeze"
+        },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "description": "COMPLETE replacement line items - the order is repriced from this list wholesale. Copy unchanged lines from the existing order exactly; get IDs from get_lunch_menu for new or substituted items. The server prices each item from the menu - a client-sent price is ignored",
+          "items": {
+            "type": "object",
+            "properties": {
+              "menu_item_id": {
+                "type": "string",
+                "description": "Menu item ID from get_lunch_menu or the existing order"
+              },
+              "menu_item_name": {
+                "type": "string",
+                "description": "Item display name from get_lunch_menu or the existing order"
+              },
+              "quantity": {
+                "type": "integer",
+                "description": "Number of servings",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "selected_choices": {
+                "type": "array",
+                "description": "Menu picks for the item (toppings, sizes, ...); group_id and option_id come from the item's choiceGroups in get_lunch_menu or the existing order. Every required group needs a pick",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "group_id": {
+                      "type": "string",
+                      "description": "Choice group ID from the item's choiceGroups in get_lunch_menu"
+                    },
+                    "option_id": {
+                      "type": "string",
+                      "description": "Option ID within that group"
+                    }
+                  },
+                  "required": ["group_id", "option_id"],
+                  "additionalProperties": false
+                }
+              },
+              "selected_toppings": {
+                "type": "array",
+                "description": "Topping names already on the item - copy them from the existing order or the menu so priced toppings survive the change",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": ["menu_item_id", "menu_item_name", "quantity"],
+            "additionalProperties": false
+          }
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
+        }
+      },
+      "required": ["order_id", "items"],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "description": "Changed order ID"
+        },
+        "status": {
+          "type": "string",
+          "description": "Order status ('finalized')"
+        },
+        "itemTotalCents": {
+          "type": "integer",
+          "description": "New item total in cents"
+        },
+        "grossItemTotalCents": {
+          "type": "integer",
+          "description": "New item total before discounts, in cents"
+        },
+        "discountCents": {
+          "type": "integer",
+          "description": "Discount applied to the new total, in cents"
+        },
+        "deltaCents": {
+          "type": "integer",
+          "description": "Signed wallet difference in cents - positive charged the wallet, negative refunded the wallet, zero means no price difference"
+        },
+        "unchanged": {
+          "type": "boolean",
+          "description": "True when the submitted list matches the current order"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "title": "Change Lunch Order"
     }
   },
   {
@@ -1063,6 +1480,7 @@
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
+      "idempotentHint": true,
       "openWorldHint": false,
       "title": "List School Events"
     }
@@ -1372,6 +1790,12 @@
         "ticket_price_cents": {
           "type": "integer",
           "description": "Ticket price in cents (0 = free)"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["name", "event_date"],
@@ -1453,6 +1877,12 @@
           "type": "string",
           "enum": ["active", "cancelled", "completed"],
           "description": "Event status - cancelled stops sales, completed closes the event"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["event_id"],
@@ -1490,6 +1920,12 @@
         "event_id": {
           "type": "string",
           "description": "Event ID - from list_school_events; cancelling is permanent and cannot be undone"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["event_id"],
@@ -1531,6 +1967,12 @@
         "school_slug": {
           "type": "string",
           "description": "School slug (defaults to the active school)"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["ticket_id"],
@@ -1579,6 +2021,12 @@
         "school_slug": {
           "type": "string",
           "description": "School slug (defaults to the active school)"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["event_id"],
@@ -1616,6 +2064,29 @@
       "idempotentHint": false,
       "openWorldHint": false,
       "title": "Register for Event"
+    }
+  },
+  {
+    "name": "get_my_calendar",
+    "title": "Get My Calendar",
+    "description": "Read-only, no side effects. Returns the authenticated user's own calendar for one month: their students, the lunch orders and event registrations dated in that month, and the school calendars for it. Pass month as YYYY-MM; omit it for the current month. Only the caller's own data is returned.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "month": {
+          "type": "string",
+          "description": "Calendar month to show, YYYY-MM; omit for the current month",
+          "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "title": "Get My Calendar"
     }
   },
   {
@@ -1671,6 +2142,12 @@
         "ticket_id": {
           "type": "string",
           "description": "Ticket ID from list_my_event_registrations - must belong to the caller and still be cancellable"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["ticket_id"],
@@ -1753,6 +2230,12 @@
         "signup_id": {
           "type": "string",
           "description": "Signup ID from list_my_volunteer_signups - must belong to the caller and still be active"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["signup_id"],
@@ -1790,6 +2273,12 @@
         "shift_id": {
           "type": "string",
           "description": "Volunteer shift ID - from the event's shifts in get_school_event"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["shift_id"],
@@ -1860,6 +2349,12 @@
           "type": "integer",
           "description": "Number of volunteer slots (default 1)",
           "minimum": 1
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["title", "shift_date", "start_time", "end_time"],
@@ -1909,6 +2404,273 @@
       "idempotentHint": false,
       "openWorldHint": false,
       "title": "Create Volunteer Shift (Admin)"
+    }
+  },
+  {
+    "name": "list_shift_signups",
+    "title": "List Shift Signups (Admin)",
+    "description": "ADMIN: Read-only signup roster for one school - every volunteer signup with the shift title, date and times, the volunteer name, status and check-in time. The signup id feeds check_in_volunteer. Contact details, internal user ids and signup notes are intentionally not included - this is the minimum a coordinator needs to staff a shift. Paginate with per_page and offset; hasMore says whether another page exists. Requires pac_cordinator role. Get shift context from get_school_event or list_school_events.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "school_slug": {
+          "type": "string",
+          "description": "School slug (defaults to the active school)"
+        },
+        "per_page": {
+          "type": "integer",
+          "description": "Page size, 1-100 (default 50)",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "offset": {
+          "type": "integer",
+          "description": "Rows to skip for the next page (default 0)",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "signups": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Signup ID - input to check_in_volunteer"
+              },
+              "shiftId": {
+                "type": "string",
+                "description": "Volunteer shift the signup is for"
+              },
+              "shiftTitle": {
+                "type": ["string", "null"],
+                "description": "Volunteer shift title"
+              },
+              "shiftDate": {
+                "type": ["string", "null"],
+                "description": "Shift date, YYYY-MM-DD"
+              },
+              "startTime": {
+                "type": ["string", "null"],
+                "description": "Shift start time, HH:MM"
+              },
+              "endTime": {
+                "type": ["string", "null"],
+                "description": "Shift end time, HH:MM"
+              },
+              "volunteerName": {
+                "type": ["string", "null"],
+                "description": "Volunteer display name"
+              },
+              "status": {
+                "type": "string",
+                "description": "Signup status (signed_up, checked_in, cancelled)"
+              },
+              "checkedInAt": {
+                "type": ["string", "null"],
+                "description": "ISO timestamp the volunteer was checked in; null until then"
+              }
+            }
+          },
+          "description": "Volunteer signups at the school, ordered by shift date and time"
+        },
+        "hasMore": {
+          "type": "boolean",
+          "description": "Whether more pages exist"
+        },
+        "perPage": {
+          "type": "integer",
+          "description": "Page size applied"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "title": "List Shift Signups (Admin)"
+    }
+  },
+  {
+    "name": "check_in_volunteer",
+    "title": "Check In Volunteer (Admin)",
+    "description": "ADMIN: Marks one volunteer signup as checked in - use signup ids from list_shift_signups. Only signups in signed_up status can be checked in; a repeat call on an already-checked-in signup is rejected by the backend, so accidental double-calls do not corrupt state. Requires pac_cordinator role. WRITE - confirm the volunteer before checking in. Collect each required input one at a time and confirm the details with the user before calling.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "signup_id": {
+          "type": "string",
+          "description": "Signup ID - from list_shift_signups"
+        },
+        "school_slug": {
+          "type": "string",
+          "description": "School slug (defaults to the active school)"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
+        }
+      },
+      "required": ["signup_id"],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Checked-in signup ID"
+        },
+        "status": {
+          "type": "string",
+          "description": "Signup status ('checked_in')"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "title": "Check In Volunteer (Admin)"
+    }
+  },
+  {
+    "name": "list_volunteer_requests",
+    "title": "List Volunteer Requests (Admin)",
+    "description": "ADMIN: Read-only list of volunteer requests for one school - who asked to volunteer, the event they asked about, the request status (pending, approved, rejected) and when it was made. Pending requests sort first. The request id feeds decide_volunteer_request. Contact details and internal user ids are intentionally not included. Paginate with per_page and offset; hasMore says whether another page exists. Requires pac_cordinator role.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "school_slug": {
+          "type": "string",
+          "description": "School slug (defaults to the active school)"
+        },
+        "per_page": {
+          "type": "integer",
+          "description": "Page size, 1-100 (default 50)",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "offset": {
+          "type": "integer",
+          "description": "Rows to skip for the next page (default 0)",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "requests": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Request ID - input to decide_volunteer_request"
+              },
+              "eventId": {
+                "type": ["string", "null"],
+                "description": "Event the request is for"
+              },
+              "eventName": {
+                "type": ["string", "null"],
+                "description": "Event name"
+              },
+              "status": {
+                "type": "string",
+                "description": "Request status (pending, approved, rejected)"
+              },
+              "createdAt": {
+                "type": ["string", "null"],
+                "description": "ISO timestamp the request was made"
+              },
+              "volunteerName": {
+                "type": ["string", "null"],
+                "description": "Volunteer display name"
+              }
+            }
+          },
+          "description": "Volunteer requests at the school, pending first"
+        },
+        "hasMore": {
+          "type": "boolean",
+          "description": "Whether more pages exist"
+        },
+        "perPage": {
+          "type": "integer",
+          "description": "Page size applied"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "title": "List Volunteer Requests (Admin)"
+    }
+  },
+  {
+    "name": "decide_volunteer_request",
+    "title": "Decide Volunteer Request (Admin)",
+    "description": "ADMIN: Approves or rejects one pending volunteer request - use request ids from list_volunteer_requests. A request that is no longer pending is rejected by the backend, so accidental double-calls do not corrupt state; the decision is recorded in the school audit log. Requires pac_cordinator role. WRITE - confirm the volunteer and the decision with the user before calling. Collect each required input one at a time and confirm the details with the user before calling.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "volunteer_request_id": {
+          "type": "string",
+          "description": "Request ID - from list_volunteer_requests"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["approved", "rejected"],
+          "description": "Decision: approve or reject the pending request"
+        },
+        "school_slug": {
+          "type": "string",
+          "description": "School slug (defaults to the active school)"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
+        }
+      },
+      "required": ["volunteer_request_id", "status"],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Decided request ID"
+        },
+        "status": {
+          "type": "string",
+          "description": "Request status after the decision ('approved' or 'rejected')"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "title": "Decide Volunteer Request (Admin)"
     }
   },
   {
@@ -2250,6 +3012,12 @@
         "school_slug": {
           "type": "string",
           "description": "School slug (defaults to the active school)"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["event_id", "item_id", "quantity"],
@@ -2307,6 +3075,12 @@
         "school_slug": {
           "type": "string",
           "description": "School slug (defaults to the active school)"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["event_id", "pledge_id"],
@@ -2374,6 +3148,12 @@
         "school_slug": {
           "type": "string",
           "description": "School slug (defaults to the active school)"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["event_id", "name"],
@@ -2493,6 +3273,12 @@
         "school_slug": {
           "type": "string",
           "description": "School slug (defaults to the active school)"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["event_id", "item_id"],
@@ -2543,6 +3329,12 @@
         "school_slug": {
           "type": "string",
           "description": "School slug (defaults to the active school)"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["event_id", "name"],
@@ -2614,6 +3406,12 @@
         "school_slug": {
           "type": "string",
           "description": "School slug (defaults to the active school)"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["event_id", "booth_id"],
@@ -3033,6 +3831,12 @@
           "type": "string",
           "enum": ["wallet", "card"],
           "description": "Payment for a priced program: 'wallet' debits the caller's Paxaver wallet (default), 'card' returns a paymentUrl checkout link. Ignored for free programs."
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["program_id", "student_id"],
@@ -3197,6 +4001,12 @@
         "school_slug": {
           "type": "string",
           "description": "School slug (defaults to the active school)"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["registration_id"],
@@ -3252,6 +4062,12 @@
         "school_slug": {
           "type": "string",
           "description": "School slug (defaults to the active school)"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["registration_id"],
@@ -3282,7 +4098,7 @@
   {
     "name": "list_fundraising_campaigns",
     "title": "List Fundraising Campaigns",
-    "description": "Returns the active fundraising campaigns for the user's active school: name, description, goal, amount raised so far, percent of goal, and start/end dates. Only campaigns that are still running are listed - a campaign past its end date or switched off does not appear. percent is null when the campaign has no goal and can pass 100 when donations exceed the goal; raised counts tagged wallet donations only. This is a read-only progress view - donations are made in the Paxaver app. Optionally scope to another of the user's schools with school_slug.",
+    "description": "Returns the active fundraising campaigns for the user's active school: name, description, goal, amount raised so far, percent of goal, and start/end dates. Only campaigns that are still running are listed - a campaign past its end date or switched off does not appear. percent is null when the campaign has no goal and can pass 100 when donations exceed the goal; raised counts tagged wallet donations only. To give to a campaign use donate_to_campaign with the campaign id. Optionally scope to another of the user's schools with school_slug.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -3350,6 +4166,307 @@
     }
   },
   {
+    "name": "donate_to_campaign",
+    "title": "Donate to Campaign",
+    "description": "Donates to a school fundraising campaign from the user's Paxaver wallet at their active school - the amount debits the wallet once and counts toward the campaign's raised total (the progress figure can lag briefly while the donation is applied). campaign_id comes from list_fundraising_campaigns; amount_cents is a whole number of cents, minimum 100. Wallet-only: there is no card option, and an insufficient balance fails with an error directing the user to top up at the regional Paxaver top-up page, then retry. FINANCIAL: before the debit the server asks the user to confirm the amount in a form (MCP elicitation); clients that cannot show the form get an error and the user donates in the Paxaver app. Collect each required input one at a time and confirm the details with the user before calling.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "campaign_id": {
+          "type": "string",
+          "description": "Campaign ID - from list_fundraising_campaigns"
+        },
+        "amount_cents": {
+          "type": "integer",
+          "description": "Donation amount in cents (whole units, minimum 100)",
+          "minimum": 100
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
+        }
+      },
+      "required": ["campaign_id", "amount_cents"],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "donationId": {
+          "type": "string",
+          "description": "Donation ID recorded by the backend"
+        },
+        "amountCents": {
+          "type": "integer",
+          "description": "Amount debited from the wallet, in cents"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "title": "Donate to Campaign"
+    }
+  },
+  {
+    "name": "get_reconciliation_summary",
+    "title": "Get Reconciliation Summary (Admin)",
+    "description": "ADMIN: Returns the school financial reconciliation for one calendar month: daily rows and month totals for revenue, program revenue, refunds, vendor cost, card fees, platform fees, donations, donation refunds and net profit. All money is integer cents in the currency field. Defaults to the current month. Requires pac_cordinator, pac_member, lunch_cordinator, or treasurer role. Read-only.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "school_slug": {
+          "type": "string",
+          "description": "School slug (defaults to the active school)"
+        },
+        "month": {
+          "type": "string",
+          "description": "Month as YYYY-MM (defaults to the current month)"
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "month": {
+          "type": "string",
+          "description": "Reported month (YYYY-MM)"
+        },
+        "currency": {
+          "type": "string",
+          "description": "ISO currency code for every *Cents field (CAD, USD or MXN)"
+        },
+        "totals": {
+          "type": "object",
+          "description": "Month totals in integer cents",
+          "properties": {
+            "revenueCents": {
+              "type": "integer"
+            },
+            "programRevenueCents": {
+              "type": "integer"
+            },
+            "refundCents": {
+              "type": "integer"
+            },
+            "vendorCostCents": {
+              "type": "integer"
+            },
+            "cardFeeCents": {
+              "type": "integer"
+            },
+            "platformFeeCents": {
+              "type": "integer"
+            },
+            "donationCents": {
+              "type": "integer"
+            },
+            "donationRefundCents": {
+              "type": "integer"
+            },
+            "netProfitCents": {
+              "type": "integer"
+            }
+          }
+        },
+        "daily": {
+          "type": "array",
+          "description": "One row per day with activity, in integer cents",
+          "items": {
+            "type": "object",
+            "properties": {
+              "date": {
+                "type": "string",
+                "description": "Day (YYYY-MM-DD)"
+              },
+              "revenueCents": {
+                "type": "integer"
+              },
+              "programRevenueCents": {
+                "type": "integer"
+              },
+              "vendorCostCents": {
+                "type": "integer"
+              },
+              "cardFeeCents": {
+                "type": "integer"
+              },
+              "orderCount": {
+                "type": "integer"
+              },
+              "donationCents": {
+                "type": "integer"
+              },
+              "netProfitCents": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "title": "Get Reconciliation Summary (Admin)"
+    }
+  },
+  {
+    "name": "get_sales_stats",
+    "title": "Get Sales Stats (Admin)",
+    "description": "ADMIN: Returns the lunch sales for one day: order count, revenue in integer cents with the currency field, items sold, distinct students, the top items (up to 20) and sales by class. Covers a single day only - there is no date range. Defaults to today. Requires pac_cordinator, pac_member, or lunch_cordinator role. Read-only.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "school_slug": {
+          "type": "string",
+          "description": "School slug (defaults to the active school)"
+        },
+        "date": {
+          "type": "string",
+          "description": "Day as YYYY-MM-DD (defaults to today)"
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "description": "Reported day (YYYY-MM-DD)"
+        },
+        "currency": {
+          "type": "string",
+          "description": "ISO currency code for every *Cents field (CAD, USD or MXN)"
+        },
+        "totalOrders": {
+          "type": "integer"
+        },
+        "totalRevenueCents": {
+          "type": "integer"
+        },
+        "itemsSold": {
+          "type": "integer",
+          "description": "Total quantity of items sold"
+        },
+        "studentCount": {
+          "type": "integer"
+        },
+        "itemBreakdown": {
+          "type": "array",
+          "description": "Top items by quantity (up to 20)",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": ["string", "null"]
+              },
+              "restaurant": {
+                "type": ["string", "null"]
+              },
+              "quantity": {
+                "type": "integer"
+              },
+              "revenueCents": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "classBreakdown": {
+          "type": "array",
+          "description": "Orders and revenue per class, most orders first",
+          "items": {
+            "type": "object",
+            "properties": {
+              "className": {
+                "type": ["string", "null"]
+              },
+              "orderCount": {
+                "type": "integer"
+              },
+              "revenueCents": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "title": "Get Sales Stats (Admin)"
+    }
+  },
+  {
+    "name": "get_meal_counts",
+    "title": "Get Meal Counts (Admin)",
+    "description": "ADMIN: Returns the lunch meal counts for one day: how many of each menu item each restaurant served. Each row has restaurantName, menuItemName and totalQuantity - the same fields as the web meal-counts report, sorted by restaurant then item name. Requires a date (YYYY-MM-DD). Requires pac_cordinator role. Read-only.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "school_slug": {
+          "type": "string",
+          "description": "School slug (defaults to the active school)"
+        },
+        "date": {
+          "type": "string",
+          "description": "Day as YYYY-MM-DD (required)"
+        }
+      },
+      "required": ["date"],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "description": "Reported day (YYYY-MM-DD)"
+        },
+        "items": {
+          "type": "array",
+          "description": "Menu-item totals for the day, sorted by restaurant then item name",
+          "items": {
+            "type": "object",
+            "properties": {
+              "restaurantName": {
+                "type": "string",
+                "description": "Restaurant that served the item"
+              },
+              "menuItemName": {
+                "type": "string",
+                "description": "Menu item name"
+              },
+              "totalQuantity": {
+                "type": "integer",
+                "description": "Total quantity served"
+              }
+            }
+          }
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "title": "Get Meal Counts (Admin)"
+    }
+  },
+  {
     "name": "list_school_restaurants",
     "title": "List School Restaurants (Admin)",
     "description": "ADMIN: Lists the active restaurants attached to a school (defaults to the active school). Inactive restaurants are not returned. The restaurant_id values returned are required by list_restaurant_menu_items, create_restaurant_menu_item, update_restaurant_menu_item, archive_restaurant_menu_item, and schedule_lunch_menu_item. Requires pac_cordinator, pac_member, or lunch_cordinator role.",
@@ -3402,6 +4519,7 @@
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
+      "idempotentHint": true,
       "openWorldHint": false,
       "title": "List School Restaurants (Admin)"
     }
@@ -3428,6 +4546,12 @@
         "tax_percent": {
           "type": "number",
           "description": "Sales tax percentage applied to orders (e.g. 5 for 5%)"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["name"],
@@ -3449,6 +4573,133 @@
       "idempotentHint": false,
       "openWorldHint": false,
       "title": "Create School Restaurant (Admin)"
+    }
+  },
+  {
+    "name": "draft_announcement",
+    "title": "Draft Announcement (Admin)",
+    "description": "ADMIN: Drafts a school announcement for families and returns the stored preview and approval_url. Only school news - no ads or sales pitches. Nothing is sent by this call: a PAC coordinator must approve the draft in the Paxaver panel, and only that approval sends it. Show the user the exact message, translations, audience and schedule and get their confirmation before calling. Check the result with get_operation_status. Requires pac_cordinator or pac_member role. WRITE - confirm with the user. Collect each required input one at a time and confirm the details with the user before calling.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "school_slug": {
+          "type": "string",
+          "description": "School slug - defaults to the active school"
+        },
+        "audience": {
+          "type": "string",
+          "enum": ["all_families", "grade_division", "event_registrants", "volunteers"],
+          "description": "Who receives it"
+        },
+        "grade_or_division": {
+          "type": "string",
+          "description": "Required when audience is grade_division: the grade or division name"
+        },
+        "event_id": {
+          "type": "string",
+          "description": "Required when audience is event_registrants: event ID from list_school_events"
+        },
+        "message": {
+          "type": "string",
+          "description": "Announcement text, in the language the PAC wrote it"
+        },
+        "translations": {
+          "type": "array",
+          "maxItems": 8,
+          "description": "Optional translations, up to 8. A family gets its own language when one is written, otherwise the source message with a language label. Machine translation is not used.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "language": {
+                "type": "string",
+                "description": "Language code, e.g. fr"
+              },
+              "message": {
+                "type": "string",
+                "description": "Translated announcement text"
+              }
+            },
+            "required": ["language", "message"],
+            "additionalProperties": false
+          }
+        },
+        "schedule": {
+          "type": "string",
+          "description": "Optional ISO 8601 date-time to send at. Approval is still required."
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
+        }
+      },
+      "required": ["audience", "message"],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "operation_id": {
+          "type": "string",
+          "description": "Draft ID - pass to get_operation_status"
+        },
+        "status": {
+          "type": "string",
+          "description": "pending_approval until a PAC coordinator approves it in Paxaver"
+        },
+        "preview": {
+          "type": "object",
+          "description": "The stored draft exactly as it will be sent"
+        },
+        "approval_url": {
+          "type": "string",
+          "description": "Paxaver panel link where a coordinator approves the draft"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "title": "Draft Announcement (Admin)"
+    }
+  },
+  {
+    "name": "get_operation_status",
+    "title": "Get Operation Status (Admin)",
+    "description": "ADMIN: Reports the state of an announcement draft from draft_announcement: pending_approval, sent or declined. Read-only. Requires pac_cordinator or pac_member role. Use the operation_id from draft_announcement.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "operation_id": {
+          "type": "string",
+          "description": "Draft ID from draft_announcement"
+        }
+      },
+      "required": ["operation_id"],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "operation_id": {
+          "type": "string",
+          "description": "Draft ID"
+        },
+        "status": {
+          "type": "string",
+          "description": "pending_approval, sent or declined"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "title": "Get Operation Status (Admin)"
     }
   },
   {
@@ -3516,6 +4767,7 @@
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
+      "idempotentHint": true,
       "openWorldHint": false,
       "title": "List Restaurant Menu Items (Admin)"
     }
@@ -3557,6 +4809,12 @@
         "calories": {
           "type": "integer",
           "description": "Calorie count"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["restaurant_id", "name"],
@@ -3625,6 +4883,12 @@
         "price_cents": {
           "type": "integer",
           "description": "Sale price in cents (e.g. 550 = $5.50)"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["restaurant_id", "menu_item_id"],
@@ -3662,6 +4926,12 @@
         "menu_item_id": {
           "type": "string",
           "description": "Menu item ID - from list_restaurant_menu_items"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["restaurant_id", "menu_item_id"],
@@ -3711,6 +4981,12 @@
         "available_qty": {
           "type": "integer",
           "description": "Maximum portions for the day; omit for unlimited"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
         }
       },
       "required": ["restaurant_id", "menu_item_id", "menu_date"],

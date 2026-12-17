@@ -113,6 +113,14 @@ describe('child assistant credential', () => {
     expect(backendCalls.some((c) => c.includes('/api/lunch/orders/draft'))).toBe(false);
   });
 
+  it('refuses get_quick_picks before it reaches the backend', async () => {
+    const res = await callTool('get_quick_picks', {}, CHILD_TOKEN);
+    const err = await toolFailure(res);
+    expect(err.code).toBe('FORBIDDEN');
+    expect(err.message).toMatch(/read-only child assistant/i);
+    expect(backendCalls.some((c) => c.includes('/quick-picks'))).toBe(false);
+  });
+
   it('refuses a write tool reached through a legacy alias', async () => {
     const res = await callTool('finalize_order', { order_id: 'draft-1' }, CHILD_TOKEN);
     const err = await toolFailure(res);
@@ -247,6 +255,10 @@ describe('ASSISTANT_PAYMENTS_DISABLED', () => {
 });
 
 describe('guided-flow elicitation', () => {
+  // States are signed with INTERNAL_SERVICE_SECRET only (#5086); TEST_ENV
+  // has none, so the elicitation round-trips run under this env.
+  const ENV = { ...TEST_ENV, INTERNAL_SERVICE_SECRET: 'test-internal-secret' };
+
   it('returns -32602 for a missing required arg without elicitation support', async () => {
     const res = await callTool('pay_lunch_order_draft', {});
     const err = await rpcError(res);
@@ -254,8 +266,36 @@ describe('guided-flow elicitation', () => {
     expect(err.message).toContain('order_id');
   });
 
-  it('returns input_required when the client declares form elicitation', async () => {
+  it('without INTERNAL_SERVICE_SECRET the missing-args flow fails closed (#5086)', async () => {
     const res = await callTool('pay_lunch_order_draft', {}, FULL_TOKEN, { _meta: ELICIT_META });
+    const json = (await res.json()) as { result?: { resultType?: string }; error?: { code: number } };
+    expect(json.result?.resultType).not.toBe('input_required');
+    expect(json.error?.code).toBe(-32602);
+  });
+
+  it('a missing-args state signed with the caller token is refused (#5086)', async () => {
+    const forged = await signStateWithKey(
+      { v: 1, u: 'user-full', t: 'pay_lunch_order_draft', f: ['order_id'], exp: Date.now() + 60000 },
+      FULL_TOKEN,
+    );
+    const res = await callTool(
+      'pay_lunch_order_draft',
+      {},
+      FULL_TOKEN,
+      {
+        requestState: forged,
+        inputResponses: { tool_args: { action: 'accept', content: { order_id: 'draft-9' } } },
+      },
+      ENV,
+    );
+    const err = await rpcError(res);
+    expect(err.code).toBe(-32602);
+    expect(err.message).toContain('order_id');
+    expect(backendCalls.some((c) => c.includes('/finalize'))).toBe(false);
+  });
+
+  it('returns input_required when the client declares form elicitation', async () => {
+    const res = await callTool('pay_lunch_order_draft', {}, FULL_TOKEN, { _meta: ELICIT_META }, ENV);
     const json = (await res.json()) as {
       result?: {
         resultType?: string;
@@ -278,9 +318,13 @@ describe('guided-flow elicitation', () => {
   });
 
   it('an empty elicitation capability object also counts as form support', async () => {
-    const res = await callTool('pay_lunch_order_draft', {}, FULL_TOKEN, {
-      _meta: { 'io.modelcontextprotocol/clientCapabilities': { elicitation: {} } },
-    });
+    const res = await callTool(
+      'pay_lunch_order_draft',
+      {},
+      FULL_TOKEN,
+      { _meta: { 'io.modelcontextprotocol/clientCapabilities': { elicitation: {} } } },
+      ENV,
+    );
     const json = (await res.json()) as { result?: { resultType?: string } };
     expect(json.result?.resultType).toBe('input_required');
   });
@@ -294,16 +338,22 @@ describe('guided-flow elicitation', () => {
   });
 
   it('a retry with accepted inputResponses completes the call', async () => {
-    const first = await callTool('pay_lunch_order_draft', {}, FULL_TOKEN, { _meta: ELICIT_META });
+    const first = await callTool('pay_lunch_order_draft', {}, FULL_TOKEN, { _meta: ELICIT_META }, ENV);
     const firstJson = (await first.json()) as { result?: { requestState?: string } };
     const requestState = firstJson.result?.requestState;
     expect(requestState).toBeTruthy();
 
-    const res = await callTool('pay_lunch_order_draft', {}, FULL_TOKEN, {
-      _meta: ELICIT_META,
-      requestState,
-      inputResponses: { tool_args: { action: 'accept', content: { order_id: 'draft-9' } } },
-    });
+    const res = await callTool(
+      'pay_lunch_order_draft',
+      {},
+      FULL_TOKEN,
+      {
+        _meta: ELICIT_META,
+        requestState,
+        inputResponses: { tool_args: { action: 'accept', content: { order_id: 'draft-9' } } },
+      },
+      ENV,
+    );
     expect(res.status).toBe(200);
     expect(backendCalls).toContain('POST /api/lunch/orders/draft-9/finalize');
   });
@@ -320,13 +370,19 @@ describe('guided-flow elicitation', () => {
   });
 
   it('a declined elicitation falls back to -32602', async () => {
-    const first = await callTool('pay_lunch_order_draft', {}, FULL_TOKEN, { _meta: ELICIT_META });
+    const first = await callTool('pay_lunch_order_draft', {}, FULL_TOKEN, { _meta: ELICIT_META }, ENV);
     const firstJson = (await first.json()) as { result?: { requestState?: string } };
-    const res = await callTool('pay_lunch_order_draft', {}, FULL_TOKEN, {
-      _meta: ELICIT_META,
-      requestState: firstJson.result?.requestState,
-      inputResponses: { tool_args: { action: 'decline' } },
-    });
+    const res = await callTool(
+      'pay_lunch_order_draft',
+      {},
+      FULL_TOKEN,
+      {
+        _meta: ELICIT_META,
+        requestState: firstJson.result?.requestState,
+        inputResponses: { tool_args: { action: 'decline' } },
+      },
+      ENV,
+    );
     const err = await rpcError(res);
     expect(err.code).toBe(-32602);
     expect(err.message).toContain('order_id');
@@ -889,5 +945,298 @@ describe('paid program registration confirmation (#4634)', () => {
     );
     expect((await toolFailure(res)).code).toBe('UPSTREAM_UNAVAILABLE');
     expect(registered()).toBe(0);
+  });
+});
+
+describe('paid campaign donation confirmation (#5105)', () => {
+  interface DonationCall {
+    method: string;
+    path: string;
+    body: Record<string, unknown> | undefined;
+    idempotencyKey: string | null;
+  }
+  const donationCalls: DonationCall[] = [];
+
+  beforeEach(() => {
+    donationCalls.length = 0;
+  });
+
+  // camp-1 is the active campaign; POST /api/donations answers the real
+  // 201 {success, data:{donationId, amountCents}} shape.
+  const donationBackend = {
+    async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+      const req = typeof request === 'string' ? new Request(request, init) : request;
+      const url = new URL(req.url);
+      if (req.method === 'GET' && url.pathname === '/api/fundraising') {
+        backendCalls.push(`${req.method} ${url.pathname}`);
+        return Response.json({
+          data: [
+            {
+              id: 'camp-1',
+              name: 'Spring Gala',
+              description: null,
+              goalCents: 50000,
+              raisedCents: 0,
+              startDate: null,
+              endDate: null,
+            },
+          ],
+        });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/donations') {
+        let body: Record<string, unknown> | undefined;
+        try {
+          body = (await req.clone().json()) as Record<string, unknown>;
+        } catch {
+          body = undefined;
+        }
+        donationCalls.push({
+          method: req.method,
+          path: url.pathname,
+          body,
+          idempotencyKey: req.headers.get('Idempotency-Key'),
+        });
+        return Response.json(
+          { success: true, data: { donationId: 'don-1', amountCents: body?.amount_cents ?? 0 } },
+          { status: 201 },
+        );
+      }
+      return mockBackend.fetch(req);
+    },
+  };
+  const ENV = {
+    ...TEST_ENV,
+    INTERNAL_SERVICE_SECRET: 'test-internal-secret',
+    PAXAVER_API_CA: donationBackend,
+    PAXAVER_API_US: donationBackend,
+  };
+  const NO_SECRET_ENV = { ...TEST_ENV, PAXAVER_API_CA: donationBackend, PAXAVER_API_US: donationBackend };
+  const donationArgs = { campaign_id: 'camp-1', amount_cents: 2500 };
+  const donated = () => donationCalls.filter((c) => c.path === '/api/donations').length;
+
+  type InputRequired = {
+    result?: {
+      resultType?: string;
+      requestState?: string;
+      inputRequests?: Record<string, { params: { mode: string; message: string; requestedSchema: unknown } }>;
+    };
+  };
+
+  async function askConfirmation(
+    args: Record<string, unknown> = donationArgs,
+    env: Record<string, unknown> = ENV,
+  ): Promise<string> {
+    const res = await callTool('donate_to_campaign', args, FULL_TOKEN, { _meta: ELICIT_META }, env);
+    const json = (await res.json()) as InputRequired;
+    expect(json.result?.resultType).toBe('input_required');
+    return json.result?.requestState ?? '';
+  }
+
+  it('an amount below the 100-cent floor is refused before any backend call', async () => {
+    for (const amount_cents of [0, 50, 99.5, '2500']) {
+      const res = await callTool('donate_to_campaign', { ...donationArgs, amount_cents }, FULL_TOKEN, {}, ENV);
+      expect((await rpcError(res)).code).toBe(-32602);
+    }
+    expect(backendCalls.some((c) => c.includes('/api/donations') || c.includes('/api/fundraising'))).toBe(false);
+    expect(donated()).toBe(0);
+  });
+
+  it('a donation without form elicitation fails closed, no debit', async () => {
+    const res = await callTool('donate_to_campaign', donationArgs, FULL_TOKEN, {}, ENV);
+    const err = await rpcError(res);
+    expect(err.code).toBe(-32602);
+    expect(err.message).toContain('Paxaver app');
+    expect(donated()).toBe(0);
+  });
+
+  it('a donation asks for confirmation of the amount and campaign, no debit yet', async () => {
+    const res = await callTool('donate_to_campaign', donationArgs, FULL_TOKEN, { _meta: ELICIT_META }, ENV);
+    const json = (await res.json()) as InputRequired;
+    expect(json.result?.resultType).toBe('input_required');
+    const req = json.result?.inputRequests?.confirm_charge;
+    expect(req?.params.mode).toBe('form');
+    expect(req?.params.message).toContain('25.00');
+    expect(req?.params.message).toContain('Spring Gala');
+    expect(req?.params.message).toContain('1 donation');
+    expect(req?.params.requestedSchema).toMatchObject({ required: ['confirm'] });
+    expect(donated()).toBe(0);
+  });
+
+  it('an accepted confirmation donates once with the snake_case body and an idempotency key', async () => {
+    const requestState = await askConfirmation();
+    const res = await callTool(
+      'donate_to_campaign',
+      donationArgs,
+      FULL_TOKEN,
+      {
+        _meta: ELICIT_META,
+        requestState,
+        inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
+      },
+      ENV,
+    );
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as { result?: { resultType?: string; structuredContent?: unknown } };
+    expect(json.result?.resultType).toBe('complete');
+    expect(json.result?.structuredContent).toEqual({ donationId: 'don-1', amountCents: 2500 });
+    expect(donated()).toBe(1);
+    const call = donationCalls.at(-1);
+    expect(call?.body).toEqual({ school_slug: 'test-school', campaign_id: 'camp-1', amount_cents: 2500 });
+    expect(call?.idempotencyKey).toMatch(/^mcp-donate_to_campaign-[0-9a-f]{64}$/);
+  });
+
+  it.each([
+    ['a declined confirmation', { confirm_charge: { action: 'decline' } }],
+    ['an accept without confirm: true', { confirm_charge: { action: 'accept', content: { confirm: false } } }],
+    ['a retry with no response', undefined],
+  ])('%s does not donate', async (_label, inputResponses) => {
+    const requestState = await askConfirmation();
+    const res = await callTool(
+      'donate_to_campaign',
+      donationArgs,
+      FULL_TOKEN,
+      { _meta: ELICIT_META, requestState, inputResponses },
+      ENV,
+    );
+    expect((await rpcError(res)).code).toBe(-32602);
+    expect(donated()).toBe(0);
+  });
+
+  it('a confirmation for another amount does not donate', async () => {
+    const requestState = await askConfirmation();
+    const res = await callTool(
+      'donate_to_campaign',
+      { ...donationArgs, amount_cents: 3000 },
+      FULL_TOKEN,
+      {
+        _meta: ELICIT_META,
+        requestState,
+        inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
+      },
+      ENV,
+    );
+    expect((await rpcError(res)).code).toBe(-32602);
+    expect(donated()).toBe(0);
+  });
+
+  it('a confirmation for another campaign does not donate', async () => {
+    const requestState = await askConfirmation();
+    const res = await callTool(
+      'donate_to_campaign',
+      { ...donationArgs, campaign_id: 'camp-2' },
+      FULL_TOKEN,
+      {
+        _meta: ELICIT_META,
+        requestState,
+        inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
+      },
+      ENV,
+    );
+    expect((await rpcError(res)).code).toBe(-32602);
+    expect(donated()).toBe(0);
+  });
+
+  it('a forged confirmation state does not donate', async () => {
+    const res = await callTool(
+      'donate_to_campaign',
+      donationArgs,
+      FULL_TOKEN,
+      {
+        _meta: ELICIT_META,
+        requestState: 'forged.payload.signature',
+        inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
+      },
+      ENV,
+    );
+    expect((await rpcError(res)).code).toBe(-32602);
+    expect(donated()).toBe(0);
+  });
+
+  it('without INTERNAL_SERVICE_SECRET no confirmation is issued and nothing donates (#4737)', async () => {
+    const res = await callTool('donate_to_campaign', donationArgs, FULL_TOKEN, { _meta: ELICIT_META }, NO_SECRET_ENV);
+    const err = await rpcError(res);
+    expect(err.code).toBe(-32602);
+    expect(err.message).toContain('Paxaver app');
+    expect(donated()).toBe(0);
+  });
+
+  it('a child credential cannot donate', async () => {
+    const res = await callTool('donate_to_campaign', donationArgs, CHILD_TOKEN, {}, ENV);
+    const err = await toolFailure(res);
+    expect(err.code).toBe('FORBIDDEN');
+    expect(err.message).toMatch(/read-only child assistant/i);
+    expect(donated()).toBe(0);
+    expect(backendCalls.some((c) => c.includes('/api/donations'))).toBe(false);
+  });
+
+  it('an insufficient balance maps to the regional top-up page', async () => {
+    const poorBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        if (new URL(req.url).pathname === '/api/donations') {
+          return Response.json(
+            { success: false, error: { code: 'INSUFFICIENT_BALANCE', message: 'Insufficient balance for donation' } },
+            { status: 409 },
+          );
+        }
+        return donationBackend.fetch(req);
+      },
+    };
+    const env = { ...ENV, PAXAVER_API_CA: poorBackend, PAXAVER_API_US: poorBackend };
+    const requestState = await askConfirmation(donationArgs, env);
+    const res = await callTool(
+      'donate_to_campaign',
+      donationArgs,
+      FULL_TOKEN,
+      {
+        _meta: ELICIT_META,
+        requestState,
+        inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
+      },
+      env,
+    );
+    const err = await toolFailure(res);
+    expect(err.code).toBe('INSUFFICIENT_FUNDS');
+    expect(err.message).toContain('Insufficient wallet balance');
+    expect(err.message).toContain('/wallet/top-up');
+  });
+
+  it('ASSISTANT_PAYMENTS_DISABLED relays the backend message', async () => {
+    const disabledBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        if (new URL(req.url).pathname === '/api/donations') {
+          return Response.json(
+            {
+              success: false,
+              error: {
+                code: 'ASSISTANT_PAYMENTS_DISABLED',
+                message:
+                  'Assistant wallet payments are turned off for this account. Turn them on in the account AI page.',
+                details: {},
+              },
+            },
+            { status: 403 },
+          );
+        }
+        return donationBackend.fetch(req);
+      },
+    };
+    const env = { ...ENV, PAXAVER_API_CA: disabledBackend, PAXAVER_API_US: disabledBackend };
+    const requestState = await askConfirmation(donationArgs, env);
+    const res = await callTool(
+      'donate_to_campaign',
+      donationArgs,
+      FULL_TOKEN,
+      {
+        _meta: ELICIT_META,
+        requestState,
+        inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
+      },
+      env,
+    );
+    const err = await toolFailure(res);
+    expect(err.code).toBe('ASSISTANT_PAYMENTS_DISABLED');
+    expect(err.message).toContain('Assistant wallet payments are turned off');
   });
 });

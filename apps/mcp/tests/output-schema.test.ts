@@ -73,6 +73,10 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
     ],
   ],
   [
+    /^\/api\/notifications$/,
+    [{ id: 'notification-1', category: 'shift_reminder', title: 'Fixture', body: '', status: 'sent' }],
+  ],
+  [
     /^\/api\/events\/tickets\/mine$/,
     [
       {
@@ -108,6 +112,46 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
         eventId: 'event-1',
         eventName: 'Fixture event',
         eventLocation: null,
+      },
+    ],
+  ],
+  // Staff volunteer list and coordinator requests (admin routes added on
+  // main); rows carry the SELECT columns the routes return.
+  [
+    /^\/api\/volunteers\/signups$/,
+    [
+      {
+        id: 'signup-1',
+        shiftId: 'shift-1',
+        userId: 'user-x',
+        status: 'signed_up',
+        notes: 'internal note',
+        checkedInAt: null,
+        createdAt: '2026-11-01T10:00:00Z',
+        shiftTitle: 'Fixture shift',
+        shiftDate: '2026-11-05',
+        startTime: '08:00',
+        endTime: '10:00',
+        volunteerName: 'Ada Fixture',
+      },
+    ],
+  ],
+  [
+    /^\/api\/volunteers\/requests$/,
+    [
+      {
+        id: 'req-1',
+        userId: 'user-x',
+        userTenantId: 'user-ca',
+        eventId: 'event-1',
+        eventName: 'Fixture event',
+        status: 'pending',
+        createdAt: '2026-11-01T10:00:00Z',
+        shiftTitle: 'Fixture shift',
+        shiftDate: '2026-11-05',
+        startTime: '08:00',
+        endTime: '10:00',
+        volunteerName: 'Ada Fixture',
       },
     ],
   ],
@@ -211,9 +255,85 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
       },
     ],
   ],
+  // list_pending_approvals: the backend returns success(approvals) — a
+  // {success:true, data:[...]} envelope the adapter wraps under `approvals`.
+  [
+    /^\/api\/wallet\/schools\/[^/]+\/wallet\/approvals$/,
+    [
+      {
+        id: 'ap-1',
+        transactionType: 'cash_in',
+        amountCents: 5000,
+        description: 'Fixture cash-in',
+        status: 'pending',
+        requestedAt: '2026-11-01T10:00:00Z',
+        requesterName: 'Ada Fixture',
+        targetName: 'Sam Fixture',
+        requesterIsCaller: false,
+        targetIsCaller: false,
+        callerIsItemTarget: false,
+        itemCount: 1,
+        items: [{ amountCents: 5000, note: null, targetName: 'Sam Fixture' }],
+        treasurerConfirmed: false,
+        coordinatorConfirmed: false,
+        treasurerConfirmerName: null,
+        coordinatorConfirmerName: null,
+        requestedByUserId: 'user-hidden-1',
+        targetUserId: 'user-hidden-2',
+      },
+    ],
+  ],
   [
     /^\/api\/schools\/[^/]+\/restaurants$/,
     [{ restaurantId: 'restaurant-1', name: 'Fixture kitchen', description: null, isActive: 1, logoUrl: null }],
+  ],
+  [
+    /^\/api\/schools\/[^/]+\/reconciliation$/,
+    {
+      month: '2026-11',
+      daily: [
+        {
+          date: '2026-11-02',
+          revenueCents: 1250,
+          programRevenueCents: 0,
+          vendorCostCents: 400,
+          cardFeeCents: 40,
+          orderCount: 2,
+          donationCents: 0,
+          netProfitCents: 810,
+        },
+      ],
+      totals: {
+        revenueCents: 1250,
+        programRevenueCents: 0,
+        refundCents: 0,
+        vendorCostCents: 400,
+        cardFeeCents: 40,
+        platformFeeCents: 0,
+        donationCents: 0,
+        donationRefundCents: 0,
+        netProfitCents: 810,
+      },
+    },
+  ],
+  [
+    /^\/api\/schools\/[^/]+\/sales-stats$/,
+    {
+      date: '2026-11-02',
+      totalOrders: 2,
+      totalRevenueCents: 1250,
+      itemsSold: 3,
+      studentCount: 2,
+      itemBreakdown: [{ name: 'Fixture pizza', restaurant: 'Fixture kitchen', quantity: 3, revenueCents: 1250 }],
+      classBreakdown: [{ className: null, orderCount: 2, revenueCents: 1250 }],
+    },
+  ],
+  [
+    /^\/api\/exports\/meal-counts$/,
+    {
+      date: '2026-11-02',
+      items: [{ restaurantName: 'Fixture kitchen', menuItemName: 'Fixture pizza', totalQuantity: 3 }],
+    },
   ],
   [
     /^\/api\/fundraising$/,
@@ -374,6 +494,10 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
   ],
 ];
 
+// GET /api/confirmations/:id answers the caller's own confirmation status
+// (#5363); the adapter forwards the data envelope as-is.
+const CONFIRMATION_STATUS = { status: 'pending', expiresAt: '2026-11-02T10:05:00Z' };
+
 // Wallet history is an envelope: the adapter reads `data.transactions`.
 const WALLET_TRANSACTIONS = {
   transactions: [
@@ -414,6 +538,9 @@ const fixtureBackend = {
           schoolName: 'Test School',
         },
       });
+    }
+    if (req.method === 'GET' && /^\/api\/confirmations\/[^/]+$/.test(url.pathname)) {
+      return Response.json({ data: CONFIRMATION_STATUS });
     }
     // A free event: register_for_event reads the price before it registers
     // (#3805), and a free event needs no charge confirmation. The shape
@@ -597,6 +724,15 @@ const fixtureBackend = {
     if (req.method === 'POST' && /^\/api\/schools\/[^/]+\/menu\/daily$/.test(url.pathname)) {
       return Response.json({ data: { id: 'daily-1' } });
     }
+    // donate_to_campaign always debits, so it only completes after the
+    // confirmation round-trip its dedicated test performs (#5105).
+    if (req.method === 'POST' && url.pathname === '/api/donations') {
+      const body = (await req
+        .clone()
+        .json()
+        .catch(() => ({}))) as { amount_cents?: number };
+      return Response.json({ data: { donationId: 'don-1', amountCents: body.amount_cents ?? 0 } }, { status: 201 });
+    }
     if (req.method === 'GET') {
       const match = LIST_FIXTURES.find(([pattern]) => pattern.test(url.pathname));
       if (match) return Response.json({ data: match[1] });
@@ -620,7 +756,13 @@ vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
   return innerFetch(input, init);
 });
 
-async function rpc(method: string, params: Json | undefined, id: number, token = FULL_TOKEN): Promise<Json> {
+async function rpc(
+  method: string,
+  params: Json | undefined,
+  id: number,
+  token = FULL_TOKEN,
+  env: Record<string, unknown> = ENV,
+): Promise<Json> {
   const res = await request(
     app,
     'https://mcp.paxaver.test/mcp',
@@ -629,7 +771,7 @@ async function rpc(method: string, params: Json | undefined, id: number, token =
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({ jsonrpc: '2.0', id, method, params }),
     },
-    ENV,
+    env,
   );
   expect(res.status).toBe(200);
   return (await res.json()) as Json;
@@ -649,6 +791,7 @@ function sampleArgs(tool: ToolEntry): Json {
 function sampleValue(schema: Json): unknown {
   const enumValues = schema.enum as unknown[] | undefined;
   if (enumValues) return enumValues.find((v) => v !== null) ?? null;
+  if (schema.format === 'date') return '2026-01-05';
   const type = Array.isArray(schema.type) ? schema.type.find((t) => t !== 'null') : schema.type;
   switch (type) {
     case 'integer':
@@ -677,7 +820,12 @@ describe('tool outputSchema contract', () => {
     expect(tools.filter((t) => t.outputSchema).length).toBeGreaterThan(0);
   });
 
-  const withOutput = tools.filter((t): t is ToolEntry & { outputSchema: Json } => t.outputSchema !== undefined);
+  // donate_to_campaign always charges the wallet, so a single tools/call
+  // can never complete — it needs the confirmation round-trip covered by
+  // its dedicated test below.
+  const withOutput = tools.filter(
+    (t): t is ToolEntry & { outputSchema: Json } => t.outputSchema !== undefined && t.name !== 'donate_to_campaign',
+  );
 
   it.each(withOutput.map((t) => [t.name, t] as const))(
     '%s returns structuredContent that is an object matching its outputSchema',
@@ -705,12 +853,45 @@ describe('tool outputSchema contract', () => {
     expect(structured.balanceFormatted).toBe('$12.50');
   });
 
+  it('donate_to_campaign returns structuredContent matching its outputSchema after the confirmed call', async () => {
+    const tool = tools.find((t) => t.name === 'donate_to_campaign');
+    expect(tool?.outputSchema).toBeDefined();
+    const validate = ajv.compile(tool!.outputSchema!);
+    const env = { ...ENV, INTERNAL_SERVICE_SECRET: 'test-internal-secret' };
+    const meta = { _meta: { 'io.modelcontextprotocol/clientCapabilities': { elicitation: { form: {} } } } };
+    const args = { campaign_id: 'camp-1', amount_cents: 500 };
+
+    const first = await rpc('tools/call', { name: 'donate_to_campaign', arguments: args, ...meta }, 2, FULL_TOKEN, env);
+    const requestState = (first.result as { requestState?: string } | undefined)?.requestState;
+    expect(requestState).toBeTruthy();
+
+    const json = await rpc(
+      'tools/call',
+      {
+        name: 'donate_to_campaign',
+        arguments: args,
+        ...meta,
+        requestState,
+        inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
+      },
+      3,
+      FULL_TOKEN,
+      env,
+    );
+    expect(json.error, JSON.stringify(json.error)).toBeUndefined();
+    const structured = (json.result as { structuredContent?: unknown }).structuredContent;
+    expect(Array.isArray(structured)).toBe(false);
+    expect(validate(structured), JSON.stringify(validate.errors)).toBe(true);
+  });
+
   it('list tools wrap their rows under the array property their schema declares', async () => {
     const cases: Array<[string, Json, string]> = [
       ['list_my_lunch_orders', {}, 'orders'],
       ['list_school_events', {}, 'events'],
       ['list_my_event_registrations', {}, 'tickets'],
       ['list_my_volunteer_signups', {}, 'signups'],
+      ['list_shift_signups', {}, 'signups'],
+      ['list_volunteer_requests', {}, 'requests'],
       ['list_school_restaurants', { school_slug: 'test-school' }, 'restaurants'],
       ['list_restaurant_menu_items', { restaurant_id: 'restaurant-1' }, 'items'],
       ['list_fundraising_campaigns', {}, 'campaigns'],

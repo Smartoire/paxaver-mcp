@@ -16,6 +16,7 @@ import { ALL_TOOLS } from '../schemas.js';
 import type { Env, AppVariables } from '../env.js';
 import type { RpcId } from './shared.js';
 import { InvalidParamsError } from './shared.js';
+import { cleanUntrustedText } from '../lib/untrusted.js';
 
 export interface ElicitationContext {
   /** Client declared form-mode elicitation in _meta clientCapabilities. */
@@ -82,21 +83,26 @@ function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-/** Sign a state payload with the server key (unsigned when no key is set). */
-async function signState(payload: Record<string, unknown>, ctx: AppVariables, env: Env): Promise<string> {
+/**
+ * Sign a state payload with the server key. States are HMAC-signed with
+ * INTERNAL_SERVICE_SECRET only — never with the caller's token, which the
+ * client controls (#5086). Without the secret the payload goes out
+ * unsigned; verifyState refuses it, so the flow fails closed.
+ */
+async function signState(payload: Record<string, unknown>, env: Env): Promise<string> {
   const payloadB64 = b64urlEncode(JSON.stringify(payload));
-  const key = env.INTERNAL_SERVICE_SECRET ?? ctx.userToken ?? '';
+  const key = env.INTERNAL_SERVICE_SECRET;
   const signature = key ? await hmacSha256(key, payloadB64) : '';
   return signature ? `${payloadB64}.${signature}` : payloadB64;
 }
 
 /** The payload of a state this server signed, or null (forged, malformed, no key). */
-async function verifyState(state: unknown, ctx: AppVariables, env: Env): Promise<Record<string, unknown> | null> {
+async function verifyState(state: unknown, env: Env): Promise<Record<string, unknown> | null> {
   if (typeof state !== 'string' || !state) return null;
   const dot = state.lastIndexOf('.');
   const payloadB64 = dot > 0 ? state.slice(0, dot) : state;
   const signature = dot > 0 ? state.slice(dot + 1) : '';
-  const key = env.INTERNAL_SERVICE_SECRET ?? ctx.userToken ?? '';
+  const key = env.INTERNAL_SERVICE_SECRET;
   if (!key) return null;
   const expected = await hmacSha256(key, payloadB64);
   if (!timingSafeEqual(signature, expected)) return null;
@@ -150,6 +156,10 @@ export async function buildInputRequired(
   env: Env,
   elicitation: ElicitationContext,
 ): Promise<Response | null> {
+  // Without the server secret no state can be signed or verified — fail
+  // closed to the plain -32602 rather than issue a round-trip that can
+  // never complete.
+  if (!env.INTERNAL_SERVICE_SECRET) return null;
   if (!elicitation.form || !allElicitable(toolName, missing)) return null;
 
   const properties: Record<string, unknown> = {};
@@ -160,7 +170,6 @@ export async function buildInputRequired(
 
   const requestState = await signState(
     { v: 1, u: ctx.userId, t: toolName, f: missing, exp: Date.now() + STATE_TTL_MS },
-    ctx,
     env,
   );
 
@@ -197,7 +206,7 @@ export async function applyElicitedArgs(
   env: Env,
   elicitation: ElicitationContext,
 ): Promise<boolean> {
-  const parsed = await verifyState(elicitation.requestState, ctx, env);
+  const parsed = await verifyState(elicitation.requestState, env);
   if (
     !parsed ||
     parsed.v !== 1 ||
@@ -234,11 +243,11 @@ const PAID_STATE_KIND = 'paid_registration';
 
 export interface PaidRegistration {
   /** Charging tool — the confirmation state is bound to it. */
-  tool: 'register_for_event' | 'register_for_program';
-  /** Priced item id (event or program). */
+  tool: 'register_for_event' | 'register_for_program' | 'donate_to_campaign';
+  /** Priced item id (event, program or campaign). */
   itemId: string;
   itemName: string;
-  /** Singular unit noun for the confirmation text ('ticket', 'registration'). */
+  /** Singular unit noun for the confirmation text ('ticket', 'registration', 'donation'). */
   unit: string;
   quantity: number;
   totalCents: number;
@@ -247,8 +256,9 @@ export interface PaidRegistration {
 }
 
 /**
- * Server-side confirmation gate for a paid registration (#3805 events,
- * #4634 programs). The requiresConfirmation flag in tools/list is
+ * Server-side confirmation gate for a wallet charge (#3805 events,
+ * #4634 programs, #5105 campaign donations). The requiresConfirmation
+ * flag in tools/list is
  * advisory, so text that reaches the model (for example an event
  * description or a program name) could otherwise make it charge the
  * wallet without the user. Before the charge, the user must accept a
@@ -268,15 +278,14 @@ export async function confirmPaidRegistration(
   env: Env,
   elicitation: ElicitationContext,
 ): Promise<Response | null> {
-  // Paid states must be signed with the server-only secret — the
-  // userToken fallback would let the client mint its own confirmation
-  // (#4737). Without it there is no safe key, so fail closed; the
-  // fallback stays for the missing-arguments flow.
+  // Paid states must be signed with the server-only secret — a key the
+  // client controls would let it mint its own confirmation (#4737,
+  // #5086). Without it there is no safe key, so fail closed.
   if (!env.INTERNAL_SERVICE_SECRET) {
-    throw new InvalidParamsError('Paid registration cannot be confirmed on this server. Register in the Paxaver app.');
+    throw new InvalidParamsError('This charge cannot be confirmed on this server. Finish it in the Paxaver app.');
   }
   const state = elicitation.requestState;
-  const parsed = await verifyState(state, ctx, env);
+  const parsed = await verifyState(state, env);
   // A state of another kind (the missing-args flow) is not a confirmation.
   const isPaidState = parsed?.k === PAID_STATE_KIND;
 
@@ -297,7 +306,7 @@ export async function confirmPaidRegistration(
       parsed.exp < Date.now()
     ) {
       throw new InvalidParamsError(
-        `The charge confirmation expired or does not match this registration. Call ${reg.tool} again.`,
+        `The charge confirmation expired or does not match this charge. Call ${reg.tool} again.`,
       );
     }
     const responses = elicitation.inputResponses;
@@ -307,12 +316,12 @@ export async function confirmPaidRegistration(
     const content =
       result.content && typeof result.content === 'object' ? (result.content as Record<string, unknown>) : {};
     if (result.action === 'accept' && content.confirm === true) return null;
-    throw new InvalidParamsError('The user did not confirm the charge. Nothing was registered.');
+    throw new InvalidParamsError('The user did not confirm the charge. Nothing was charged.');
   }
 
   if (!elicitation.form) {
     throw new InvalidParamsError(
-      'Paid registration needs the user to confirm the charge in the client, and this client cannot show the confirmation form. Register in the Paxaver app.',
+      'This charge needs the user to confirm the total in the client, and this client cannot show the confirmation form. Finish it in the Paxaver app.',
     );
   }
 
@@ -328,12 +337,13 @@ export async function confirmPaidRegistration(
       s: reg.studentId,
       exp: Date.now() + STATE_TTL_MS,
     },
-    ctx,
     env,
   );
   const total = (reg.totalCents / 100).toFixed(2);
   const unitWord = reg.quantity === 1 ? reg.unit : `${reg.unit}s`;
-  const name = reg.itemName.slice(0, 200);
+  // The item name is school-entered free text — strip invisible and
+  // bidi characters before it reaches the confirmation message (#5379).
+  const name = cleanUntrustedText(reg.itemName).slice(0, 200);
   return Response.json({
     jsonrpc: '2.0',
     id,
@@ -362,4 +372,242 @@ export async function confirmPaidRegistration(
       requestState,
     },
   });
+}
+
+// ─── Backend confirmation relay (#5086) ─────────────────────────
+//
+// The backend can answer a mutating call with HTTP 202 and a
+// confirmation_required body: the operation is parked server-side and
+// waits for the user's decision. The MCP relays that decision — it
+// never confirms by itself. The pending id lives only inside the
+// signed requestState, never in tool-result text the model could
+// replay; the backend enforces single use, expiry and the amount.
+
+/** Key under which the backend-confirmation answer arrives in inputResponses. */
+const CONFIRM_PENDING_KEY = 'confirm_pending';
+const BACKEND_CONFIRM_KIND = 'backend_confirmation';
+
+export interface BackendConfirmation {
+  /** Server-side pending id — relayed to /api/confirmations/:id/*. */
+  pendingId: string;
+  /** Backend-built summary (amount, item, audience) shown to the user. */
+  summary: string;
+  expiresAt: string | null;
+}
+
+const CONFIRMATION_MARKERS = new Set(['confirmation_required', 'CONFIRMATION_REQUIRED']);
+const PENDING_ID_KEYS = ['pendingId', 'pending_id', 'confirmationId', 'confirmation_id', 'id'];
+const SUMMARY_KEYS = ['summary', 'message', 'description', 'text'];
+const EXPIRY_KEYS = ['expiresAt', 'expires_at', 'expiry', 'expires'];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function markedConfirmation(obj: Record<string, unknown>): boolean {
+  return (
+    obj.confirmationRequired === true ||
+    obj.confirmation_required === true ||
+    CONFIRMATION_MARKERS.has(String(obj.code ?? '')) ||
+    CONFIRMATION_MARKERS.has(String(obj.type ?? '')) ||
+    CONFIRMATION_MARKERS.has(String(obj.status ?? ''))
+  );
+}
+
+function firstString(sources: Record<string, unknown>[], keys: string[]): string | undefined {
+  for (const src of sources) {
+    for (const key of keys) {
+      const value = src[key];
+      if (typeof value === 'string' && value) return value;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Find the confirmation_required payload in a 202 response body. The
+ * backend envelope can carry it at the top level, under `data`, or as
+ * an error object with `details`; every shape is checked so a contract
+ * detail does not silently disable the gate.
+ */
+export function parseBackendConfirmation(data: unknown): BackendConfirmation | null {
+  if (!isRecord(data)) return null;
+  const candidates: Record<string, unknown>[] = [data];
+  for (const key of ['data', 'error'] as const) {
+    const inner = data[key];
+    if (isRecord(inner)) {
+      candidates.push(inner);
+      if (isRecord(inner.details)) candidates.push(inner.details);
+    }
+  }
+  for (const candidate of candidates) {
+    if (!markedConfirmation(candidate)) continue;
+    // Field lookup reads the candidate and one `details` level down.
+    const sources = [candidate];
+    if (isRecord(candidate.details)) sources.push(candidate.details);
+    const pendingId = firstString(sources, PENDING_ID_KEYS);
+    if (!pendingId) continue;
+    return {
+      pendingId,
+      summary: (firstString(sources, SUMMARY_KEYS) ?? '').slice(0, 500),
+      expiresAt: firstString(sources, EXPIRY_KEYS) ?? null,
+    };
+  }
+  return null;
+}
+
+function completeResult(id: RpcId, payload: Record<string, unknown>, untrustedPaths: string[] = []): Response {
+  const result: Record<string, unknown> = {
+    resultType: 'complete',
+    content: [{ type: 'text', text: JSON.stringify(payload) }],
+    structuredContent: payload,
+  };
+  if (untrustedPaths.length > 0) {
+    result._meta = { 'io.paxaver/untrustedFields': untrustedPaths };
+  }
+  return Response.json({ jsonrpc: '2.0', id, result });
+}
+
+/**
+ * The InputRequiredResult that asks the user to confirm a backend
+ * pending operation, or null when the server has no signing secret
+ * (the state could never be verified — fail closed).
+ */
+export async function backendConfirmationInputRequired(
+  id: RpcId,
+  pendingId: string,
+  summary: string,
+  toolName: string,
+  ctx: AppVariables,
+  env: Env,
+): Promise<Response | null> {
+  if (!env.INTERNAL_SERVICE_SECRET) return null;
+  const cleanSummary = cleanUntrustedText(summary);
+  const requestState = await signState(
+    {
+      v: 1,
+      k: BACKEND_CONFIRM_KIND,
+      u: ctx.userId,
+      t: toolName,
+      p: pendingId,
+      m: cleanSummary.slice(0, 500),
+      exp: Date.now() + STATE_TTL_MS,
+    },
+    env,
+  );
+  const message = cleanSummary || 'Paxaver needs the user to confirm this action before it runs.';
+  return Response.json({
+    jsonrpc: '2.0',
+    id,
+    result: {
+      resultType: 'input_required',
+      inputRequests: {
+        [CONFIRM_PENDING_KEY]: {
+          method: 'elicitation/create',
+          params: {
+            mode: 'form',
+            message,
+            requestedSchema: {
+              type: 'object',
+              properties: {
+                confirm: {
+                  type: 'boolean',
+                  title: 'Confirm this action',
+                  description: message,
+                },
+              },
+              required: ['confirm'],
+            },
+          },
+        },
+      },
+      requestState,
+    },
+  });
+}
+
+/**
+ * Turn a backend 202 confirmation_required into the client response.
+ * Form-elicitation clients get an in-chat confirmation bound to the
+ * pending id; every other client — and a server without the signing
+ * secret — gets a complete result that sends the user to approve in
+ * the Paxaver app. Neither path completes the operation without the
+ * user.
+ */
+export async function buildBackendConfirmation(
+  id: RpcId,
+  conf: BackendConfirmation,
+  toolName: string,
+  ctx: AppVariables,
+  env: Env,
+  elicitation: ElicitationContext,
+): Promise<Response> {
+  if (elicitation.form) {
+    const inputRequired = await backendConfirmationInputRequired(id, conf.pendingId, conf.summary, toolName, ctx, env);
+    if (inputRequired) return inputRequired;
+  }
+  // The backend summary can embed school-entered names — strip invisible
+  // and bidi characters and mark the field as untrusted (#5379).
+  const summary = cleanUntrustedText(conf.summary);
+  const payload: Record<string, unknown> = {
+    status: 'confirmation_required',
+    pendingId: conf.pendingId,
+    summary: summary || null,
+    expiresAt: conf.expiresAt,
+    approval: 'paxaver_app',
+    message:
+      'This action is waiting for the user to approve it in the Paxaver app. ' +
+      'Ask the user to approve it there; the action completes only after that approval.',
+  };
+  return completeResult(id, payload, summary ? ['summary'] : []);
+}
+
+export interface PendingBackendConfirmation {
+  pendingId: string;
+  summary: string;
+  action: 'confirm' | 'decline' | 'pending';
+}
+
+/**
+ * Read a backend-confirmation retry: the requestState must be one this
+ * server minted for this user and tool inside its TTL. Returns null
+ * for absent, forged or other-kind states so the call flows on
+ * normally; a valid state with no decisive answer reports 'pending'
+ * so the caller can re-issue the elicitation.
+ */
+export async function pendingBackendConfirmation(
+  elicitation: ElicitationContext,
+  ctx: AppVariables,
+  env: Env,
+  toolName: string,
+): Promise<PendingBackendConfirmation | null> {
+  const parsed = await verifyState(elicitation.requestState, env);
+  if (!parsed || parsed.k !== BACKEND_CONFIRM_KIND) return null;
+  if (
+    parsed.v !== 1 ||
+    parsed.u !== ctx.userId ||
+    parsed.t !== toolName ||
+    typeof parsed.p !== 'string' ||
+    !parsed.p ||
+    typeof parsed.exp !== 'number' ||
+    parsed.exp < Date.now()
+  ) {
+    return null;
+  }
+  const summary = typeof parsed.m === 'string' ? parsed.m : '';
+  const responses = elicitation.inputResponses;
+  const entry =
+    responses && typeof responses === 'object'
+      ? (responses as Record<string, unknown>)[CONFIRM_PENDING_KEY]
+      : undefined;
+  const result = entry && typeof entry === 'object' ? (entry as Record<string, unknown>) : {};
+  const content =
+    result.content && typeof result.content === 'object' ? (result.content as Record<string, unknown>) : {};
+  if (result.action === 'accept' && content.confirm === true) {
+    return { pendingId: parsed.p, summary, action: 'confirm' };
+  }
+  if (result.action === 'decline' || result.action === 'cancel') {
+    return { pendingId: parsed.p, summary, action: 'decline' };
+  }
+  return { pendingId: parsed.p, summary, action: 'pending' };
 }

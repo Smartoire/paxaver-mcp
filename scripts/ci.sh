@@ -176,4 +176,13 @@ else
   }
   kill -- -"$DEV_PGID" 2>/dev/null || true
   trap - EXIT
+
+  # MCP protocol conformance (official @modelcontextprotocol/conformance
+  # suite) against a second local `wrangler dev` with ANONYMOUS_DISCOVERY=1.
+  # Auth-required scenarios are baselined in conformance/expected-failures.yaml.
+  echo "==> conformance"
+  pnpm conformance || {
+    cat wrangler-dev.log
+    exit 1
+  }
 fi
