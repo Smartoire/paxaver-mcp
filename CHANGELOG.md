@@ -83,6 +83,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The backend-confirmation relay now sends a deterministic
+  `Idempotency-Key` (`mcp-confirm-<id>` / `mcp-cancel-<id>`) on the confirm
+  and cancel calls, as the backend requires on every non-GET tool-token
+  write. A failed cancel is surfaced as an error instead of being
+  swallowed (#5371).
 - Corrected public capability copy: the connector registers for school events,
   reads fundraising campaign progress, and lets school staff view lunch orders.
   It does not register for fundraising events or manage daily orders. The server
