@@ -295,9 +295,9 @@ describe('tool → backend contract', () => {
     expect(c?.query.get('date')).toBe('2026-11-02');
   });
 
-  it('get_meal_counts hits /api/exports/meal-counts.json with date and schoolSlug', async () => {
+  it('get_meal_counts hits /api/exports/meal-counts with date and schoolSlug', async () => {
     const c = await callTool('get_meal_counts', { date: '2026-11-02' });
-    expect(`${c?.method} ${c?.path}`).toBe('GET /api/exports/meal-counts.json');
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/exports/meal-counts');
     expect(c?.query.get('date')).toBe('2026-11-02');
     expect(c?.query.get('schoolSlug')).toBe('test-school');
   });

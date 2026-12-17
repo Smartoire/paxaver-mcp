@@ -1005,7 +1005,7 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
   // report tools.
   get_meal_counts: {
     method: 'GET',
-    path: '/api/exports/meal-counts.json',
+    path: '/api/exports/meal-counts',
     required: ['date'],
     query: (args) => ({ date: String(args.date) }),
   },
