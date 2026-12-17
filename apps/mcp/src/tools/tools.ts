@@ -1001,13 +1001,25 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
     after: (result, _args, ctx) => addCurrency(result, ctx.country),
   },
   // Meal counts reads the backend's JSON export; `date` is required there.
-  // The role-gated schoolSlug query is injected by handleTool, like the other
-  // report tools.
+  // The route answers a bare array of rows, so the after hook wraps them
+  // under `items` and stamps the reported day to match the declared
+  // object outputSchema. The role-gated schoolSlug query is injected by
+  // handleTool, like the other report tools.
   get_meal_counts: {
     method: 'GET',
-    path: '/api/exports/meal-counts.json',
+    path: '/api/exports/meal-counts',
     required: ['date'],
     query: (args) => ({ date: String(args.date) }),
+    after: (result, args) => {
+      wrapListBody('items', result);
+      if (!result.ok || !result.data || typeof result.data !== 'object') return;
+      const body = result.data as Record<string, unknown>;
+      const inner =
+        body.data && typeof body.data === 'object' && !Array.isArray(body.data)
+          ? (body.data as Record<string, unknown>)
+          : body;
+      inner.date = String(args.date);
+    },
   },
 
   // Restaurant

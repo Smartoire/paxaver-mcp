@@ -238,7 +238,7 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
     },
   ],
   [
-    /^\/api\/exports\/meal-counts\.json$/,
+    /^\/api\/exports\/meal-counts$/,
     {
       date: '2026-11-02',
       items: [{ restaurantName: 'Fixture kitchen', menuItemName: 'Fixture pizza', totalQuantity: 3 }],
