@@ -60,7 +60,18 @@
           },
           "description": "Role codes the user holds at the active school"
         }
-      }
+      },
+      "required": [
+        "firstName",
+        "assistantMode",
+        "assistantWalletSpend",
+        "email",
+        "region",
+        "environment",
+        "schoolSlug",
+        "schoolName",
+        "students"
+      ]
     },
     "annotations": {
       "readOnlyHint": true,
@@ -94,7 +105,8 @@
           "type": "string",
           "description": "Outcome and what the client does next, in plain words"
         }
-      }
+      },
+      "required": ["signedOut", "account", "message"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -132,7 +144,8 @@
           "type": "string",
           "description": "Regional Paxaver wallet top-up page - hand this URL to the user when funds are low. Topping up happens on the Paxaver site, never through this tool"
         }
-      }
+      },
+      "required": ["balanceCents", "balanceFormatted"]
     },
     "annotations": {
       "readOnlyHint": true,
@@ -264,7 +277,22 @@
                 "type": "string",
                 "description": "ISO currency code (CAD, USD, or MXN)"
               }
-            }
+            },
+            "required": [
+              "id",
+              "type",
+              "amountCents",
+              "balanceBeforeCents",
+              "balanceAfterCents",
+              "description",
+              "paymentMethod",
+              "status",
+              "createdAt",
+              "updatedAt",
+              "schoolSlug",
+              "schoolName",
+              "currency"
+            ]
           },
           "description": "Transactions matching the filters, newest first"
         },
@@ -284,7 +312,8 @@
           "type": "string",
           "description": "Regional Paxaver wallet top-up page - hand this URL to the user when they ask to add funds. Topping up happens on the Paxaver site, never through this tool"
         }
-      }
+      },
+      "required": ["transactions", "nextCursor", "hasMore", "topUpUrl"]
     },
     "annotations": {
       "readOnlyHint": true,
@@ -535,26 +564,25 @@
                 "type": "string",
                 "description": "Order status"
               },
-              "itemTotalCents": {
+              "totalCents": {
                 "type": "integer",
-                "description": "Item total in cents"
+                "description": "Order total in cents"
               },
-              "items": {
-                "type": "array",
-                "items": {
-                  "type": "object"
-                },
-                "description": "Ordered line items"
+              "menuItemName": {
+                "type": ["string", "null"],
+                "description": "Name of the ordered menu item"
               },
               "createdAt": {
                 "type": "string",
                 "description": "ISO timestamp the order was placed"
               }
-            }
+            },
+            "required": ["id", "studentId", "menuDate", "status", "createdAt"]
           },
           "description": "Orders matching the filters"
         }
-      }
+      },
+      "required": ["orders"]
     },
     "annotations": {
       "readOnlyHint": true,
@@ -748,7 +776,29 @@
               "dailySortOrder": {
                 "type": "integer"
               }
-            }
+            },
+            "required": [
+              "id",
+              "menuItemId",
+              "name",
+              "description",
+              "imageUrl",
+              "calories",
+              "restaurantName",
+              "priceCents",
+              "availableQty",
+              "dietaryTags",
+              "choiceGroups",
+              "isCombo",
+              "combo",
+              "itemType",
+              "toppings",
+              "isItemAvailable",
+              "orderDeadlineUtc",
+              "notes",
+              "sortOrder",
+              "dailySortOrder"
+            ]
           },
           "description": "Items orderable on the requested date (date queries and the default today)"
         },
@@ -770,7 +820,8 @@
             "orderingPaused": {
               "type": "boolean"
             }
-          }
+          },
+          "required": ["minLeadDays", "minDate", "maxDate", "orderingPaused"]
         },
         "calendar": {
           "type": "object",
@@ -816,17 +867,30 @@
                     "orderDeadlineUtc": {
                       "type": ["string", "null"]
                     }
-                  }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "itemType",
+                    "priceCents",
+                    "restaurantName",
+                    "orderable",
+                    "orderableReason",
+                    "availableQty",
+                    "orderDeadlineUtc"
+                  ]
                 }
               }
-            }
+            },
+            "required": ["restaurantId", "items"]
           }
         },
         "closedDays": {
           "type": "object",
           "description": "Month queries only: map of YYYY-MM-DD to the reason the school is closed"
         }
-      }
+      },
+      "required": ["orderingWindow"]
     },
     "annotations": {
       "readOnlyHint": true,
@@ -976,38 +1040,16 @@
     "outputSchema": {
       "type": "object",
       "properties": {
-        "id": {
+        "orderId": {
           "type": "string",
-          "description": "Draft order ID - pass to pay_lunch_order_draft"
-        },
-        "studentId": {
-          "type": "string",
-          "description": "Student the order is for"
-        },
-        "schoolSlug": {
-          "type": "string",
-          "description": "School the order was placed at"
-        },
-        "menuDate": {
-          "type": "string",
-          "description": "Date the lunch is served, YYYY-MM-DD"
-        },
-        "status": {
-          "type": "string",
-          "description": "Order status (draft)"
+          "description": "Draft order ID - pass to pay_lunch_order_draft as order_id"
         },
         "itemTotalCents": {
           "type": "integer",
           "description": "Item total in cents - charged on finalize"
-        },
-        "items": {
-          "type": "array",
-          "items": {
-            "type": "object"
-          },
-          "description": "Draft line items"
         }
-      }
+      },
+      "required": ["orderId", "itemTotalCents"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -1062,7 +1104,8 @@
           "type": "integer",
           "description": "PAC donation added, in cents"
         }
-      }
+      },
+      "required": ["orderId", "status", "itemTotalCents"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -1157,7 +1200,8 @@
           "type": "string",
           "description": "Order status (draft)"
         }
-      }
+      },
+      "required": ["orderId", "status"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -1199,7 +1243,8 @@
           "type": "string",
           "description": "Order status (discarded)"
         }
-      }
+      },
+      "required": ["orderId", "status"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -1241,13 +1286,9 @@
           "type": "string",
           "description": "Order status (cancelled)"
         },
-        "refundCents": {
-          "type": "integer",
-          "description": "Amount refunded to the wallet, in cents"
-        },
-        "balanceCents": {
-          "type": ["number", "null"],
-          "description": "Wallet balance after the refund, in cents"
+        "orderId": {
+          "type": "string",
+          "description": "Cancelled order ID"
         }
       }
     },
@@ -1428,11 +1469,13 @@
                 "type": "boolean",
                 "description": "Whether registration is closed"
               }
-            }
+            },
+            "required": ["id", "name", "eventDate", "startsAt", "endsAt", "location", "isClosed"]
           },
           "description": "Upcoming events matching the date range"
         }
-      }
+      },
+      "required": ["events"]
     },
     "annotations": {
       "readOnlyHint": true,
@@ -1561,7 +1604,8 @@
                 "type": "string",
                 "description": "Shift status (open, filled, closed)"
               }
-            }
+            },
+            "required": ["id", "title", "description", "shiftDate", "startTime", "endTime", "slots", "filled", "status"]
           },
           "description": "Volunteer shifts attached to the event; cancelled shifts are excluded"
         },
@@ -1582,11 +1626,29 @@
                 "type": "string",
                 "description": "Signup status"
               }
-            }
+            },
+            "required": ["shiftId", "signupId", "status"]
           },
           "description": "Caller's active signups on this event's shifts; cancelled signups are excluded"
         }
-      }
+      },
+      "required": [
+        "id",
+        "schoolSlug",
+        "name",
+        "description",
+        "eventDate",
+        "startsAt",
+        "endsAt",
+        "location",
+        "maxCapacity",
+        "ticketPriceCents",
+        "status",
+        "sold",
+        "isClosed",
+        "shifts",
+        "mySignups"
+      ]
     },
     "annotations": {
       "readOnlyHint": true,
@@ -1662,7 +1724,8 @@
                 "type": ["string", "null"],
                 "description": "ISO timestamp the ticket was checked in; null until then"
               }
-            }
+            },
+            "required": ["id", "eventId", "firstName", "lastName", "quantity", "status", "checkedInAt"]
           },
           "description": "Attendee tickets for the event, newest first"
         },
@@ -1674,7 +1737,8 @@
           "type": "integer",
           "description": "Page size applied"
         }
-      }
+      },
+      "required": ["attendees", "hasMore", "perPage"]
     },
     "annotations": {
       "readOnlyHint": true,
@@ -1740,9 +1804,12 @@
     "outputSchema": {
       "type": "object",
       "properties": {
-        "id": {
-          "type": "string",
-          "description": "Event ID"
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "IDs of the created events, one per date"
         },
         "name": {
           "type": "string",
@@ -1751,12 +1818,9 @@
         "eventDate": {
           "type": "string",
           "description": "Event date, YYYY-MM-DD"
-        },
-        "status": {
-          "type": "string",
-          "description": "Event status (e.g. active)"
         }
-      }
+      },
+      "required": ["ids", "name", "eventDate"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -1827,23 +1891,16 @@
     "outputSchema": {
       "type": "object",
       "properties": {
-        "id": {
+        "updated": {
+          "type": "boolean",
+          "description": "Whether the event was updated"
+        },
+        "eventId": {
           "type": "string",
           "description": "Event ID"
-        },
-        "name": {
-          "type": "string",
-          "description": "Event name"
-        },
-        "eventDate": {
-          "type": "string",
-          "description": "Event date, YYYY-MM-DD"
-        },
-        "status": {
-          "type": "string",
-          "description": "Event status after the update"
         }
-      }
+      },
+      "required": ["updated", "eventId"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -1877,15 +1934,16 @@
     "outputSchema": {
       "type": "object",
       "properties": {
-        "id": {
+        "cancelled": {
+          "type": "boolean",
+          "description": "Whether the event was cancelled"
+        },
+        "eventId": {
           "type": "string",
           "description": "Event ID"
-        },
-        "status": {
-          "type": "string",
-          "description": "Event status (cancelled)"
         }
-      }
+      },
+      "required": ["cancelled", "eventId"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -1931,7 +1989,8 @@
           "type": "string",
           "description": "Ticket status ('checked_in')"
         }
-      }
+      },
+      "required": ["id", "status"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -1991,8 +2050,13 @@
         "status": {
           "type": "string",
           "description": "Registration status"
+        },
+        "totalCents": {
+          "type": "integer",
+          "description": "Total charged for the registration, in cents (0 for a free event)"
         }
-      }
+      },
+      "required": ["id", "eventId", "quantity", "status", "totalCents"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -2039,9 +2103,26 @@
       "properties": {
         "tickets": {
           "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "eventId",
+              "quantity",
+              "totalCents",
+              "status",
+              "createdAt",
+              "eventName",
+              "eventDate",
+              "startsAt",
+              "endsAt",
+              "location"
+            ]
+          },
           "description": "Caller's event tickets at the active school"
         }
-      }
+      },
+      "required": ["tickets"]
     },
     "annotations": {
       "readOnlyHint": true,
@@ -2083,7 +2164,8 @@
           "type": "string",
           "description": "Ticket status (cancelled)"
         }
-      }
+      },
+      "required": ["id", "status"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -2107,9 +2189,28 @@
       "properties": {
         "signups": {
           "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "shiftId",
+              "status",
+              "notes",
+              "checkedInAt",
+              "createdAt",
+              "shiftTitle",
+              "shiftDate",
+              "startTime",
+              "endTime",
+              "eventId",
+              "eventName",
+              "eventLocation"
+            ]
+          },
           "description": "Caller's active volunteer signups"
         }
-      }
+      },
+      "required": ["signups"]
     },
     "annotations": {
       "readOnlyHint": true,
@@ -2151,7 +2252,8 @@
           "type": "string",
           "description": "Signup status (cancelled)"
         }
-      }
+      },
+      "required": ["id", "status"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -2197,7 +2299,8 @@
           "type": "string",
           "description": "Signup status"
         }
-      }
+      },
+      "required": ["id", "shiftId", "status"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -2292,7 +2395,8 @@
           "type": "string",
           "description": "Shift status ('open')"
         }
-      }
+      },
+      "required": ["id", "schoolSlug", "title", "shiftDate", "startTime", "endTime", "slots", "status"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -2612,7 +2716,8 @@
                 "type": "string",
                 "description": "Booth status (active, closed)"
               }
-            }
+            },
+            "required": ["id", "name", "sortOrder", "status"]
           },
           "description": "Contribution booths on the event"
         },
@@ -2657,7 +2762,18 @@
                 "type": "string",
                 "description": "Item status (open, filled, closed)"
               }
-            }
+            },
+            "required": [
+              "id",
+              "boothId",
+              "name",
+              "description",
+              "unit",
+              "quantityNeeded",
+              "pledgedQty",
+              "sortOrder",
+              "status"
+            ]
           },
           "description": "Contribution items on the event, in display order"
         },
@@ -2694,11 +2810,13 @@
                 "type": "string",
                 "description": "When the pledge was last changed"
               }
-            }
+            },
+            "required": ["id", "itemId", "quantity", "note", "status", "createdAt", "updatedAt"]
           },
           "description": "Caller's own active pledges on this event"
         }
-      }
+      },
+      "required": ["booths", "items", "myPledges"]
     },
     "annotations": {
       "readOnlyHint": true,
@@ -2751,7 +2869,8 @@
                 "type": "string",
                 "description": "Booth status (active, closed, cancelled)"
               }
-            }
+            },
+            "required": ["id", "name", "sortOrder", "status"]
           },
           "description": "Contribution booths on the event, including cancelled ones"
         },
@@ -2833,15 +2952,29 @@
                       "type": "string",
                       "description": "When the pledge was last changed"
                     }
-                  }
+                  },
+                  "required": ["id", "itemId", "quantity", "note", "status", "pledgerName", "createdAt", "updatedAt"]
                 },
                 "description": "Active pledges on this item"
               }
-            }
+            },
+            "required": [
+              "id",
+              "boothId",
+              "name",
+              "description",
+              "unit",
+              "quantityNeeded",
+              "pledgedQty",
+              "sortOrder",
+              "status",
+              "pledges"
+            ]
           },
           "description": "Contribution items on the event, including cancelled ones"
         }
-      }
+      },
+      "required": ["booths", "items"]
     },
     "annotations": {
       "readOnlyHint": true,
@@ -2913,7 +3046,8 @@
           "type": "string",
           "description": "Pledge status (pledged)"
         }
-      }
+      },
+      "required": ["id", "itemId", "eventId", "quantity", "status"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -2963,7 +3097,8 @@
           "type": "string",
           "description": "Pledge status (cancelled)"
         }
-      }
+      },
+      "required": ["id", "status"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -3067,7 +3202,19 @@
           "type": "string",
           "description": "Item status ('open')"
         }
-      }
+      },
+      "required": [
+        "id",
+        "eventId",
+        "boothId",
+        "name",
+        "description",
+        "unit",
+        "quantityNeeded",
+        "pledgedQty",
+        "sortOrder",
+        "status"
+      ]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -3148,7 +3295,8 @@
           "type": "string",
           "description": "Updated item ID"
         }
-      }
+      },
+      "required": ["updated", "itemId"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -3215,7 +3363,8 @@
           "type": "string",
           "description": "Booth status ('active')"
         }
-      }
+      },
+      "required": ["id", "eventId", "name", "sortOrder", "status"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -3279,7 +3428,8 @@
           "type": "string",
           "description": "Updated booth ID"
         }
-      }
+      },
+      "required": ["updated", "boothId"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -3347,11 +3497,23 @@
                 "type": "integer",
                 "description": "Activities in the meet"
               }
-            }
+            },
+            "required": [
+              "id",
+              "name",
+              "status",
+              "eventId",
+              "publishedAt",
+              "createdAt",
+              "teamCount",
+              "participantCount",
+              "activityCount"
+            ]
           },
           "description": "Sports meets for the school, newest first"
         }
-      }
+      },
+      "required": ["meets"]
     },
     "annotations": {
       "readOnlyHint": true,
@@ -3403,6 +3565,7 @@
               "description": "Linked school event ID"
             }
           },
+          "required": ["id", "name", "status", "eventId"],
           "description": "The sports meet"
         },
         "teams": {
@@ -3426,7 +3589,8 @@
                 "type": "integer",
                 "description": "Total points across all activities"
               }
-            }
+            },
+            "required": ["id", "name", "kind", "pointsTotal"]
           },
           "description": "Teams in the meet with their points totals"
         },
@@ -3508,6 +3672,7 @@
                           "description": "Entrant name per the caller's access - null when masked"
                         }
                       },
+                      "required": ["id", "studentId", "teamId", "bibNumber", "isGuest", "displayName"],
                       "description": "The entrant; null for team-level results"
                     },
                     "team": {
@@ -3524,15 +3689,18 @@
                       },
                       "description": "Team the result belongs to; null for participant-only results"
                     }
-                  }
+                  },
+                  "required": ["id", "place", "scoreValue", "points", "participant", "team"]
                 },
                 "description": "Results recorded for this activity"
               }
-            }
+            },
+            "required": ["id", "name", "type", "scoring", "startsAt", "venue", "results"]
           },
           "description": "Activities in the meet, each with its recorded results"
         }
-      }
+      },
+      "required": ["meet", "teams", "activities"]
     },
     "annotations": {
       "readOnlyHint": true,
@@ -3609,11 +3777,24 @@
                 "type": "integer",
                 "description": "Registrations already counted against capacity"
               }
-            }
+            },
+            "required": [
+              "id",
+              "schoolSlug",
+              "name",
+              "description",
+              "programType",
+              "startDate",
+              "endDate",
+              "priceCents",
+              "capacity",
+              "enrolled"
+            ]
           },
           "description": "Active programs at the school"
         }
-      }
+      },
+      "required": ["programs"]
     },
     "annotations": {
       "readOnlyHint": true,
@@ -3692,7 +3873,8 @@
           "type": ["string", "null"],
           "description": "Stripe Checkout URL for a card payment - present it to the user to complete payment; absent for wallet and free registrations"
         }
-      }
+      },
+      "required": ["id", "programId", "status", "amountCents", "paymentStatus", "paymentMethod"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -3776,11 +3958,26 @@
                 "type": "string",
                 "description": "ISO timestamp the registration was created"
               }
-            }
+            },
+            "required": [
+              "id",
+              "programId",
+              "programName",
+              "studentId",
+              "studentName",
+              "status",
+              "amountCents",
+              "paymentStatus",
+              "paymentMethod",
+              "paidAt",
+              "notes",
+              "createdAt"
+            ]
           },
           "description": "Registrations at the school, newest first"
         }
-      }
+      },
+      "required": ["registrations"]
     },
     "annotations": {
       "readOnlyHint": true,
@@ -3840,7 +4037,8 @@
           },
           "description": "Waitlisted registration automatically promoted to the freed seat, if any"
         }
-      }
+      },
+      "required": ["id", "status"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -3886,7 +4084,8 @@
           "type": "string",
           "description": "Registration status ('registered')"
         }
-      }
+      },
+      "required": ["id", "status"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -3950,11 +4149,13 @@
                 "type": ["string", "null"],
                 "description": "Campaign end date, YYYY-MM-DD"
               }
-            }
+            },
+            "required": ["id", "name", "description", "goalCents", "raisedCents", "percent", "startDate", "endDate"]
           },
           "description": "Active fundraising campaigns at the school, newest first"
         }
-      }
+      },
+      "required": ["campaigns"]
     },
     "annotations": {
       "readOnlyHint": true,
@@ -4307,11 +4508,13 @@
                 "type": ["string", "null"],
                 "description": "Restaurant logo URL"
               }
-            }
+            },
+            "required": ["id", "name", "description", "isActive", "logoUrl"]
           },
           "description": "Active restaurants attached to the school (inactive ones are excluded)"
         }
-      }
+      },
+      "required": ["restaurants"]
     },
     "annotations": {
       "readOnlyHint": true,
@@ -4360,16 +4563,9 @@
         "id": {
           "type": "string",
           "description": "Restaurant ID"
-        },
-        "name": {
-          "type": "string",
-          "description": "Restaurant name"
-        },
-        "isActive": {
-          "type": "boolean",
-          "description": "Whether the restaurant is active"
         }
-      }
+      },
+      "required": ["id"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -4541,10 +4737,6 @@
                 "type": ["string", "null"],
                 "description": "Item description"
               },
-              "priceCents": {
-                "type": "integer",
-                "description": "Sale price in cents"
-              },
               "costCents": {
                 "type": ["integer", "null"],
                 "description": "Kitchen cost in cents"
@@ -4552,10 +4744,6 @@
               "isActive": {
                 "type": "boolean",
                 "description": "Whether the item is on the restaurant menu"
-              },
-              "isAvailable": {
-                "type": "boolean",
-                "description": "Whether the item can currently be ordered"
               },
               "calories": {
                 "type": ["integer", "null"],
@@ -4568,11 +4756,13 @@
                 },
                 "description": "Ingredient list, as accepted by create_restaurant_menu_item"
               }
-            }
+            },
+            "required": ["id", "name", "description", "costCents", "isActive", "calories", "ingredients"]
           },
           "description": "Full catalog items, including inactive and unavailable"
         }
-      }
+      },
+      "required": ["items"]
     },
     "annotations": {
       "readOnlyHint": true,
@@ -4636,20 +4826,9 @@
         "id": {
           "type": "string",
           "description": "Menu item ID"
-        },
-        "name": {
-          "type": "string",
-          "description": "Item name"
-        },
-        "priceCents": {
-          "type": "integer",
-          "description": "Sale price in cents"
-        },
-        "isActive": {
-          "type": "boolean",
-          "description": "Whether the item is on the restaurant menu"
         }
-      }
+      },
+      "required": ["id"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -4718,27 +4897,12 @@
     "outputSchema": {
       "type": "object",
       "properties": {
-        "id": {
-          "type": "string",
-          "description": "Menu item ID"
-        },
-        "name": {
-          "type": "string",
-          "description": "Item name"
-        },
-        "priceCents": {
-          "type": "integer",
-          "description": "Sale price in cents"
-        },
-        "isActive": {
+        "updated": {
           "type": "boolean",
-          "description": "Whether the item is on the restaurant menu"
-        },
-        "isAvailable": {
-          "type": "boolean",
-          "description": "Whether the item can currently be ordered"
+          "description": "Whether the item was updated"
         }
-      }
+      },
+      "required": ["updated"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -4776,15 +4940,12 @@
     "outputSchema": {
       "type": "object",
       "properties": {
-        "id": {
-          "type": "string",
-          "description": "Menu item ID"
-        },
         "deleted": {
           "type": "boolean",
           "description": "Whether the item was soft-deleted"
         }
-      }
+      },
+      "required": ["deleted"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -4838,19 +4999,12 @@
           "type": "string",
           "description": "Daily-menu entry ID"
         },
-        "menuItemId": {
-          "type": "string",
-          "description": "Menu item scheduled"
-        },
-        "menuDate": {
-          "type": "string",
-          "description": "Date the item is orderable, YYYY-MM-DD"
-        },
-        "availableQty": {
-          "type": ["integer", "null"],
-          "description": "Portion cap for the day; null means unlimited"
+        "updated": {
+          "type": "boolean",
+          "description": "True when an existing entry for the date was updated"
         }
-      }
+      },
+      "required": ["id"]
     },
     "annotations": {
       "readOnlyHint": false,

@@ -12,6 +12,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import app from '../src/index.js';
 import { request } from './request.js';
 import { FULL_TOKEN, TEST_ENV, mockBackend } from './jwt-auth.js';
+import { toolErrorOf } from './tool-result.js';
 
 const ELICIT_META = {
   'io.modelcontextprotocol/clientCapabilities': { elicitation: { form: {} } },
@@ -364,8 +365,8 @@ describe('backend confirmation relay (#5086)', () => {
         inputResponses: { confirm_pending: { action: 'decline' } },
       },
     );
-    const json = (await res.json()) as { error?: { code: number; message: string } };
-    expect(json.error?.code).toBe(-32603);
+    const json = await res.json();
+    expect(toolErrorOf(json).code).toBe('INTERNAL_SERVER_ERROR');
     expect(cancelCalls()).toBe(1);
     expect(confirmCalls()).toBe(0);
   });

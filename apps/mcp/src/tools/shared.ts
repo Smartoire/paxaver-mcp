@@ -5,6 +5,7 @@
  * Paxaver backend API request. The MCP server contains NO business logic.
  */
 
+import type { PublicToolErrorCode } from '../lib/errors.js';
 import type { Env, AppVariables } from '../env.js';
 
 export type RpcId = string | number | null;
@@ -33,6 +34,20 @@ export interface ToolHandlerArgs {
  * dispatcher — distinct from backend/internal failures.
  */
 export class InvalidParamsError extends Error {}
+
+/**
+ * A refusal the adapter makes on purpose (role, ownership, unreadable
+ * price): reported as an isError tool result with its public code (#5073),
+ * not as a JSON-RPC protocol error.
+ */
+export class ToolRefusedError extends Error {
+  constructor(
+    readonly code: PublicToolErrorCode,
+    message: string,
+  ) {
+    super(message);
+  }
+}
 
 /**
  * Require that the named args are present and non-empty.

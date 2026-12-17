@@ -18,6 +18,7 @@ export interface ToolDefinition {
   outputSchema?: {
     type: 'object';
     properties: Record<string, unknown>;
+    required?: string[];
   };
   annotations?: {
     readOnlyHint?: boolean;
@@ -104,6 +105,18 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           description: 'Role codes the user holds at the active school',
         },
       },
+      // roles stays optional: the backend /users/me read has no top-level roles key.
+      required: [
+        'firstName',
+        'assistantMode',
+        'assistantWalletSpend',
+        'email',
+        'region',
+        'environment',
+        'schoolSlug',
+        'schoolName',
+        'students',
+      ],
     },
     annotations: {
       readOnlyHint: true,
@@ -135,6 +148,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           description: 'Outcome and what the client does next, in plain words',
         },
       },
+      // Both success branches in sign-out.ts always set these three keys.
+      required: ['signedOut', 'account', 'message'],
     },
     annotations: {
       readOnlyHint: false,
@@ -172,6 +187,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
             'Regional Paxaver wallet top-up page - hand this URL to the user when funds are low. Topping up happens on the Paxaver site, never through this tool',
         },
       },
+      // Always present, null when the user has several currencies (#5073).
+      required: ['balanceCents', 'balanceFormatted'],
     },
     annotations: {
       readOnlyHint: true,
@@ -271,6 +288,22 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               schoolName: { type: ['string', 'null'], description: 'School display name' },
               currency: { type: 'string', description: 'ISO currency code (CAD, USD, or MXN)' },
             },
+            // The backend selects every field for each row (#5073).
+            required: [
+              'id',
+              'type',
+              'amountCents',
+              'balanceBeforeCents',
+              'balanceAfterCents',
+              'description',
+              'paymentMethod',
+              'status',
+              'createdAt',
+              'updatedAt',
+              'schoolSlug',
+              'schoolName',
+              'currency',
+            ],
           },
           description: 'Transactions matching the filters, newest first',
         },
@@ -286,6 +319,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
             'Regional Paxaver wallet top-up page - hand this URL to the user when they ask to add funds. Topping up happens on the Paxaver site, never through this tool',
         },
       },
+      required: ['transactions', 'nextCursor', 'hasMore', 'topUpUrl'],
     },
     annotations: {
       readOnlyHint: true,
@@ -493,26 +527,27 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                 type: 'string',
                 description: 'Order status',
               },
-              itemTotalCents: {
+              totalCents: {
                 type: 'integer',
-                description: 'Item total in cents',
+                description: 'Order total in cents',
               },
-              items: {
-                type: 'array',
-                items: {
-                  type: 'object',
-                },
-                description: 'Ordered line items',
+              menuItemName: {
+                type: ['string', 'null'],
+                description: 'Name of the ordered menu item',
               },
               createdAt: {
                 type: 'string',
                 description: 'ISO timestamp the order was placed',
               },
             },
+            required: ['id', 'studentId', 'menuDate', 'status', 'createdAt'],
           },
           description: 'Orders matching the filters',
         },
       },
+      // The backend SELECT always returns these columns (null when empty), and an empty
+      // list still arrives as orders: [].
+      required: ['orders'],
     },
     annotations: {
       readOnlyHint: true,
@@ -687,6 +722,32 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               sortOrder: { type: 'integer' },
               dailySortOrder: { type: 'integer' },
             },
+            // The backend SELECT and row mapper always set these keys (null
+            // where there is no value); JSON columns inside (choiceGroups,
+            // combo, toppings) stay undeclared-required because stored rows
+            // can predate a field.
+            required: [
+              'id',
+              'menuItemId',
+              'name',
+              'description',
+              'imageUrl',
+              'calories',
+              'restaurantName',
+              'priceCents',
+              'availableQty',
+              'dietaryTags',
+              'choiceGroups',
+              'isCombo',
+              'combo',
+              'itemType',
+              'toppings',
+              'isItemAvailable',
+              'orderDeadlineUtc',
+              'notes',
+              'sortOrder',
+              'dailySortOrder',
+            ],
           },
           description: 'Items orderable on the requested date (date queries and the default today)',
         },
@@ -699,6 +760,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
             maxDate: { type: ['string', 'null'], description: 'Latest orderable date, YYYY-MM-DD' },
             orderingPaused: { type: 'boolean' },
           },
+          // Both the daily and the calendar route build this payload literally.
+          required: ['minLeadDays', 'minDate', 'maxDate', 'orderingPaused'],
         },
         calendar: {
           type: 'object',
@@ -726,9 +789,22 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                     availableQty: { type: ['integer', 'null'] },
                     orderDeadlineUtc: { type: ['string', 'null'] },
                   },
+                  // The calendar route builds each item object literally.
+                  required: [
+                    'id',
+                    'name',
+                    'itemType',
+                    'priceCents',
+                    'restaurantName',
+                    'orderable',
+                    'orderableReason',
+                    'availableQty',
+                    'orderDeadlineUtc',
+                  ],
                 },
               },
             },
+            required: ['restaurantId', 'items'],
           },
         },
         closedDays: {
@@ -736,6 +812,10 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           description: 'Month queries only: map of YYYY-MM-DD to the reason the school is closed',
         },
       },
+      // The daily route returns { items, orderingWindow }; the calendar route
+      // returns { calendar, closedDays, orderingWindow }. Only orderingWindow
+      // is present on both, so it is the only top-level key safe to require.
+      required: ['orderingWindow'],
     },
     annotations: {
       readOnlyHint: true,
@@ -867,38 +947,16 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     outputSchema: {
       type: 'object',
       properties: {
-        id: {
+        orderId: {
           type: 'string',
-          description: 'Draft order ID - pass to pay_lunch_order_draft',
-        },
-        studentId: {
-          type: 'string',
-          description: 'Student the order is for',
-        },
-        schoolSlug: {
-          type: 'string',
-          description: 'School the order was placed at',
-        },
-        menuDate: {
-          type: 'string',
-          description: 'Date the lunch is served, YYYY-MM-DD',
-        },
-        status: {
-          type: 'string',
-          description: 'Order status (draft)',
+          description: 'Draft order ID - pass to pay_lunch_order_draft as order_id',
         },
         itemTotalCents: {
           type: 'integer',
           description: 'Item total in cents - charged on finalize',
         },
-        items: {
-          type: 'array',
-          items: {
-            type: 'object',
-          },
-          description: 'Draft line items',
-        },
       },
+      required: ['orderId', 'itemTotalCents'],
     },
     annotations: {
       readOnlyHint: false,
@@ -946,6 +1004,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           description: 'PAC donation added, in cents',
         },
       },
+      required: ['orderId', 'status', 'itemTotalCents'],
     },
     annotations: {
       readOnlyHint: false,
@@ -1018,6 +1077,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         orderId: { type: 'string', description: 'Updated draft order ID' },
         status: { type: 'string', description: 'Order status (draft)' },
       },
+      required: ['orderId', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -1049,6 +1109,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         orderId: { type: 'string', description: 'Discarded draft order ID' },
         status: { type: 'string', description: 'Order status (discarded)' },
       },
+      required: ['orderId', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -1086,13 +1147,9 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           type: 'string',
           description: 'Order status (cancelled)',
         },
-        refundCents: {
-          type: 'integer',
-          description: 'Amount refunded to the wallet, in cents',
-        },
-        balanceCents: {
-          type: ['number', 'null'],
-          description: 'Wallet balance after the refund, in cents',
+        orderId: {
+          type: 'string',
+          description: 'Cancelled order ID',
         },
       },
     },
@@ -1268,10 +1325,14 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                 description: 'Whether registration is closed',
               },
             },
+            // listActiveEvents selects every one of these columns on both
+            // the current and the legacy events schema.
+            required: ['id', 'name', 'eventDate', 'startsAt', 'endsAt', 'location', 'isClosed'],
           },
           description: 'Upcoming events matching the date range',
         },
       },
+      required: ['events'],
     },
     annotations: {
       readOnlyHint: true,
@@ -1396,6 +1457,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                 description: 'Shift status (open, filled, closed)',
               },
             },
+            required: ['id', 'title', 'description', 'shiftDate', 'startTime', 'endTime', 'slots', 'filled', 'status'],
           },
           description: 'Volunteer shifts attached to the event; cancelled shifts are excluded',
         },
@@ -1417,10 +1479,31 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                 description: 'Signup status',
               },
             },
+            required: ['shiftId', 'signupId', 'status'],
           },
           description: "Caller's active signups on this event's shifts; cancelled signups are excluded",
         },
       },
+      // getEventDetail selects every declared key on both the current and
+      // the legacy events schema — except visibility, which the legacy
+      // fallback omits, so it stays optional.
+      required: [
+        'id',
+        'schoolSlug',
+        'name',
+        'description',
+        'eventDate',
+        'startsAt',
+        'endsAt',
+        'location',
+        'maxCapacity',
+        'ticketPriceCents',
+        'status',
+        'sold',
+        'isClosed',
+        'shifts',
+        'mySignups',
+      ],
     },
     annotations: {
       readOnlyHint: true,
@@ -1470,12 +1553,15 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                 description: 'ISO timestamp the ticket was checked in; null until then',
               },
             },
+            // The attendee mapper emits every one of these keys on each row.
+            required: ['id', 'eventId', 'firstName', 'lastName', 'quantity', 'status', 'checkedInAt'],
           },
           description: 'Attendee tickets for the event, newest first',
         },
         hasMore: { type: 'boolean', description: 'Whether more pages exist' },
         perPage: { type: 'integer', description: 'Page size applied' },
       },
+      required: ['attendees', 'hasMore', 'perPage'],
     },
     annotations: {
       readOnlyHint: true,
@@ -1509,9 +1595,10 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     outputSchema: {
       type: 'object',
       properties: {
-        id: {
-          type: 'string',
-          description: 'Event ID',
+        ids: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'IDs of the created events, one per date',
         },
         name: {
           type: 'string',
@@ -1521,11 +1608,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           type: 'string',
           description: 'Event date, YYYY-MM-DD',
         },
-        status: {
-          type: 'string',
-          description: 'Event status (e.g. active)',
-        },
       },
+      required: ['ids', 'name', 'eventDate'],
     },
     annotations: {
       readOnlyHint: false,
@@ -1564,23 +1648,16 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     outputSchema: {
       type: 'object',
       properties: {
-        id: {
+        updated: {
+          type: 'boolean',
+          description: 'Whether the event was updated',
+        },
+        eventId: {
           type: 'string',
           description: 'Event ID',
         },
-        name: {
-          type: 'string',
-          description: 'Event name',
-        },
-        eventDate: {
-          type: 'string',
-          description: 'Event date, YYYY-MM-DD',
-        },
-        status: {
-          type: 'string',
-          description: 'Event status after the update',
-        },
       },
+      required: ['updated', 'eventId'],
     },
     annotations: {
       readOnlyHint: false,
@@ -1609,15 +1686,16 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     outputSchema: {
       type: 'object',
       properties: {
-        id: {
+        cancelled: {
+          type: 'boolean',
+          description: 'Whether the event was cancelled',
+        },
+        eventId: {
           type: 'string',
           description: 'Event ID',
         },
-        status: {
-          type: 'string',
-          description: 'Event status (cancelled)',
-        },
       },
+      required: ['cancelled', 'eventId'],
     },
     annotations: {
       readOnlyHint: false,
@@ -1647,6 +1725,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         id: { type: 'string', description: 'Checked-in ticket ID' },
         status: { type: 'string', description: "Ticket status ('checked_in')" },
       },
+      required: ['id', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -1693,7 +1772,12 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           type: 'string',
           description: 'Registration status',
         },
+        totalCents: {
+          type: 'integer',
+          description: 'Total charged for the registration, in cents (0 for a free event)',
+        },
       },
+      required: ['id', 'eventId', 'quantity', 'status', 'totalCents'],
     },
     annotations: {
       readOnlyHint: false,
@@ -1742,9 +1826,28 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
       properties: {
         tickets: {
           type: 'array',
+          items: {
+            type: 'object',
+            // The backend SELECT always returns these columns (null when empty) and
+            // the route always returns an array, so an empty list is tickets: [].
+            required: [
+              'id',
+              'eventId',
+              'quantity',
+              'totalCents',
+              'status',
+              'createdAt',
+              'eventName',
+              'eventDate',
+              'startsAt',
+              'endsAt',
+              'location',
+            ],
+          },
           description: "Caller's event tickets at the active school",
         },
       },
+      required: ['tickets'],
     },
     annotations: {
       readOnlyHint: true,
@@ -1783,6 +1886,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           description: 'Ticket status (cancelled)',
         },
       },
+      required: ['id', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -1807,9 +1911,30 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
       properties: {
         signups: {
           type: 'array',
+          items: {
+            type: 'object',
+            // The backend SELECT always returns these columns (null when empty) and
+            // the route always returns an array, so an empty list is signups: [].
+            required: [
+              'id',
+              'shiftId',
+              'status',
+              'notes',
+              'checkedInAt',
+              'createdAt',
+              'shiftTitle',
+              'shiftDate',
+              'startTime',
+              'endTime',
+              'eventId',
+              'eventName',
+              'eventLocation',
+            ],
+          },
           description: "Caller's active volunteer signups",
         },
       },
+      required: ['signups'],
     },
     annotations: {
       readOnlyHint: true,
@@ -1847,6 +1972,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           description: 'Signup status (cancelled)',
         },
       },
+      required: ['id', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -1888,6 +2014,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           description: 'Signup status',
         },
       },
+      required: ['id', 'shiftId', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -1932,6 +2059,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         slots: { type: 'integer', description: 'Number of volunteer slots' },
         status: { type: 'string', description: "Shift status ('open')" },
       },
+      required: ['id', 'schoolSlug', 'title', 'shiftDate', 'startTime', 'endTime', 'slots', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -2137,6 +2265,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               sortOrder: { type: 'integer', description: 'Display order' },
               status: { type: 'string', description: 'Booth status (active, closed)' },
             },
+            // listContributionBooths selects these columns on every row.
+            required: ['id', 'name', 'sortOrder', 'status'],
           },
           description: 'Contribution booths on the event',
         },
@@ -2161,6 +2291,18 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               sortOrder: { type: 'integer', description: 'Display order' },
               status: { type: 'string', description: 'Item status (open, filled, closed)' },
             },
+            // listContributionItems selects these columns on every row.
+            required: [
+              'id',
+              'boothId',
+              'name',
+              'description',
+              'unit',
+              'quantityNeeded',
+              'pledgedQty',
+              'sortOrder',
+              'status',
+            ],
           },
           description: 'Contribution items on the event, in display order',
         },
@@ -2177,10 +2319,14 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               createdAt: { type: 'string', description: 'When the pledge was made' },
               updatedAt: { type: 'string', description: 'When the pledge was last changed' },
             },
+            // listUserContributionPledges selects these columns on every row.
+            required: ['id', 'itemId', 'quantity', 'note', 'status', 'createdAt', 'updatedAt'],
           },
           description: "Caller's own active pledges on this event",
         },
       },
+      // The route always returns all three keys (results || [] on empty).
+      required: ['booths', 'items', 'myPledges'],
     },
     annotations: {
       readOnlyHint: true,
@@ -2217,6 +2363,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               sortOrder: { type: 'integer', description: 'Display order' },
               status: { type: 'string', description: 'Booth status (active, closed, cancelled)' },
             },
+            // listContributionBooths selects these columns on every row.
+            required: ['id', 'name', 'sortOrder', 'status'],
           },
           description: 'Contribution booths on the event, including cancelled ones',
         },
@@ -2254,14 +2402,33 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                     createdAt: { type: 'string', description: 'When the pledge was made' },
                     updatedAt: { type: 'string', description: 'When the pledge was last changed' },
                   },
+                  // The route attaches a pledges array to every item and the
+                  // MCP mapper writes all eight keys on each pledge.
+                  required: ['id', 'itemId', 'quantity', 'note', 'status', 'pledgerName', 'createdAt', 'updatedAt'],
                 },
                 description: 'Active pledges on this item',
               },
             },
+            // listContributionItems selects these columns on every row, and
+            // the route attaches pledges to every item.
+            required: [
+              'id',
+              'boothId',
+              'name',
+              'description',
+              'unit',
+              'quantityNeeded',
+              'pledgedQty',
+              'sortOrder',
+              'status',
+              'pledges',
+            ],
           },
           description: 'Contribution items on the event, including cancelled ones',
         },
       },
+      // The route always returns both keys (results || [] on empty).
+      required: ['booths', 'items'],
     },
     annotations: {
       readOnlyHint: true,
@@ -2302,6 +2469,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         quantity: { type: 'integer', description: 'Quantity pledged' },
         status: { type: 'string', description: 'Pledge status (pledged)' },
       },
+      // The route returns these keys literally (userId stays undeclared).
+      required: ['id', 'itemId', 'eventId', 'quantity', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -2335,6 +2504,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         id: { type: 'string', description: 'Cancelled pledge ID' },
         status: { type: 'string', description: 'Pledge status (cancelled)' },
       },
+      // The route returns { id, status: 'cancelled' } literally.
+      required: ['id', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -2388,6 +2559,19 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         sortOrder: { type: 'integer', description: 'Display order' },
         status: { type: 'string', description: "Item status ('open')" },
       },
+      // The route returns all ten keys literally.
+      required: [
+        'id',
+        'eventId',
+        'boothId',
+        'name',
+        'description',
+        'unit',
+        'quantityNeeded',
+        'pledgedQty',
+        'sortOrder',
+        'status',
+      ],
     },
     annotations: {
       readOnlyHint: false,
@@ -2436,6 +2620,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         updated: { type: 'boolean', description: 'Whether any field was changed' },
         itemId: { type: 'string', description: 'Updated item ID' },
       },
+      // The route returns { updated, itemId } literally.
+      required: ['updated', 'itemId'],
     },
     annotations: {
       readOnlyHint: false,
@@ -2473,6 +2659,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         sortOrder: { type: 'integer', description: 'Display order' },
         status: { type: 'string', description: "Booth status ('active')" },
       },
+      // The route returns all five keys literally.
+      required: ['id', 'eventId', 'name', 'sortOrder', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -2510,6 +2698,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         updated: { type: 'boolean', description: 'Whether any field was changed' },
         boothId: { type: 'string', description: 'Updated booth ID' },
       },
+      // The route returns { updated, boothId } literally.
+      required: ['updated', 'boothId'],
     },
     annotations: {
       readOnlyHint: false,
@@ -2578,10 +2768,23 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                 description: 'Activities in the meet',
               },
             },
+            // Every key is a column of the backend list SELECT, so it is always present.
+            required: [
+              'id',
+              'name',
+              'status',
+              'eventId',
+              'publishedAt',
+              'createdAt',
+              'teamCount',
+              'participantCount',
+              'activityCount',
+            ],
           },
           description: 'Sports meets for the school, newest first',
         },
       },
+      required: ['meets'],
     },
     annotations: {
       readOnlyHint: true,
@@ -2616,6 +2819,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
             status: { type: 'string', description: 'Meet status (draft, open, closed)' },
             eventId: { type: ['string', 'null'], description: 'Linked school event ID' },
           },
+          required: ['id', 'name', 'status', 'eventId'],
           description: 'The sports meet',
         },
         teams: {
@@ -2628,6 +2832,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               kind: { type: 'string', description: 'Team kind (class, house, custom)' },
               pointsTotal: { type: 'integer', description: 'Total points across all activities' },
             },
+            required: ['id', 'name', 'kind', 'pointsTotal'],
           },
           description: 'Teams in the meet with their points totals',
         },
@@ -2673,6 +2878,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                           description: "Entrant name per the caller's access - null when masked",
                         },
                       },
+                      required: ['id', 'studentId', 'teamId', 'bibNumber', 'isGuest', 'displayName'],
                       description: 'The entrant; null for team-level results',
                     },
                     team: {
@@ -2684,14 +2890,18 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                       description: 'Team the result belongs to; null for participant-only results',
                     },
                   },
+                  // The board builds every key on each result (null when unset).
+                  required: ['id', 'place', 'scoreValue', 'points', 'participant', 'team'],
                 },
                 description: 'Results recorded for this activity',
               },
             },
+            required: ['id', 'name', 'type', 'scoring', 'startsAt', 'venue', 'results'],
           },
           description: 'Activities in the meet, each with its recorded results',
         },
       },
+      required: ['meet', 'teams', 'activities'],
     },
     annotations: {
       readOnlyHint: true,
@@ -2742,10 +2952,24 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               capacity: { type: ['integer', 'null'], description: 'Maximum registrations; null means unlimited' },
               enrolled: { type: 'integer', description: 'Registrations already counted against capacity' },
             },
+            // The backend SELECT always returns these columns (null when unset).
+            required: [
+              'id',
+              'schoolSlug',
+              'name',
+              'description',
+              'programType',
+              'startDate',
+              'endDate',
+              'priceCents',
+              'capacity',
+              'enrolled',
+            ],
           },
           description: 'Active programs at the school',
         },
       },
+      required: ['programs'],
     },
     annotations: {
       readOnlyHint: true,
@@ -2805,6 +3029,9 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
             'Stripe Checkout URL for a card payment - present it to the user to complete payment; absent for wallet and free registrations',
         },
       },
+      // The backend always sends these; paymentMethod is 'wallet' unless the
+      // caller chose 'card', and null for a free program.
+      required: ['id', 'programId', 'status', 'amountCents', 'paymentStatus', 'paymentMethod'],
     },
     annotations: {
       readOnlyHint: false,
@@ -2858,10 +3085,26 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               notes: { type: ['string', 'null'], description: 'Note attached by the parent' },
               createdAt: { type: 'string', description: 'ISO timestamp the registration was created' },
             },
+            // The backend SELECT always returns these columns (null when unset).
+            required: [
+              'id',
+              'programId',
+              'programName',
+              'studentId',
+              'studentName',
+              'status',
+              'amountCents',
+              'paymentStatus',
+              'paymentMethod',
+              'paidAt',
+              'notes',
+              'createdAt',
+            ],
           },
           description: 'Registrations at the school, newest first',
         },
       },
+      required: ['registrations'],
     },
     annotations: {
       readOnlyHint: true,
@@ -2902,6 +3145,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           description: 'Waitlisted registration automatically promoted to the freed seat, if any',
         },
       },
+      required: ['id', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -2934,6 +3178,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         id: { type: 'string', description: 'Admitted registration ID' },
         status: { type: 'string', description: "Registration status ('registered')" },
       },
+      required: ['id', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -2981,10 +3226,13 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               startDate: { type: ['string', 'null'], description: 'Campaign start date, YYYY-MM-DD' },
               endDate: { type: ['string', 'null'], description: 'Campaign end date, YYYY-MM-DD' },
             },
+            // The mapper sets every key; raisedCents defaults to 0 and the nullable ones to null.
+            required: ['id', 'name', 'description', 'goalCents', 'raisedCents', 'percent', 'startDate', 'endDate'],
           },
           description: 'Active fundraising campaigns at the school, newest first',
         },
       },
+      required: ['campaigns'],
     },
     annotations: {
       readOnlyHint: true,
@@ -3236,10 +3484,12 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                 description: 'Restaurant logo URL',
               },
             },
+            required: ['id', 'name', 'description', 'isActive', 'logoUrl'],
           },
           description: 'Active restaurants attached to the school (inactive ones are excluded)',
         },
       },
+      required: ['restaurants'],
     },
     annotations: {
       readOnlyHint: true,
@@ -3272,15 +3522,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           type: 'string',
           description: 'Restaurant ID',
         },
-        name: {
-          type: 'string',
-          description: 'Restaurant name',
-        },
-        isActive: {
-          type: 'boolean',
-          description: 'Whether the restaurant is active',
-        },
       },
+      required: ['id'],
     },
     annotations: {
       readOnlyHint: false,
@@ -3427,10 +3670,6 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                 type: ['string', 'null'],
                 description: 'Item description',
               },
-              priceCents: {
-                type: 'integer',
-                description: 'Sale price in cents',
-              },
               costCents: {
                 type: ['integer', 'null'],
                 description: 'Kitchen cost in cents',
@@ -3438,10 +3677,6 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               isActive: {
                 type: 'boolean',
                 description: 'Whether the item is on the restaurant menu',
-              },
-              isAvailable: {
-                type: 'boolean',
-                description: 'Whether the item can currently be ordered',
               },
               calories: {
                 type: ['integer', 'null'],
@@ -3453,10 +3688,12 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                 description: 'Ingredient list, as accepted by create_restaurant_menu_item',
               },
             },
+            required: ['id', 'name', 'description', 'costCents', 'isActive', 'calories', 'ingredients'],
           },
           description: 'Full catalog items, including inactive and unavailable',
         },
       },
+      required: ['items'],
     },
     annotations: {
       readOnlyHint: true,
@@ -3492,19 +3729,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           type: 'string',
           description: 'Menu item ID',
         },
-        name: {
-          type: 'string',
-          description: 'Item name',
-        },
-        priceCents: {
-          type: 'integer',
-          description: 'Sale price in cents',
-        },
-        isActive: {
-          type: 'boolean',
-          description: 'Whether the item is on the restaurant menu',
-        },
       },
+      required: ['id'],
     },
     annotations: {
       readOnlyHint: false,
@@ -3541,27 +3767,12 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     outputSchema: {
       type: 'object',
       properties: {
-        id: {
-          type: 'string',
-          description: 'Menu item ID',
-        },
-        name: {
-          type: 'string',
-          description: 'Item name',
-        },
-        priceCents: {
-          type: 'integer',
-          description: 'Sale price in cents',
-        },
-        isActive: {
+        updated: {
           type: 'boolean',
-          description: 'Whether the item is on the restaurant menu',
-        },
-        isAvailable: {
-          type: 'boolean',
-          description: 'Whether the item can currently be ordered',
+          description: 'Whether the item was updated',
         },
       },
+      required: ['updated'],
     },
     annotations: {
       readOnlyHint: false,
@@ -3588,15 +3799,12 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     outputSchema: {
       type: 'object',
       properties: {
-        id: {
-          type: 'string',
-          description: 'Menu item ID',
-        },
         deleted: {
           type: 'boolean',
           description: 'Whether the item was soft-deleted',
         },
       },
+      required: ['deleted'],
     },
     annotations: {
       readOnlyHint: false,
@@ -3630,19 +3838,12 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           type: 'string',
           description: 'Daily-menu entry ID',
         },
-        menuItemId: {
-          type: 'string',
-          description: 'Menu item scheduled',
-        },
-        menuDate: {
-          type: 'string',
-          description: 'Date the item is orderable, YYYY-MM-DD',
-        },
-        availableQty: {
-          type: ['integer', 'null'],
-          description: 'Portion cap for the day; null means unlimited',
+        updated: {
+          type: 'boolean',
+          description: 'True when an existing entry for the date was updated',
         },
       },
+      required: ['id'],
     },
     annotations: {
       readOnlyHint: false,

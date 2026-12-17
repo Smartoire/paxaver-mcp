@@ -30,7 +30,32 @@ interface ToolEntry {
 const LIST_FIXTURES: Array<[RegExp, unknown]> = [
   [
     /^\/api\/lunch\/orders$/,
-    [{ id: 'order-1', status: 'paid', menuDate: '2026-11-02', itemTotalCents: 550, studentId: 'student-1' }],
+    [
+      {
+        id: 'order-1',
+        studentId: 'student-1',
+        restaurantId: null,
+        menuItemId: null,
+        menuDate: '2026-11-02',
+        quantity: 1,
+        unitPriceCents: 550,
+        totalCents: 550,
+        status: 'paid',
+        paymentStatus: 'paid',
+        paymentMethod: null,
+        notes: null,
+        createdAt: '2026-11-01T10:00:00Z',
+        createdByUserId: 'user-1',
+        studentName: 'Fixture Student',
+        menuItemName: 'Fixture item',
+        menuItemDescription: null,
+        ingredients: [],
+        dietaryTags: [],
+        restaurantName: null,
+        schoolDestinationId: null,
+        deliveryLabel: null,
+      },
+    ],
   ],
   [
     /^\/api\/events$/,
@@ -53,12 +78,45 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
   ],
   [
     /^\/api\/events\/tickets\/mine$/,
-    [{ id: 'ticket-1', eventId: 'event-1', quantity: 1, status: 'paid', checkedInAt: null }],
+    [
+      {
+        id: 'ticket-1',
+        eventId: 'event-1',
+        quantity: 1,
+        totalCents: 0,
+        status: 'paid',
+        createdAt: '2026-11-01T10:00:00Z',
+        eventName: 'Fixture event',
+        eventDate: '2026-11-20',
+        startsAt: null,
+        endsAt: null,
+        location: null,
+        checkedInAt: null,
+      },
+    ],
   ],
   [
     /^\/api\/volunteers\/my-signups$/,
-    [{ id: 'signup-1', shiftId: 'shift-1', status: 'confirmed', title: 'Fixture shift' }],
+    [
+      {
+        id: 'signup-1',
+        shiftId: 'shift-1',
+        status: 'signed_up',
+        notes: null,
+        checkedInAt: null,
+        createdAt: '2026-11-01T10:00:00Z',
+        shiftTitle: 'Fixture shift',
+        shiftDate: '2026-11-20',
+        startTime: '09:00',
+        endTime: '11:00',
+        eventId: 'event-1',
+        eventName: 'Fixture event',
+        eventLocation: null,
+      },
+    ],
   ],
+  // Staff volunteer list and coordinator requests (admin routes added on
+  // main); rows carry the SELECT columns the routes return.
   [
     /^\/api\/volunteers\/signups$/,
     [
@@ -97,25 +155,58 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
       },
     ],
   ],
+  // Daily menu: the row carries every key the backend SELECT and mapper set
+  // (apps/backend lib/daily-menu.ts); isItemAvailable arrives as 0/1.
   [
-    /^\/api\/events\/[^/]+\/tickets$/,
-    [
-      {
-        id: 'ticket-1',
-        eventId: 'event-1',
-        firstName: 'Ada',
-        lastName: 'Fixture',
-        quantity: 1,
-        status: 'paid',
-        checkedInAt: null,
-        email: 'hidden@example.com',
-      },
-    ],
+    /^\/api\/schools\/[^/]+\/menu\/daily$/,
+    {
+      items: [
+        {
+          id: 'dm-1',
+          availableQty: 10,
+          notes: null,
+          orderDeadlineUtc: null,
+          menuItemId: 'item-1',
+          name: 'Fixture item',
+          description: null,
+          imageUrl: null,
+          calories: null,
+          sortOrder: 1,
+          dailySortOrder: 1,
+          restaurantName: 'Fixture kitchen',
+          priceCents: 550,
+          isItemAvailable: 1,
+          itemType: 'meal',
+          toppings: [],
+          dietaryTags: [],
+          choiceGroups: [],
+          isCombo: 0,
+          combo: null,
+        },
+      ],
+      orderingWindow: { minLeadDays: 1, minDate: '2026-11-01', maxDate: null, orderingPaused: false },
+    },
   ],
   // register_for_program reads the fee before it registers (#4634); the
   // fixture id matches the 'fixture-1' string sampleArgs generates, and a
   // free program needs no charge confirmation.
-  [/^\/api\/programs$/, [{ id: 'fixture-1', name: 'Fixture program', programType: 'enrichment', priceCents: 0 }]],
+  [
+    /^\/api\/programs$/,
+    [
+      {
+        id: 'fixture-1',
+        schoolSlug: 'test-school',
+        name: 'Fixture program',
+        description: null,
+        programType: 'enrichment',
+        startDate: null,
+        endDate: null,
+        priceCents: 0,
+        capacity: null,
+        enrolled: 0,
+      },
+    ],
+  ],
   [
     /^\/api\/programs\/registrations$/,
     [
@@ -194,7 +285,7 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
   ],
   [
     /^\/api\/schools\/[^/]+\/restaurants$/,
-    [{ id: 'restaurant-1', name: 'Fixture kitchen', description: null, isActive: 1, logoUrl: null }],
+    [{ restaurantId: 'restaurant-1', name: 'Fixture kitchen', description: null, isActive: 1, logoUrl: null }],
   ],
   [
     /^\/api\/schools\/[^/]+\/reconciliation$/,
@@ -294,6 +385,71 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
       },
     ],
   ],
+  // Event contributions (#4623): booths and items carry the SELECT columns
+  // from events-repository.ts; the parent view adds the caller's pledges,
+  // the staff roster adds every pledge with the pledger's name.
+  [
+    /^\/api\/events\/[^/]+\/contributions\/manage$/,
+    {
+      booths: [{ id: 'booth-1', name: 'Fixture booth', sortOrder: 0, status: 'active' }],
+      items: [
+        {
+          id: 'item-1',
+          boothId: 'booth-1',
+          name: 'Fixture item',
+          description: null,
+          unit: 'item',
+          quantityNeeded: 10,
+          pledgedQty: 2,
+          sortOrder: 0,
+          status: 'open',
+          pledges: [
+            {
+              id: 'pledge-1',
+              itemId: 'item-1',
+              userId: 'user-2',
+              quantity: 2,
+              note: null,
+              status: 'pledged',
+              pledgerName: 'Fixture Parent',
+              createdAt: '2026-11-01T10:00:00Z',
+              updatedAt: '2026-11-01T10:00:00Z',
+            },
+          ],
+        },
+      ],
+    },
+  ],
+  [
+    /^\/api\/events\/[^/]+\/contributions$/,
+    {
+      booths: [{ id: 'booth-1', name: 'Fixture booth', sortOrder: 0, status: 'active' }],
+      items: [
+        {
+          id: 'item-1',
+          boothId: 'booth-1',
+          name: 'Fixture item',
+          description: null,
+          unit: 'item',
+          quantityNeeded: 10,
+          pledgedQty: 2,
+          sortOrder: 0,
+          status: 'open',
+        },
+      ],
+      myPledges: [
+        {
+          id: 'pledge-1',
+          itemId: 'item-1',
+          quantity: 2,
+          note: null,
+          status: 'pledged',
+          createdAt: '2026-11-01T10:00:00Z',
+          updatedAt: '2026-11-01T10:00:00Z',
+        },
+      ],
+    },
+  ],
   [
     /^\/api\/sports\/meets\/[^/]+\/board$/,
     {
@@ -351,8 +507,14 @@ const WALLET_TRANSACTIONS = {
       amountCents: -550,
       balanceBeforeCents: 1000,
       balanceAfterCents: 450,
+      description: null,
+      paymentMethod: 'wallet',
       status: 'completed',
       createdAt: '2026-11-01T10:00:00Z',
+      updatedAt: '2026-11-01T10:00:00Z',
+      schoolSlug: 'test-school',
+      schoolName: 'Test School',
+      currency: 'CAD',
     },
   ],
   pagination: { perPage: 20, nextCursor: null, hasMore: false },
@@ -365,13 +527,202 @@ const fixtureBackend = {
     if (req.method === 'GET' && url.pathname === '/api/wallet/transactions') {
       return Response.json({ data: WALLET_TRANSACTIONS });
     }
+    // Shape of the single-school balance read (apps/backend wallet/balance.ts).
+    if (req.method === 'GET' && url.pathname === '/api/wallet/balance') {
+      return Response.json({
+        data: {
+          balanceCents: 1250,
+          balance: '$12.50',
+          currency: 'CAD',
+          schoolSlug: 'test-school',
+          schoolName: 'Test School',
+        },
+      });
+    }
     if (req.method === 'GET' && /^\/api\/confirmations\/[^/]+$/.test(url.pathname)) {
       return Response.json({ data: CONFIRMATION_STATUS });
     }
     // A free event: register_for_event reads the price before it registers
-    // (#3805), and a free event needs no charge confirmation.
+    // (#3805), and a free event needs no charge confirmation. The shape
+    // follows getEventDetail plus the detail route's own keys.
     if (req.method === 'GET' && /^\/api\/events\/[^/]+\/detail$/.test(url.pathname)) {
-      return Response.json({ data: { id: 'event-1', name: 'Fixture event', ticketPriceCents: 0 } });
+      return Response.json({
+        data: {
+          id: 'event-1',
+          schoolSlug: 'test-school',
+          name: 'Fixture event',
+          description: null,
+          eventDate: '2026-11-20',
+          startsAt: null,
+          endsAt: null,
+          location: null,
+          maxCapacity: null,
+          ticketPriceCents: 0,
+          status: 'active',
+          sold: 0,
+          isClosed: 0,
+          visibility: 'public',
+          registrationOpen: true,
+          shifts: [],
+          mySignups: [],
+          contributions: { booths: [], items: [] },
+          myPledges: [],
+        },
+      });
+    }
+    // The attendee list route always sends its pagination envelope
+    // (success(rows, { perPage, nextCursor, hasMore })).
+    if (req.method === 'GET' && /^\/api\/events\/[^/]+\/tickets$/.test(url.pathname)) {
+      return Response.json({
+        data: [
+          {
+            id: 'ticket-1',
+            eventId: 'event-1',
+            firstName: 'Ada',
+            lastName: 'Fixture',
+            quantity: 1,
+            status: 'paid',
+            checkedInAt: null,
+            email: 'hidden@example.com',
+          },
+        ],
+        pagination: { perPage: 50, nextCursor: null, hasMore: false },
+      });
+    }
+    // Write routes answer with the shapes their backend handlers return, so
+    // the declared required keys are exercised by the contract test.
+    if (req.method === 'POST' && /^\/api\/events\/[^/]+\/register$/.test(url.pathname)) {
+      return Response.json({
+        data: { id: 'ticket-1', eventId: 'event-1', quantity: 1, totalCents: 0, status: 'paid' },
+      });
+    }
+    if (req.method === 'POST' && /^\/api\/events\/tickets\/[^/]+\/cancel$/.test(url.pathname)) {
+      return Response.json({ data: { id: 'ticket-1', status: 'cancelled' } });
+    }
+    if (req.method === 'POST' && /^\/api\/events\/tickets\/[^/]+\/check-in$/.test(url.pathname)) {
+      return Response.json({ data: { id: 'ticket-1', status: 'checked_in' } });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/volunteers/signups') {
+      return Response.json({ data: { id: 'signup-1', shiftId: 'shift-1', userId: 'user-1', status: 'signed_up' } });
+    }
+    if (req.method === 'POST' && /^\/api\/volunteers\/signups\/[^/]+\/cancel$/.test(url.pathname)) {
+      return Response.json({ data: { id: 'signup-1', status: 'cancelled' } });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/programs/registrations') {
+      return Response.json({
+        data: {
+          id: 'reg-1',
+          programId: 'fixture-1',
+          status: 'registered',
+          amountCents: 0,
+          paymentStatus: 'not_required',
+          paymentMethod: null,
+        },
+      });
+    }
+    if (req.method === 'POST' && /^\/api\/programs\/registrations\/[^/]+\/cancel$/.test(url.pathname)) {
+      return Response.json({ data: { id: 'reg-1', status: 'cancelled' } });
+    }
+    if (req.method === 'POST' && /^\/api\/programs\/registrations\/[^/]+\/admit$/.test(url.pathname)) {
+      return Response.json({ data: { id: 'reg-1', status: 'registered' } });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/volunteers/shifts') {
+      return Response.json({
+        data: {
+          id: 'shift-1',
+          schoolSlug: 'test-school',
+          title: 'Fixture shift',
+          shiftDate: '2026-11-20',
+          startTime: '09:00',
+          endTime: '11:00',
+          slots: 2,
+          status: 'open',
+        },
+      });
+    }
+    // Contribution write routes answer with the literal shapes their backend
+    // handlers return (apps/backend routes/events/contributions.ts).
+    if (req.method === 'POST' && /^\/api\/events\/[^/]+\/contributions\/[^/]+\/pledges$/.test(url.pathname)) {
+      return Response.json({
+        data: {
+          id: 'pledge-1',
+          itemId: 'item-1',
+          eventId: 'event-1',
+          userId: 'user-1',
+          quantity: 1,
+          status: 'pledged',
+        },
+      });
+    }
+    if (req.method === 'POST' && /^\/api\/events\/[^/]+\/contributions\/pledges\/[^/]+\/cancel$/.test(url.pathname)) {
+      return Response.json({ data: { id: 'pledge-1', status: 'cancelled' } });
+    }
+    if (req.method === 'POST' && /^\/api\/events\/[^/]+\/contributions\/items$/.test(url.pathname)) {
+      return Response.json({
+        data: {
+          id: 'item-1',
+          eventId: 'event-1',
+          boothId: null,
+          name: 'Fixture item',
+          description: null,
+          unit: 'item',
+          quantityNeeded: null,
+          pledgedQty: 0,
+          sortOrder: 0,
+          status: 'open',
+        },
+      });
+    }
+    if (req.method === 'PATCH' && /^\/api\/events\/[^/]+\/contributions\/items\/[^/]+$/.test(url.pathname)) {
+      return Response.json({ data: { updated: true, itemId: 'item-1' } });
+    }
+    if (req.method === 'POST' && /^\/api\/events\/[^/]+\/contributions\/booths$/.test(url.pathname)) {
+      return Response.json({
+        data: { id: 'booth-1', eventId: 'event-1', name: 'Fixture booth', sortOrder: 0, status: 'active' },
+      });
+    }
+    if (req.method === 'PATCH' && /^\/api\/events\/[^/]+\/contributions\/booths\/[^/]+$/.test(url.pathname)) {
+      return Response.json({ data: { updated: true, boothId: 'booth-1' } });
+    }
+    // Lunch, event and restaurant writes answer with the literal shapes their
+    // backend handlers return (apps/backend routes/lunch, routes/events, routes/schools).
+    if (req.method === 'POST' && url.pathname === '/api/lunch/orders/draft') {
+      return Response.json({ data: { orderId: 'order-1', itemTotalCents: 550 } });
+    }
+    if (req.method === 'POST' && /^\/api\/lunch\/orders\/[^/]+\/finalize$/.test(url.pathname)) {
+      return Response.json({ data: { orderId: 'order-1', status: 'finalized', itemTotalCents: 550, tipCents: 0 } });
+    }
+    if (req.method === 'PATCH' && /^\/api\/lunch\/orders\/[^/]+$/.test(url.pathname)) {
+      return Response.json({ data: { orderId: 'order-1', status: 'draft' } });
+    }
+    if (req.method === 'DELETE' && /^\/api\/lunch\/orders\/[^/]+$/.test(url.pathname)) {
+      return Response.json({ data: { orderId: 'order-1', status: 'discarded' } });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/events') {
+      return Response.json({
+        data: { ids: ['event-1'], schoolSlug: 'test-school', name: 'Fixture event', eventDate: '2026-11-20' },
+      });
+    }
+    if (req.method === 'PATCH' && /^\/api\/events\/[^/]+$/.test(url.pathname)) {
+      return Response.json({ data: { updated: true, eventId: 'event-1' } });
+    }
+    if (req.method === 'POST' && /^\/api\/events\/[^/]+\/cancel$/.test(url.pathname)) {
+      return Response.json({ data: { cancelled: true, eventId: 'event-1' } });
+    }
+    if (req.method === 'POST' && /^\/api\/schools\/[^/]+\/restaurants$/.test(url.pathname)) {
+      return Response.json({ data: { id: 'restaurant-1', restaurantId: 'restaurant-1' } });
+    }
+    if (req.method === 'POST' && /^\/api\/restaurants\/[^/]+\/items$/.test(url.pathname)) {
+      return Response.json({ data: { id: 'item-1' } });
+    }
+    if (req.method === 'PATCH' && /^\/api\/restaurants\/[^/]+\/items\/[^/]+$/.test(url.pathname)) {
+      return Response.json({ data: { updated: true } });
+    }
+    if (req.method === 'DELETE' && /^\/api\/restaurants\/[^/]+\/items\/[^/]+$/.test(url.pathname)) {
+      return Response.json({ data: { deleted: true } });
+    }
+    if (req.method === 'POST' && /^\/api\/schools\/[^/]+\/menu\/daily$/.test(url.pathname)) {
+      return Response.json({ data: { id: 'daily-1' } });
     }
     // donate_to_campaign always debits, so it only completes after the
     // confirmation round-trip its dedicated test performs (#5105).
@@ -494,6 +845,13 @@ describe('tool outputSchema contract', () => {
       expect(validate(structured), JSON.stringify(validate.errors)).toBe(true);
     },
   );
+
+  it('get_my_wallet_balance returns the declared balanceFormatted from the backend balance', async () => {
+    const json = await rpc('tools/call', { name: 'get_my_wallet_balance', arguments: {} }, 5);
+    const structured = (json.result as { structuredContent: Json }).structuredContent;
+    expect(structured.balanceCents).toBe(1250);
+    expect(structured.balanceFormatted).toBe('$12.50');
+  });
 
   it('donate_to_campaign returns structuredContent matching its outputSchema after the confirmed call', async () => {
     const tool = tools.find((t) => t.name === 'donate_to_campaign');

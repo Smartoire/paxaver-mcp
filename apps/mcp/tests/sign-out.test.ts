@@ -205,17 +205,24 @@ describe('sign_out', () => {
     responder = () => new Response('upstream down', { status: 502 });
     const res = await callTool('sign_out');
     expect(res.status).toBe(200);
-    const json = (await res.json()) as { error?: { code: number; message: string }; result?: unknown };
-    expect(json.result).toBeUndefined();
-    expect(json.error?.code).toBe(-32603);
-    expect(json.error?.message).not.toContain('signed out');
+    const json = (await res.json()) as {
+      error?: unknown;
+      result?: { isError?: boolean; structuredContent?: { error?: { code: string } } };
+    };
+    expect(json.error).toBeUndefined();
+    expect(json.result?.isError).toBe(true);
+    expect(json.result?.structuredContent?.error?.code).toBe('UPSTREAM_UNAVAILABLE');
+    expect(JSON.stringify(json.result)).not.toContain('signed out');
   });
 
   it('fails without a token client_id claim instead of guessing one', async () => {
     const token = await makeToken('user-1');
     const res = await callTool('sign_out', token);
-    const json = (await res.json()) as { error?: { code: number } };
-    expect(json.error?.code).toBe(-32603);
+    const json = (await res.json()) as {
+      result?: { isError?: boolean; structuredContent?: { error?: { code: string } } };
+    };
+    expect(json.result?.isError).toBe(true);
+    expect(json.result?.structuredContent?.error?.code).toBe('SIGN_OUT_UNAVAILABLE');
     expect(authCalls).toHaveLength(0);
   });
 });

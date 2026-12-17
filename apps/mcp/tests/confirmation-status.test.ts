@@ -10,6 +10,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import app from '../src/index.js';
 import { request } from './request.js';
 import { FULL_TOKEN, TEST_ENV, mockBackend, makeToken, backendCalls } from './jwt-auth.js';
+import { toolErrorOf } from './tool-result.js';
 
 const calls: string[] = [];
 const statusBackend = {
@@ -90,9 +91,8 @@ describe('get_confirmation_status (#5341)', () => {
 
   it('an unknown id returns the not-found error', async () => {
     const res = await callTool('get_confirmation_status', { confirmation_id: 'nope' });
-    const json = (await res.json()) as { error?: { code: number; message: string } };
-    expect(json.error?.code).toBe(-32001);
-    expect(json.error?.message).toContain('not found');
+    const json = await res.json();
+    expect(toolErrorOf(json).code).toBe('NOT_FOUND');
   });
 
   it('a token without the mapped wallet:read scope is refused before the backend', async () => {

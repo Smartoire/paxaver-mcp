@@ -18,7 +18,7 @@ import {
 import { ALL_TOOLS, ALL_PROMPTS } from '../schemas.js';
 import { dispatchTool } from '../tools/dispatch.js';
 import { permissionsForSchool, targetSchoolFor } from '../auth/school-roles.js';
-import { mcpError } from '../lib/errors.js';
+import { mcpError, toolErrorResult, toolRefusal, type PublicToolErrorCode } from '../lib/errors.js';
 import { missingToolScopes } from '../lib/tool-scopes.js';
 import { logToolCall, type ToolCallRecord } from '../lib/tool-log.js';
 import { SERVER_VERSION } from '../lib/version.js';
@@ -28,7 +28,16 @@ const SUPPORTED_VERSIONS = ['2026-07-28', PROTOCOL_VERSION];
 const SUBSCRIPTION_REQUIRED =
   'An active Parent AI or PAC AI subscription is required to use Paxaver MCP. Please visit your Paxaver portal to subscribe.';
 
-function subscriptionRequired(id: string | number | null): Response {
+/**
+ * A gate refusal on a tool call is a tool result with isError (#5073); any
+ * other method keeps the JSON-RPC protocol error.
+ */
+function toolRefused(id: string | number | null, code: PublicToolErrorCode, message: string): Response {
+  return Response.json(toolErrorResult(id, toolRefusal(code, message)));
+}
+
+function subscriptionRequired(id: string | number | null, asToolResult: boolean): Response {
+  if (asToolResult) return toolRefused(id, 'SUBSCRIPTION_REQUIRED', SUBSCRIPTION_REQUIRED);
   return Response.json(mcpError(id, -32002, SUBSCRIPTION_REQUIRED));
 }
 
@@ -96,12 +105,20 @@ export async function handleJsonRpc(c: any, req: JsonRpcRequest): Promise<Respon
   return response;
 }
 
-/** The outcome of a JSON-RPC response: an `error` member means the call failed. */
+/** The outcome of a JSON-RPC response: an `error` member, or `result.isError`, means the call failed. */
 async function responseOutcome(response: Response): Promise<Pick<ToolCallRecord, 'outcome' | 'error_code'>> {
   try {
-    const body = (await response.clone().json()) as { error?: { code?: unknown } };
+    const body = (await response.clone().json()) as {
+      error?: { code?: unknown };
+      result?: { isError?: unknown; structuredContent?: { error?: { code?: unknown } } };
+    };
     if (body?.error) {
       return { outcome: 'error', error_code: typeof body.error.code === 'number' ? body.error.code : null };
+    }
+    // A failed tool call is a result with isError (#5073); its stable string code.
+    if (body?.result?.isError === true) {
+      const code = body.result.structuredContent?.error?.code;
+      return { outcome: 'error', error_code: typeof code === 'string' ? code : null };
     }
     return { outcome: 'ok', error_code: null };
   } catch {
@@ -259,17 +276,17 @@ async function handleJsonRpcRequest(
   // through tools. The list methods stay implemented (returning empty
   // lists) so generic clients do not see a method-not-found error.
   if (method === 'resources/list') {
-    if (!hasMcpSubscription(c.var)) return subscriptionRequired(id);
+    if (!hasMcpSubscription(c.var)) return subscriptionRequired(id, false);
     return Response.json({ jsonrpc: '2.0', id, result: { resources: [] } });
   }
 
   if (method === 'resources/templates/list') {
-    if (!hasMcpSubscription(c.var)) return subscriptionRequired(id);
+    if (!hasMcpSubscription(c.var)) return subscriptionRequired(id, false);
     return Response.json({ jsonrpc: '2.0', id, result: { resourceTemplates: [] } });
   }
 
   if (method === 'prompts/list') {
-    if (!hasMcpSubscription(c.var)) return subscriptionRequired(id);
+    if (!hasMcpSubscription(c.var)) return subscriptionRequired(id, false);
     return Response.json({ jsonrpc: '2.0', id, result: { prompts: ALL_PROMPTS } });
   }
 
@@ -285,7 +302,7 @@ async function handleJsonRpcRequest(
   // its own session must still reach it.
   const exemptFromSubscription =
     method === 'tools/call' && SUBSCRIPTION_EXEMPT_TOOLS.has(resolveToolName(params?.name as string));
-  if (!hasMcpSubscription(c.var) && !exemptFromSubscription) return subscriptionRequired(id);
+  if (!hasMcpSubscription(c.var) && !exemptFromSubscription) return subscriptionRequired(id, method === 'tools/call');
 
   if (method === 'tools/call') {
     // Legacy names resolve to canonical tools (TOOL_ALIASES) — they stay
@@ -302,12 +319,10 @@ async function handleJsonRpcRequest(
     // read set with a message the model can relay, before the generic
     // role check. The backend enforces the same boundary (#3680).
     if (c.var.assistantMode === 'child' && !CHILD_ASSISTANT_TOOLS.has(toolName)) {
-      return Response.json(
-        mcpError(
-          id,
-          -32603,
-          'This is a read-only child assistant connection. Only get_my_context, get_lunch_menu and list_my_lunch_orders are available — the child cannot order, pay, change or cancel anything.',
-        ),
+      return toolRefused(
+        id,
+        'FORBIDDEN',
+        'This is a read-only child assistant connection. Only get_my_context, get_lunch_menu and list_my_lunch_orders are available — the child cannot order, pay, change or cancel anything.',
       );
     }
 
@@ -317,14 +332,16 @@ async function handleJsonRpcRequest(
     if (TOOL_POLICIES[toolName].requiredRoles.length > 0 && !c.var.isPlatformAdmin) {
       const school = targetSchoolFor(toolArgs, c.var);
       if (!school) {
-        return Response.json(
-          mcpError(id, -32602, 'No active school is set for this account. Name the school in school_slug.'),
+        return toolRefused(
+          id,
+          'VALIDATION_ERROR',
+          'No active school is set for this account. Name the school in school_slug.',
         );
       }
       if (school !== c.var.schoolSlug) {
         const scoped = await permissionsForSchool(c.env, c.var, school);
         if (!scoped.ok) {
-          return Response.json(mcpError(id, -32603, 'The request could not be completed. Please try again later.'));
+          return toolRefused(id, 'UPSTREAM_UNAVAILABLE', 'The request could not be completed. Please try again later.');
         }
         roleCtx = { ...c.var, permissions: scoped.permissions };
       }
@@ -332,7 +349,7 @@ async function handleJsonRpcRequest(
 
     const authResult = checkToolAuthorization(toolName, roleCtx);
     if (authResult === 'forbidden') {
-      return Response.json(mcpError(id, -32603, 'You do not have permission to use this tool.'));
+      return toolRefused(id, 'FORBIDDEN', 'You do not have permission to use this tool.');
     }
 
     // The grant must cover the tool's scopes (#5078). A missing scope gets the
@@ -370,12 +387,10 @@ async function handleJsonRpcRequest(
       policy.requiredRoles.length > 0 &&
       c.var.subscription?.toolLevel !== 'full'
     ) {
-      return Response.json(
-        mcpError(
-          id,
-          -32603,
-          'This tool requires a Paxaver PAC AI subscription. Upgrade at https://paxaver.com/settings/mcp.',
-        ),
+      return toolRefused(
+        id,
+        'SUBSCRIPTION_REQUIRED',
+        'This tool requires a Paxaver PAC AI subscription. Upgrade at https://paxaver.com/settings/mcp.',
       );
     }
 

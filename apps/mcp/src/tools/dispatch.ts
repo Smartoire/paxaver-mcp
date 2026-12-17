@@ -16,17 +16,25 @@
  */
 
 import type { AppVariables, Env } from '../env.js';
-import { mcpError, apiErrorToMcp } from '../lib/errors.js';
+import {
+  mcpError,
+  apiErrorToMcp,
+  backendToolError,
+  toolErrorResult,
+  toolRefusal,
+  type PublicToolError,
+} from '../lib/errors.js';
 import { getToolPolicy } from '../lib/policies.js';
 import { regionBaseUrl } from '../lib/regions.js';
 import { ALL_TOOLS } from '../schemas.js';
 import { callPaxaverApi } from '../api/client.js';
 import type { ApiCallResult } from '../api/client.js';
 import type { DispatchContext, RpcId } from './shared.js';
-import { InvalidParamsError, validatePathId } from './shared.js';
+import { InvalidParamsError, ToolRefusedError, validatePathId } from './shared.js';
 import { coerceOutput } from './coerce.js';
 import { cleanUntrusted } from '../lib/untrusted.js';
 import { handleTool, requiredArgsFor, REGION_CURRENCY } from './tools.js';
+import { compactState, reconcileConflict, type Reconciliation } from './reconcile.js';
 import {
   applyElicitedArgs,
   backendConfirmationInputRequired,
@@ -57,6 +65,55 @@ function toolResult(id: RpcId, name: string, data: unknown): Response {
 
 function toolError(id: RpcId, code: number, message: string): Response {
   return Response.json(mcpError(id, code, message));
+}
+
+/** A failed tool call reported as a tool result (`isError: true`), not a protocol error. */
+function toolFailure(id: RpcId, error: PublicToolError): Response {
+  return Response.json(toolErrorResult(id, error));
+}
+
+/**
+ * A 409 after reconciliation (#5073). `already_done` is a success with the
+ * confirmed current state; `conflict` is an error that carries the state;
+ * an unreadable state is the original conflict, never a success.
+ */
+function reconciledResponse(id: RpcId, name: string, args: Record<string, unknown>, r: Reconciliation): Response {
+  if (r.outcome === 'already_done') {
+    return toolResult(id, name, {
+      outcome: 'already_done',
+      ...(args.order_id !== undefined ? { orderId: String(args.order_id) } : {}),
+      state: compactState(r.state),
+    });
+  }
+  if (r.outcome === 'conflict') {
+    return Response.json(
+      toolErrorResult(id, toolRefusal('CONFLICT', 'This action conflicts with the current state of the order.'), {
+        outcome: 'conflict',
+        state: compactState(r.state),
+      }),
+    );
+  }
+  return toolFailure(
+    id,
+    toolRefusal(
+      'CONFLICT',
+      'This action conflicts with the current state, and the current state could not be confirmed. Check the order before trying again.',
+    ),
+  );
+}
+
+/**
+ * A failed backend call (#5073). 401 stays a protocol error: the client
+ * must re-authenticate. Every other status is a tool execution error, a
+ * normal result with `isError: true`, so the model sees the outcome.
+ */
+function backendFailure(id: RpcId, result: ApiCallResult | undefined, trustBackendMessage = false): Response {
+  const status = result?.status ?? 500;
+  if (status === 401) {
+    const err = apiErrorToMcp(401);
+    return toolError(id, err.code, err.message);
+  }
+  return toolFailure(id, backendToolError(status, result?.data, { trustBackendMessage }));
 }
 
 // Wallet-charging tools surface the regional top-up page on insufficient
@@ -95,17 +152,6 @@ const VALIDATION_MESSAGE_TOOLS = new Set([
   'create_event_contribution_booth',
   'update_event_contribution_booth',
 ]);
-
-// The backend already strips its 0X... ref code before sending
-// (AppError.userMessage); strip it again defensively and cap the length so
-// a malformed body cannot dump internals into the tool result.
-function backendValidationMessage(data: unknown): string | undefined {
-  const err = (data as { error?: unknown } | null | undefined)?.error;
-  const message = typeof err === 'string' ? err : (err as { message?: unknown } | undefined)?.message;
-  if (typeof message !== 'string') return undefined;
-  const cleaned = message.replace(/^0X[0-9A-Fa-f]+:\s*/, '').trim();
-  return cleaned ? cleaned.slice(0, 500) : undefined;
-}
 
 /**
  * The backend's structured error object ({success:false, error:{code,
@@ -226,7 +272,7 @@ export async function makeIdempotencyKey(
 function validateOwnership(args: Record<string, unknown>, ctx: AppVariables, roleGated: boolean): void {
   // Non-admin callers must supply a student_id from their context.
   if (args.student_id !== undefined && !ctx.isPlatformAdmin && !ctx.studentIds?.includes(String(args.student_id))) {
-    throw new InvalidParamsError('student_id is not permitted for this user');
+    throw new ToolRefusedError('FORBIDDEN', 'student_id is not permitted for this user');
   }
   // school_slug: if the caller supplies one, it must be a school the user
   // belongs to. If we don't know the user's schools and they aren't a
@@ -241,14 +287,14 @@ function validateOwnership(args: Record<string, unknown>, ctx: AppVariables, rol
       ctx.assistantMode === 'child' ? [ctx.schoolSlug] : [ctx.schoolSlug, ...(ctx.schoolSlugs ?? [])]
     ).filter(Boolean);
     if (!roleGated && schools.length === 0) {
-      throw new InvalidParamsError('school_slug cannot be verified for this user');
+      throw new ToolRefusedError('FORBIDDEN', 'school_slug cannot be verified for this user');
     }
     if (!roleGated && !schools.includes(slug)) {
-      throw new InvalidParamsError('school_slug does not match the user school');
+      throw new ToolRefusedError('FORBIDDEN', 'school_slug does not match the user school');
     }
     const studentSchool = args.student_id !== undefined ? ctx.studentSchools?.[String(args.student_id)] : undefined;
     if (studentSchool && studentSchool !== slug) {
-      throw new InvalidParamsError('student does not belong to school_slug');
+      throw new ToolRefusedError('FORBIDDEN', 'student does not belong to school_slug');
     }
   }
 }
@@ -272,15 +318,13 @@ async function gatePaidRegistration(
     throw new InvalidParamsError('quantity must be a whole number from 1 to 20');
   }
   const detail = await handleTool({ env, ctx, name: 'get_school_event', args });
-  if (!detail?.ok) {
-    const err = apiErrorToMcp(detail?.status ?? 500);
-    return toolError(id, err.code, err.message);
-  }
+  if (!detail?.ok) return backendFailure(id, detail);
   const event = ((detail.data as { data?: unknown })?.data ?? detail.data) as Record<string, unknown> | null;
   const price = event?.ticketPriceCents;
   if (price === 0) return null;
   if (typeof price !== 'number' || !Number.isInteger(price) || price < 0) {
-    throw new InvalidParamsError(
+    throw new ToolRefusedError(
+      'UPSTREAM_UNAVAILABLE',
       'The ticket price of this event could not be read, so the charge cannot be confirmed. Register in the Paxaver app.',
     );
   }
@@ -320,10 +364,7 @@ async function gatePaidProgramRegistration(
 ): Promise<Response | null> {
   if (args.payment_method === 'card') return null;
   const list = await handleTool({ env, ctx, name: 'list_school_programs', args });
-  if (!list?.ok) {
-    const err = apiErrorToMcp(list?.status ?? 500);
-    return toolError(id, err.code, err.message);
-  }
+  if (!list?.ok) return backendFailure(id, list);
   const data = (list.data as { data?: unknown })?.data ?? list.data;
   const inner = Array.isArray(data) ? data : (data as { programs?: unknown })?.programs;
   const rows = Array.isArray(inner) ? inner : [];
@@ -334,7 +375,8 @@ async function gatePaidProgramRegistration(
   const price = program?.priceCents;
   if (price === 0) return null;
   if (typeof price !== 'number' || !Number.isInteger(price) || price < 0) {
-    throw new InvalidParamsError(
+    throw new ToolRefusedError(
+      'UPSTREAM_UNAVAILABLE',
       'The program fee could not be read, so the charge cannot be confirmed. Register in the Paxaver app.',
     );
   }
@@ -369,14 +411,16 @@ function mapBackendError(
   result: ApiCallResult,
 ): Response {
   const consentMessage = assistantConsentMessage(result, name, args);
-  if (consentMessage) return toolError(id, -32602, consentMessage);
+  if (consentMessage) {
+    return toolFailure(id, { code: 'ASSISTANT_PAYMENTS_DISABLED', message: consentMessage, retryable: false });
+  }
   if (name === 'change_lunch_order') {
     const code = backendError(result.data)?.code;
     if (code === 'INSUFFICIENT_BALANCE') {
-      return toolError(id, -32602, walletTopUpMessage(env, ctx));
+      return toolFailure(id, toolRefusal('INSUFFICIENT_FUNDS', walletTopUpMessage(env, ctx)));
     }
     const conflict = code ? CHANGE_ORDER_CONFLICTS[code] : undefined;
-    if (conflict) return toolError(id, -32003, conflict);
+    if (conflict) return toolFailure(id, toolRefusal('CONFLICT', conflict));
   }
   // Wallet-charging tools are wallet-only: an insufficient-balance
   // rejection must direct the user to top up in the panel — the
@@ -386,14 +430,9 @@ function mapBackendError(
     (result.status === 422 || result.status === 409) &&
     /insufficient/i.test(JSON.stringify(result.data ?? ''))
   ) {
-    return toolError(id, -32602, walletTopUpMessage(env, ctx));
+    return toolFailure(id, toolRefusal('INSUFFICIENT_FUNDS', walletTopUpMessage(env, ctx)));
   }
-  if (VALIDATION_MESSAGE_TOOLS.has(name) && result.status === 422) {
-    const message = backendValidationMessage(result.data);
-    if (message) return toolError(id, -32602, message);
-  }
-  const err = apiErrorToMcp(result.status);
-  return toolError(id, err.code, err.message);
+  return backendFailure(id, result, VALIDATION_MESSAGE_TOOLS.has(name));
 }
 
 // A split-checkout shape: a card payment link or an awaiting_payment
@@ -416,22 +455,26 @@ function shapeToolResult(id: RpcId, name: string, env: Env, ctx: AppVariables, r
   // declared outputSchema (0/1 flags become booleans; values matching no
   // declared type of a nullable union become null).
   const raw = (result.data as { data?: unknown })?.data ?? result.data;
-  const data = coerceOutput(raw, ALL_TOOLS.find((t) => t.name === name)?.outputSchema);
+  const data = coerceOutput(raw, ALL_TOOLS.find((t) => t.name === name)?.outputSchema, (mismatch) =>
+    console.error(JSON.stringify({ event: 'mcp.output_schema_mismatch', tool: name, ...mismatch })),
+  );
 
   // Wallet-only is enforced backend-side, but a backend that does not
   // yet honor the flag can still return a split-checkout shape. Never
   // relay a card payment link through MCP regardless of deploy order.
   if (name === 'pay_lunch_order_draft' && hasCardPaymentLink(data)) {
-    return toolError(id, -32602, walletTopUpMessage(env, ctx));
+    return toolFailure(id, toolRefusal('INSUFFICIENT_FUNDS', walletTopUpMessage(env, ctx)));
   }
   // Same card-checkout guard for order changes: a backend that does not
   // honor walletOnly can return awaiting_payment with a Stripe link.
   // Never relay it — the pending change is finished in the Paxaver app.
   if (name === 'change_lunch_order' && hasCardPaymentLink(data)) {
-    return toolError(
+    return toolFailure(
       id,
-      -32602,
-      'A card payment for this order change is pending. Finish or cancel it in the Paxaver app, then try again.',
+      toolRefusal(
+        'CONFLICT',
+        'A card payment for this order change is pending. Finish or cancel it in the Paxaver app, then try again.',
+      ),
     );
   }
 
@@ -642,6 +685,10 @@ export async function dispatchTool(
     }
 
     if (!result.ok) {
+      if (result.status === 409) {
+        const reconciled = await reconcileConflict(name, args, { env, ctx, correlationId });
+        if (reconciled) return reconciledResponse(id, name, args, reconciled);
+      }
       return mapBackendError(id, name, args, env, ctx, result);
     }
 
@@ -665,6 +712,9 @@ export async function dispatchTool(
   } catch (err) {
     if (err instanceof InvalidParamsError) {
       return toolError(id, -32602, err.message);
+    }
+    if (err instanceof ToolRefusedError) {
+      return toolFailure(id, toolRefusal(err.code, err.message));
     }
     // Never leak internal error details to the AI client.
     console.error(`[dispatchTool] ${name} error:`, err instanceof Error ? err.message : String(err));

@@ -10,6 +10,7 @@ import { decodeJwt } from 'jose';
 import app from '../src/index.js';
 import { request } from './request.js';
 import { makeToken, mockBackend, TEST_ENV } from './jwt-auth.js';
+import { toolErrorOf } from './tool-result.js';
 
 // user -> school -> permissions at that school
 const ROLES: Record<string, Record<string, string[]>> = {
@@ -110,28 +111,28 @@ describe('role-gated tools check the target school (#4128)', () => {
 
   it('without school_slug, the active school decides: no role there, so refused', async () => {
     const json = await callCreateEvent('user-coord', {});
-    expect(json.error?.code).toBe(-32603);
-    expect(json.error?.message).toBe('You do not have permission to use this tool.');
+    expect(toolErrorOf(json).code).toBe('FORBIDDEN');
+    expect(toolErrorOf(json).message).toBe('You do not have permission to use this tool.');
     expect(backendRequests.some((r) => r.path === '/api/events')).toBe(false);
   });
 
   it('a school where the caller has no membership is refused before any write', async () => {
     const json = await callCreateEvent('user-coord', { school_slug: 'school-c' });
-    expect(json.error?.code).toBe(-32603);
+    expect(toolErrorOf(json).code).toBe('FORBIDDEN');
     expect(backendRequests.some((r) => r.path === '/api/events')).toBe(false);
   });
 
   it('a parent (member without the coordinator role) is refused at her school', async () => {
     const json = await callCreateEvent('user-parent', { school_slug: 'school-b' });
-    expect(json.error?.code).toBe(-32603);
-    expect(json.error?.message).toBe('You do not have permission to use this tool.');
+    expect(toolErrorOf(json).code).toBe('FORBIDDEN');
+    expect(toolErrorOf(json).message).toBe('You do not have permission to use this tool.');
     expect(backendRequests.some((r) => r.path === '/api/events')).toBe(false);
   });
 
   it('no active school and no school_slug: refused with a message that names the parameter', async () => {
     const json = await callCreateEvent('user-coord-null', {});
-    expect(json.error?.code).toBe(-32602);
-    expect(json.error?.message).toContain('school_slug');
+    expect(toolErrorOf(json).code).toBe('VALIDATION_ERROR');
+    expect(toolErrorOf(json).message).toContain('school_slug');
     expect(backendRequests.some((r) => r.path === '/api/events')).toBe(false);
   });
 
@@ -166,7 +167,7 @@ describe('role-gated tools refuse a school the caller does not belong to (#4128)
       ENV,
     );
     const json = (await res.json()) as { error?: { code: number; message: string } };
-    expect(json.error?.code).toBe(-32603);
+    expect(toolErrorOf(json).code).toBe('FORBIDDEN');
     expect(backendRequests).toEqual([]);
   });
 });

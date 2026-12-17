@@ -14,7 +14,7 @@ import type { AppVariables, Env } from '../env.js';
 import { getToolPolicy } from '../lib/policies.js';
 import { regionBaseUrl } from '../lib/regions.js';
 import type { ToolHandlerArgs } from './shared.js';
-import { requireArgs, validatePathId, InvalidParamsError } from './shared.js';
+import { requireArgs, validatePathId, InvalidParamsError, ToolRefusedError } from './shared.js';
 import { signOut } from './sign-out.js';
 
 type Args = Record<string, unknown>;
@@ -208,16 +208,18 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
               assistantWalletSpend: false,
             }
           : {
-              firstName: u.firstName,
-              schoolSlug: u.schoolSlug,
-              schoolName: u.schoolName,
+              // firstName is absent when the backend has no profile row;
+              // null keeps the key present for the declared required list.
+              firstName: u.firstName ?? null,
+              schoolSlug: u.schoolSlug ?? null,
+              schoolName: u.schoolName ?? null,
               students: Array.isArray(u.students)
                 ? (u.students as Record<string, unknown>[]).map((s) => ({
                     id: s.id,
                     firstName: s.firstName,
                     schoolSlug: s.schoolSlug,
                   }))
-                : u.students,
+                : [],
               roles: u.roles,
               ...identity,
               assistantMode: 'parent',
@@ -247,6 +249,9 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
       const envelope = result.data as { data?: Record<string, unknown> } | undefined;
       if (envelope?.data && typeof envelope.data === 'object') {
         envelope.data.topUpUrl = walletTopUpUrl(env, ctx);
+        // The backend sends the formatted amount as `balance`; the declared
+        // output field is `balanceFormatted` (#5073).
+        envelope.data.balanceFormatted = envelope.data.balance ?? null;
       }
     },
   },
@@ -430,7 +435,7 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
         studentSchool &&
         studentSchool !== String(args.school_slug)
       ) {
-        throw new InvalidParamsError('student does not belong to school_slug');
+        throw new ToolRefusedError('FORBIDDEN', 'student does not belong to school_slug');
       }
       return {
         studentId,
@@ -1027,7 +1032,17 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
     method: 'GET',
     path: (args, ctx) =>
       `/api/schools/${validatePathId(args.school_slug || ctx.schoolSlug, 'school_slug')}/restaurants`,
-    after: (result) => wrapListBody('restaurants', result),
+    after: (result) => {
+      if (!result.ok) return;
+      const withId = (rows: unknown[]) =>
+        (rows as Record<string, unknown>[]).map((r) => ({ ...r, id: r.restaurantId }));
+      if (Array.isArray(result.data)) result.data = withId(result.data);
+      else {
+        const envelope = result.data as { data?: unknown } | undefined;
+        if (Array.isArray(envelope?.data)) envelope.data = withId(envelope.data);
+      }
+      wrapListBody('restaurants', result);
+    },
   },
   // restaurantCreateSchema is camelCase and requires schoolSlug.
   create_school_restaurant: {

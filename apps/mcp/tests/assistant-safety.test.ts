@@ -50,6 +50,15 @@ async function toolData(res: Response): Promise<Record<string, unknown>> {
   return json.result?.structuredContent ?? {};
 }
 
+/** A failed tool call is a tool result with isError (#5073), not a protocol error. */
+async function toolFailure(res: Response): Promise<{ code: string; message: string }> {
+  const json = (await res.json()) as {
+    result?: { isError?: boolean; structuredContent?: { error?: { code: string; message: string } } };
+  };
+  expect(json.result?.isError).toBe(true);
+  return json.result?.structuredContent?.error ?? { code: '', message: '' };
+}
+
 async function rpcError(res: Response): Promise<{ code: number; message: string }> {
   const json = (await res.json()) as { error?: { code: number; message: string } };
   return json.error ?? { code: 0, message: '' };
@@ -98,22 +107,24 @@ describe('child assistant credential', () => {
       { menu_date: '2026-03-10', items: [{ menu_item_id: 'item-1', quantity: 1 }] },
       CHILD_TOKEN,
     );
-    const err = await rpcError(res);
-    expect(err.code).toBe(-32603);
+    const err = await toolFailure(res);
+    expect(err.code).toBe('FORBIDDEN');
     expect(err.message).toMatch(/read-only child assistant/i);
     expect(backendCalls.some((c) => c.includes('/api/lunch/orders/draft'))).toBe(false);
   });
 
   it('refuses get_quick_picks before it reaches the backend', async () => {
     const res = await callTool('get_quick_picks', {}, CHILD_TOKEN);
-    expect((await rpcError(res)).code).toBe(-32603);
+    const err = await toolFailure(res);
+    expect(err.code).toBe('FORBIDDEN');
+    expect(err.message).toMatch(/read-only child assistant/i);
     expect(backendCalls.some((c) => c.includes('/quick-picks'))).toBe(false);
   });
 
   it('refuses a write tool reached through a legacy alias', async () => {
     const res = await callTool('finalize_order', { order_id: 'draft-1' }, CHILD_TOKEN);
-    const err = await rpcError(res);
-    expect(err.code).toBe(-32603);
+    const err = await toolFailure(res);
+    expect(err.code).toBe('FORBIDDEN');
     expect(err.message).toMatch(/read-only child assistant/i);
     expect(backendCalls.some((c) => c.includes('/finalize'))).toBe(false);
   });
@@ -166,10 +177,29 @@ describe('get_my_context assistant fields', () => {
     expect(out.assistantMode).toBe('parent');
     expect(out.assistantWalletSpend).toBe(false);
   });
+
+  it('keeps every required key when the backend has no profile row', async () => {
+    const noProfileBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        if (new URL(req.url).pathname === '/api/users/me') {
+          return Response.json({ data: { assistantWalletSpend: true, students: [] } });
+        }
+        return mockBackend.fetch(req);
+      },
+    };
+    const env = { ...TEST_ENV, PAXAVER_API_CA: noProfileBackend, PAXAVER_API_US: noProfileBackend };
+    const res = await callTool('get_my_context', {}, FULL_TOKEN, {}, env);
+    const out = await toolData(res);
+    expect(out).toHaveProperty('firstName', null);
+    expect(out).toHaveProperty('schoolSlug', null);
+    expect(out).toHaveProperty('schoolName', null);
+    expect(out.students).toEqual([]);
+  });
 });
 
 describe('ASSISTANT_PAYMENTS_DISABLED', () => {
-  it('maps the consent error to a readable -32602 naming the draft', async () => {
+  it('maps the consent error to a readable tool error naming the draft', async () => {
     const consentBackend = {
       async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
         const req = typeof request === 'string' ? new Request(request, init) : request;
@@ -193,8 +223,8 @@ describe('ASSISTANT_PAYMENTS_DISABLED', () => {
     };
     const env = { ...TEST_ENV, PAXAVER_API_CA: consentBackend, PAXAVER_API_US: consentBackend };
     const res = await callTool('pay_lunch_order_draft', { order_id: 'draft-9' }, FULL_TOKEN, {}, env);
-    const err = await rpcError(res);
-    expect(err.code).toBe(-32602);
+    const err = await toolFailure(res);
+    expect(err.code).toBe('ASSISTANT_PAYMENTS_DISABLED');
     expect(err.message).toContain('draft-9');
     expect(err.message).toMatch(/Paxaver app/i);
     expect(err.message).toMatch(/assistant payments/i);
@@ -218,8 +248,8 @@ describe('ASSISTANT_PAYMENTS_DISABLED', () => {
     };
     const env = { ...TEST_ENV, PAXAVER_API_CA: consentBackend, PAXAVER_API_US: consentBackend };
     const res = await callTool('pay_lunch_order_draft', { order_id: 'draft-7' }, FULL_TOKEN, {}, env);
-    const err = await rpcError(res);
-    expect(err.code).toBe(-32602);
+    const err = await toolFailure(res);
+    expect(err.code).toBe('ASSISTANT_PAYMENTS_DISABLED');
     expect(err.message).toContain('draft-7');
   });
 });
@@ -616,7 +646,7 @@ describe('paid registration confirmation (#3805)', () => {
       { _meta: ELICIT_META },
       { ...ENV, PAXAVER_API_CA: unknown, PAXAVER_API_US: unknown },
     );
-    expect((await rpcError(res)).code).toBe(-32602);
+    expect((await toolFailure(res)).code).toBe('UPSTREAM_UNAVAILABLE');
     expect(registered('e-x')).toBe(0);
   });
 
@@ -913,7 +943,7 @@ describe('paid program registration confirmation (#4634)', () => {
       { _meta: ELICIT_META },
       ENV,
     );
-    expect((await rpcError(res)).code).toBe(-32602);
+    expect((await toolFailure(res)).code).toBe('UPSTREAM_UNAVAILABLE');
     expect(registered()).toBe(0);
   });
 });
@@ -1132,8 +1162,8 @@ describe('paid campaign donation confirmation (#5105)', () => {
 
   it('a child credential cannot donate', async () => {
     const res = await callTool('donate_to_campaign', donationArgs, CHILD_TOKEN, {}, ENV);
-    const err = await rpcError(res);
-    expect(err.code).toBe(-32603);
+    const err = await toolFailure(res);
+    expect(err.code).toBe('FORBIDDEN');
     expect(err.message).toMatch(/read-only child assistant/i);
     expect(donated()).toBe(0);
     expect(backendCalls.some((c) => c.includes('/api/donations'))).toBe(false);
@@ -1165,8 +1195,8 @@ describe('paid campaign donation confirmation (#5105)', () => {
       },
       env,
     );
-    const err = await rpcError(res);
-    expect(err.code).toBe(-32602);
+    const err = await toolFailure(res);
+    expect(err.code).toBe('INSUFFICIENT_FUNDS');
     expect(err.message).toContain('Insufficient wallet balance');
     expect(err.message).toContain('/wallet/top-up');
   });
@@ -1205,8 +1235,8 @@ describe('paid campaign donation confirmation (#5105)', () => {
       },
       env,
     );
-    const err = await rpcError(res);
-    expect(err.code).toBe(-32602);
+    const err = await toolFailure(res);
+    expect(err.code).toBe('ASSISTANT_PAYMENTS_DISABLED');
     expect(err.message).toContain('Assistant wallet payments are turned off');
   });
 });
