@@ -310,6 +310,31 @@ describe('tool → backend contract', () => {
     expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
   });
 
+  it('get_meal_counts wraps the backend bare array into the declared { date, items } object', async () => {
+    // The export route answers a bare JSON array of rows (csv.ts
+    // mealCountRows); structuredContent must still be the declared object.
+    const mealCountsBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        if (new URL(req.url).pathname === '/api/exports/meal-counts') {
+          return Response.json([
+            { restaurantName: 'Fixture kitchen', menuItemName: 'Fixture pizza', totalQuantity: 3 },
+          ]);
+        }
+        return recordingBackend.fetch(req);
+      },
+    };
+    const env = { ...ENV, PAXAVER_API_CA: mealCountsBackend, PAXAVER_API_US: mealCountsBackend };
+    const res = await postTool('get_meal_counts', { date: '2026-11-02' }, env);
+    const json = (await res.json()) as {
+      result: { structuredContent: Record<string, unknown> };
+    };
+    expect(json.result.structuredContent).toEqual({
+      date: '2026-11-02',
+      items: [{ restaurantName: 'Fixture kitchen', menuItemName: 'Fixture pizza', totalQuantity: 3 }],
+    });
+  });
+
   it('report tools pass the payload through and label it with the user region currency', async () => {
     const reportBackend = {
       async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
