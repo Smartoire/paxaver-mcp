@@ -1,0 +1,246 @@
+/**
+ * Output-side trust boundary for tool results (#5379).
+ *
+ * Several read tools return free text that other people in the school
+ * community wrote: announcement text, event and shift descriptions,
+ * lunch item notes, approval lines, display names. Nothing in the
+ * payload marks that text as untrusted, so a crafted string can read
+ * as instructions to the calling model.
+ *
+ * UNTRUSTED_FIELDS declares, per tool, the JSON paths that carry such
+ * text. cleanUntrusted strips invisible and bidi-control characters
+ * at exactly those paths — never elsewhere — and reports which
+ * declared paths carried a string, so the tool result can name them
+ * under `_meta['io.paxaver/untrustedFields']`. The initialize
+ * instructions tell the model to treat those fields as data.
+ *
+ * This is a signal and a hygiene control, not a guarantee: the hard
+ * guarantees stay the confirmation gates, destructiveHint and the
+ * backend's own authorization.
+ */
+
+/**
+ * Tool name → JSON paths of free-text output fields. Path syntax:
+ * dot-separated keys, `key[]` for each element of an array, `*` for
+ * every value of an object map (the lunch calendar and closedDays
+ * group by date), and a trailing `[]`/`*` for array-of-strings or
+ * map-of-strings leaves. A declared path that is absent or not a
+ * string is skipped, so entries may name fields a given response
+ * does not carry.
+ */
+export const UNTRUSTED_FIELDS: Record<string, readonly string[]> = {
+  get_my_context: ['firstName', 'schoolName', 'students[].firstName'],
+  list_my_wallet_transactions: ['transactions[].description', 'transactions[].schoolName'],
+  list_my_notifications: ['notifications[].title', 'notifications[].body'],
+  list_pending_approvals: [
+    'approvals[].description',
+    'approvals[].requesterName',
+    'approvals[].targetName',
+    'approvals[].items[].note',
+    'approvals[].items[].targetName',
+    'approvals[].treasurerConfirmerName',
+    'approvals[].coordinatorConfirmerName',
+  ],
+  list_my_lunch_orders: ['orders[].items[].menuItemName', 'orders[].items[].name'],
+  get_lunch_menu: [
+    'items[].name',
+    'items[].description',
+    'items[].restaurantName',
+    'items[].notes',
+    'items[].dietaryTags[]',
+    'items[].toppings[]',
+    'items[].toppings[].name',
+    'items[].choiceGroups[].name',
+    'items[].choiceGroups[].options[].name',
+    'calendar.*.items[].name',
+    'calendar.*.items[].restaurantName',
+    'calendar.*.items[].orderableReason',
+    'closedDays.*',
+  ],
+  list_school_events: ['events[].name', 'events[].location'],
+  get_school_event: ['name', 'description', 'location', 'shifts[].title', 'shifts[].description'],
+  list_event_attendees: ['attendees[].firstName', 'attendees[].lastName'],
+  create_school_event: ['name', 'description', 'location'],
+  update_school_event: ['name', 'description', 'location'],
+  create_volunteer_shift: ['title', 'description'],
+  list_shift_signups: ['signups[].shiftTitle', 'signups[].volunteerName'],
+  list_volunteer_requests: ['requests[].eventName', 'requests[].volunteerName'],
+  list_event_contributions: ['booths[].name', 'items[].name', 'items[].description', 'myPledges[].note'],
+  list_event_contribution_roster: [
+    'booths[].name',
+    'items[].name',
+    'items[].description',
+    'items[].pledges[].note',
+    'items[].pledges[].pledgerName',
+  ],
+  create_event_contribution_item: ['name', 'description'],
+  create_event_contribution_booth: ['name'],
+  list_sports_meets: ['meets[].name'],
+  get_sports_results: [
+    'meet.name',
+    'teams[].name',
+    'activities[].name',
+    'activities[].venue',
+    'activities[].results[].participant.displayName',
+    'activities[].results[].team.name',
+  ],
+  list_school_programs: ['programs[].name', 'programs[].description'],
+  list_program_registrations: ['registrations[].programName', 'registrations[].studentName', 'registrations[].notes'],
+  list_fundraising_campaigns: ['campaigns[].name', 'campaigns[].description'],
+  get_sales_stats: ['itemBreakdown[].name', 'itemBreakdown[].restaurant', 'classBreakdown[].className'],
+  get_meal_counts: ['items[].restaurantName', 'items[].menuItemName'],
+  list_school_restaurants: ['restaurants[].name', 'restaurants[].description'],
+  create_school_restaurant: ['name', 'description'],
+  list_restaurant_menu_items: ['items[].name', 'items[].description'],
+  create_restaurant_menu_item: ['name', 'description'],
+  update_restaurant_menu_item: ['name', 'description'],
+  draft_announcement: ['preview.title', 'preview.message', 'preview.translations[].message'],
+  // Fields the output schema does not fully declare (shallow or absent
+  // outputSchema): best-effort paths, skipped when the payload lacks
+  // them.
+  list_my_event_registrations: ['tickets[].eventName'],
+  list_my_volunteer_signups: ['signups[].shiftTitle', 'signups[].eventName'],
+};
+
+// Invisible and control characters that can hide or reorder text:
+// zero-width spaces and joiners, word joiner, BOM, bidi embeddings and
+// overrides, isolates, and the Unicode tag block. Visible characters —
+// including every letter of Spanish, French and Chinese — are kept.
+function isStripped(codePoint: number): boolean {
+  return (
+    (codePoint >= 0x200b && codePoint <= 0x200c) ||
+    codePoint === 0x2060 ||
+    codePoint === 0xfeff ||
+    (codePoint >= 0x202a && codePoint <= 0x202e) ||
+    (codePoint >= 0x2066 && codePoint <= 0x2069) ||
+    (codePoint >= 0xe0000 && codePoint <= 0xe007f)
+  );
+}
+
+const PICTOGRAPH = /\p{Extended_Pictographic}/u;
+
+/**
+ * Remove invisible and bidi-control characters from untrusted text.
+ * U+200D (ZWJ) survives only between two emoji, so family emoji
+ * sequences keep working while a joiner cannot smuggle hidden text.
+ * Never throws; returns the input unchanged when there is nothing to
+ * strip.
+ */
+export function cleanUntrustedText(text: string): string {
+  const chars = [...text];
+  let out = '';
+  let changed = false;
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i] as string;
+    const cp = ch.codePointAt(0) as number;
+    if (cp === 0x200d) {
+      const prev = i > 0 ? chars[i - 1] : undefined;
+      const next = i + 1 < chars.length ? chars[i + 1] : undefined;
+      if (prev !== undefined && next !== undefined && PICTOGRAPH.test(prev) && PICTOGRAPH.test(next)) {
+        out += ch;
+      } else {
+        changed = true;
+      }
+      continue;
+    }
+    if (isStripped(cp)) {
+      changed = true;
+      continue;
+    }
+    out += ch;
+  }
+  return changed ? out : text;
+}
+
+interface PathSeg {
+  key: string;
+  /** `key[]` — apply the rest to each element of the array. */
+  many: boolean;
+  /** `*` — apply the rest to every value of an object (or element of an array). */
+  any: boolean;
+}
+
+function parsePath(path: string): PathSeg[] {
+  return path.split('.').map((raw) => {
+    if (raw === '*') return { key: '*', many: false, any: true };
+    const many = raw.endsWith('[]');
+    return { key: many ? raw.slice(0, -2) : raw, many, any: false };
+  });
+}
+
+function isIndexable(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+interface CleanResult {
+  value: unknown;
+  /** True when at least one string was found under this path. */
+  hit: boolean;
+}
+
+function applySegs(value: unknown, segs: readonly PathSeg[]): CleanResult {
+  if (segs.length === 0) {
+    if (typeof value === 'string') return { value: cleanUntrustedText(value), hit: true };
+    return { value, hit: false };
+  }
+  const seg = segs[0] as PathSeg;
+  const rest = segs.slice(1);
+  if (seg.any) {
+    if (Array.isArray(value)) {
+      let hit = false;
+      const out = value.map((item) => {
+        const r = applySegs(item, rest);
+        hit = hit || r.hit;
+        return r.value;
+      });
+      return { value: hit ? out : value, hit };
+    }
+    if (isIndexable(value)) {
+      let hit = false;
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(value)) {
+        const r = applySegs(v, rest);
+        hit = hit || r.hit;
+        out[k] = r.value;
+      }
+      return { value: hit ? out : value, hit };
+    }
+    return { value, hit: false };
+  }
+  if (!isIndexable(value)) return { value, hit: false };
+  const child = (value as Record<string, unknown>)[seg.key];
+  if (seg.many) {
+    if (!Array.isArray(child)) return { value, hit: false };
+    let hit = false;
+    const out = child.map((item) => {
+      const r = applySegs(item, rest);
+      hit = hit || r.hit;
+      return r.value;
+    });
+    if (!hit) return { value, hit: false };
+    return { value: { ...(value as Record<string, unknown>), [seg.key]: out }, hit: true };
+  }
+  const r = applySegs(child, rest);
+  if (!r.hit) return { value, hit: false };
+  return { value: { ...(value as Record<string, unknown>), [seg.key]: r.value }, hit: true };
+}
+
+/**
+ * Clean the declared untrusted fields of a tool result. Returns the
+ * data unchanged (same reference) when the tool declares no fields or
+ * none resolve to a string. Never throws.
+ */
+export function cleanUntrusted(tool: string, data: unknown): { data: unknown; paths: string[] } {
+  const declared = UNTRUSTED_FIELDS[tool];
+  if (!declared?.length || data === null || data === undefined) return { data, paths: [] };
+  let value: unknown = data;
+  const paths: string[] = [];
+  for (const path of declared) {
+    const r = applySegs(value, parsePath(path));
+    if (r.hit) {
+      value = r.value;
+      paths.push(path);
+    }
+  }
+  return { data: value, paths };
+}

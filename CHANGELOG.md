@@ -97,6 +97,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it charges the wallet, and every read-only tool carries
   `idempotentHint: true` (#5074).
 
+### Security
+
+- Tool results now mark free-text fields that other users wrote —
+  announcements, event and shift text, lunch item notes, approval lines,
+  display names — under `_meta['io.paxaver/untrustedFields']`, strip
+  invisible and bidirectional-control characters from exactly those
+  fields, and tell the model in the `initialize` instructions to treat
+  them as data, never as instructions (#5379). Confirmation summaries and
+  the paid-registration item name get the same character stripping. The
+  confirmation gates, `destructiveHint` and the backend's own
+  authorization are unchanged.
+
 ## [2.7.14] — 2026-12-11
 
 ### Changed
