@@ -115,7 +115,13 @@ describe('cleanUntrusted', () => {
               ],
             },
           ],
-          events: [{ name: `Concert${ZWSP}`, description: `Bring${ZWSP} a form` }],
+          events: [
+            {
+              name: `Concert${ZWSP}`,
+              description: `Bring${ZWSP} a form`,
+              volunteer: { singleShiftLabel: `9${ZWSP}:00` },
+            },
+          ],
           notes: [`early${ZWSP} out`],
           notesByType: { lunch: `no${ZWSP} nuts` },
         },
@@ -145,7 +151,7 @@ describe('cleanUntrusted', () => {
             selectedToppings: string[];
           }[];
         }[];
-        events: { name: string; description: string }[];
+        events: { name: string; description: string; volunteer: { singleShiftLabel: string } }[];
         notes: string[];
         notesByType: Record<string, string>;
       }[];
@@ -168,6 +174,7 @@ describe('cleanUntrusted', () => {
     expect(day?.orders[0]?.items[0]?.selectedToppings[0]).toBe('Cheese');
     expect(day?.events[0]?.name).toBe('Concert');
     expect(day?.events[0]?.description).toBe('Bring a form');
+    expect(day?.events[0]?.volunteer.singleShiftLabel).toBe('9:00');
     expect(day?.notes[0]).toBe('early out');
     expect(day?.notesByType['lunch']).toBe('no nuts');
     expect(d.schoolCalendars['maple-school']?.holidays[0]?.name).toBe('Founders');
@@ -195,6 +202,206 @@ describe('cleanUntrusted', () => {
     expect(d.remembered['mi-2']?.[0]).toEqual({ groupId: 'g2', optionId: 'o2' });
     expect(d.usualItemIds[0]).toBe(`mi${ZWSP}-1`);
     expect(paths).toEqual(['remembered.*.[].groupName', 'remembered.*.[].optionName']);
+  });
+
+  it('cleans proxied event payloads the output schema only partially declares', () => {
+    const { data: events, paths: eventPaths } = cleanUntrusted('list_school_events', {
+      events: [
+        { name: `Fair${ZWSP}`, description: `Games${ZWSP} and food`, location: `Gym${ZWSP}`, eventDate: '2026-12-20' },
+      ],
+    });
+    const ev = (events as { events: Record<string, string>[] }).events[0];
+    expect(ev?.description).toBe('Games and food');
+    expect(ev?.eventDate).toBe('2026-12-20');
+    expect(eventPaths).toContain('events[].description');
+
+    const { data: detail, paths: detailPaths } = cleanUntrusted('get_school_event', {
+      name: `Fair${ZWSP}`,
+      contributions: {
+        booths: [{ name: `Cake${ZWSP}` }],
+        items: [{ name: `Brownies${ZWSP}`, description: `Nuts${ZWSP} free`, unit: `tray${ZWSP}` }],
+      },
+      myPledges: [{ note: `Two${ZWSP} trays` }],
+    });
+    const d = detail as {
+      contributions: { booths: { name: string }[]; items: { name: string; description: string; unit: string }[] };
+      myPledges: { note: string }[];
+    };
+    expect(d.contributions.booths[0]?.name).toBe('Cake');
+    expect(d.contributions.items[0]?.name).toBe('Brownies');
+    expect(d.contributions.items[0]?.description).toBe('Nuts free');
+    expect(d.contributions.items[0]?.unit).toBe('tray');
+    expect(d.myPledges[0]?.note).toBe('Two trays');
+    expect(detailPaths).toEqual(
+      expect.arrayContaining([
+        'contributions.booths[].name',
+        'contributions.items[].name',
+        'contributions.items[].description',
+        'contributions.items[].unit',
+        'myPledges[].note',
+      ]),
+    );
+
+    const { data: tickets } = cleanUntrusted('list_my_event_registrations', {
+      tickets: [{ eventName: `Fair${ZWSP}`, location: `Gym${ZWSP}` }],
+    });
+    expect((tickets as { tickets: { location: string }[] }).tickets[0]?.location).toBe('Gym');
+
+    const { data: signups } = cleanUntrusted('list_my_volunteer_signups', {
+      signups: [
+        { shiftTitle: `Setup${ZWSP}`, eventName: `Fair${ZWSP}`, eventLocation: `Gym${ZWSP}`, notes: `Early${ZWSP}` },
+      ],
+    });
+    const s = (signups as { signups: Record<string, string>[] }).signups[0];
+    expect(s?.eventLocation).toBe('Gym');
+    expect(s?.notes).toBe('Early');
+  });
+
+  it('cleans the flat lunch-order row fields', () => {
+    const { data, paths } = cleanUntrusted('list_my_lunch_orders', {
+      orders: [
+        {
+          id: 'o1',
+          menuItemName: `Pizza${ZWSP}`,
+          menuItemDescription: `Veggie${ZWSP}`,
+          restaurantName: `Cafe${ZWSP}`,
+          studentName: `Ana${ZWSP}`,
+          notes: `No${ZWSP} nuts`,
+          deliveryLabel: `Door${ZWSP} 2`,
+          ingredients: [`flour${ZWSP}`, 'tomato'],
+          dietaryTags: [`gf${ZWSP}`],
+          paymentMethod: `wallet${ZWSP}`,
+        },
+      ],
+    });
+    const o = (data as { orders: Record<string, unknown>[] }).orders[0] as Record<string, unknown>;
+    expect(o.menuItemName).toBe('Pizza');
+    expect(o.menuItemDescription).toBe('Veggie');
+    expect(o.restaurantName).toBe('Cafe');
+    expect(o.studentName).toBe('Ana');
+    expect(o.notes).toBe('No nuts');
+    expect(o.deliveryLabel).toBe('Door 2');
+    expect(o.ingredients).toEqual(['flour', 'tomato']);
+    expect(o.dietaryTags).toEqual(['gf']);
+    // paymentMethod is not declared — untouched.
+    expect(o.paymentMethod).toBe(`wallet${ZWSP}`);
+    expect(paths).toHaveLength(UNTRUSTED_FIELDS['list_my_lunch_orders']?.length ?? -1);
+  });
+
+  it('cleans catalog, program, restaurant and sports passthrough fields', () => {
+    const { data: items } = cleanUntrusted('list_restaurant_menu_items', {
+      items: [
+        {
+          name: `Wrap${ZWSP}`,
+          localName: `Wrap${ZWSP}Local`,
+          description: `Tasty${ZWSP}`,
+          ingredients: [`chicken${ZWSP}`],
+          dietaryTags: [`halal${ZWSP}`],
+          toppings: [{ name: `Cheese${ZWSP}`, costCents: 0 }],
+          choiceGroups: [{ name: `Size${ZWSP}`, options: [{ name: `Large${ZWSP}` }] }],
+        },
+      ],
+    });
+    const it0 = (
+      items as {
+        items: {
+          localName?: string;
+          ingredients?: string[];
+          dietaryTags?: string[];
+          toppings?: { name: string }[];
+          choiceGroups?: { name: string; options: { name: string }[] }[];
+        }[];
+      }
+    ).items[0];
+    expect(it0?.localName).toBe('WrapLocal');
+    expect(it0?.ingredients).toEqual(['chicken']);
+    expect(it0?.dietaryTags).toEqual(['halal']);
+    expect(it0?.toppings?.[0]?.name).toBe('Cheese');
+    expect(it0?.choiceGroups?.[0]?.name).toBe('Size');
+    expect(it0?.choiceGroups?.[0]?.options[0]?.name).toBe('Large');
+
+    const { data: programs } = cleanUntrusted('list_school_programs', {
+      programs: [
+        {
+          name: `Chess${ZWSP}`,
+          description: `After${ZWSP} school`,
+          providerName: `Club${ZWSP} Inc`,
+          providerEmail: `info${ZWSP}@club.example`,
+          providerPhone: `555${ZWSP}-0100`,
+        },
+      ],
+    });
+    const p = (programs as { programs: Record<string, string>[] }).programs[0];
+    expect(p?.providerName).toBe('Club Inc');
+    expect(p?.providerEmail).toBe('info@club.example');
+    expect(p?.providerPhone).toBe('555-0100');
+
+    const { data: restaurants } = cleanUntrusted('list_school_restaurants', {
+      restaurants: [
+        {
+          name: `Cafe${ZWSP}`,
+          description: `Corner${ZWSP}`,
+          contactName: `Sam${ZWSP} Owner`,
+          contactEmail: `sam${ZWSP}@cafe.example`,
+          contactPhone: `555${ZWSP}-0199`,
+          address: `1${ZWSP} Main St`,
+        },
+      ],
+    });
+    const r = (restaurants as { restaurants: Record<string, string>[] }).restaurants[0];
+    expect(r?.contactName).toBe('Sam Owner');
+    expect(r?.contactEmail).toBe('sam@cafe.example');
+    expect(r?.contactPhone).toBe('555-0199');
+    expect(r?.address).toBe('1 Main St');
+
+    const { data: board } = cleanUntrusted('get_sports_results', {
+      meet: { name: `Track${ZWSP}` },
+      activities: [
+        {
+          name: `100m${ZWSP}`,
+          venue: `Track${ZWSP}`,
+          results: [{ participant: { displayName: `Ana${ZWSP}`, guestSchool: `Rival${ZWSP} HS` } }],
+        },
+      ],
+    });
+    const b = board as { activities: { results: { participant: { displayName: string; guestSchool: string } }[] }[] };
+    expect(b.activities[0]?.results[0]?.participant.displayName).toBe('Ana');
+    expect(b.activities[0]?.results[0]?.participant.guestSchool).toBe('Rival HS');
+  });
+
+  it('cleans contribution item unit and pledge notes on every contribution tool', () => {
+    const roster = {
+      booths: [{ name: `Cake${ZWSP}` }],
+      items: [
+        {
+          name: `Brownies${ZWSP}`,
+          description: `Nuts${ZWSP} free`,
+          unit: `tray${ZWSP}`,
+          pledges: [{ note: `Two${ZWSP}`, pledgerName: `Pat${ZWSP}` }],
+        },
+      ],
+    };
+    const { data: rosterData } = cleanUntrusted('list_event_contribution_roster', roster);
+    const rd = rosterData as typeof roster;
+    expect(rd.items[0]?.unit).toBe('tray');
+    expect(rd.items[0]?.pledges[0]?.note).toBe('Two');
+    expect(rd.items[0]?.pledges[0]?.pledgerName).toBe('Pat');
+
+    const { data: parent } = cleanUntrusted('list_event_contributions', {
+      booths: [{ name: `Cake${ZWSP}` }],
+      items: [{ name: `Brownies${ZWSP}`, description: `Nuts${ZWSP}`, unit: `tray${ZWSP}` }],
+      myPledges: [{ note: `Two${ZWSP}` }],
+    });
+    const pd = parent as { items: { unit: string }[] };
+    expect(pd.items[0]?.unit).toBe('tray');
+
+    const { data: created } = cleanUntrusted('create_event_contribution_item', {
+      id: 'i1',
+      name: `Brownies${ZWSP}`,
+      description: `Nuts${ZWSP}`,
+      unit: `tray${ZWSP}`,
+    });
+    expect((created as { unit: string }).unit).toBe('tray');
   });
 });
 
