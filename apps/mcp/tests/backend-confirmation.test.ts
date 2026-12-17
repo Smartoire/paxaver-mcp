@@ -20,11 +20,14 @@ const ELICIT_META = {
 const SUMMARY = 'Confirm payment: 12.50 from your Paxaver wallet.';
 
 const calls: string[] = [];
+const idemKeys: string[] = [];
+let cancelStatus = 200;
 const confirmBackend = {
   async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
     const req = typeof request === 'string' ? new Request(request, init) : request;
     const url = new URL(req.url);
     calls.push(`${req.method} ${url.pathname}`);
+    idemKeys.push(`${req.method} ${url.pathname} ${req.headers.get('Idempotency-Key') ?? ''}`);
     if (req.method === 'POST' && url.pathname === '/api/lunch/orders/draft-1/finalize') {
       return Response.json(
         {
@@ -43,6 +46,7 @@ const confirmBackend = {
       return Response.json({ data: { orderId: 'order-9', status: 'finalized', itemTotalCents: 1200 } });
     }
     if (req.method === 'POST' && url.pathname === '/api/confirmations/pend-1/cancel') {
+      if (cancelStatus !== 200) return Response.json({ error: 'cancel failed' }, { status: cancelStatus });
       return Response.json({ data: { cancelled: true } });
     }
     return mockBackend.fetch(req);
@@ -84,6 +88,8 @@ const finalizeCalls = () => calls.filter((c) => c === 'POST /api/lunch/orders/dr
 
 beforeEach(() => {
   calls.length = 0;
+  idemKeys.length = 0;
+  cancelStatus = 200;
 });
 
 const ORDER_CHANGE_ARGS = {
@@ -309,5 +315,58 @@ describe('backend confirmation relay (#5086)', () => {
     expect(data.pendingId).toBe('pend-2');
     expect(data.approval).toBe('paxaver_app');
     expect(String(data.summary)).toContain('4.50');
+  });
+
+  it('an accepted confirmation sends a deterministic Idempotency-Key (#5371)', async () => {
+    const first = await callTool('pay_lunch_order_draft', { order_id: 'draft-1' }, { _meta: ELICIT_META });
+    const firstJson = (await first.json()) as { result?: { requestState?: string } };
+    const res = await callTool(
+      'pay_lunch_order_draft',
+      { order_id: 'draft-1' },
+      {
+        _meta: ELICIT_META,
+        requestState: firstJson.result?.requestState,
+        inputResponses: { confirm_pending: { action: 'accept', content: { confirm: true } } },
+      },
+    );
+    const json = (await res.json()) as { result?: { resultType?: string } };
+    expect(json.result?.resultType).toBe('complete');
+    expect(idemKeys).toContain('POST /api/confirmations/pend-1/confirm mcp-confirm-pend-1');
+  });
+
+  it('a declined confirmation sends the cancel Idempotency-Key (#5371)', async () => {
+    const first = await callTool('pay_lunch_order_draft', { order_id: 'draft-1' }, { _meta: ELICIT_META });
+    const firstJson = (await first.json()) as { result?: { requestState?: string } };
+    const res = await callTool(
+      'pay_lunch_order_draft',
+      { order_id: 'draft-1' },
+      {
+        _meta: ELICIT_META,
+        requestState: firstJson.result?.requestState,
+        inputResponses: { confirm_pending: { action: 'decline' } },
+      },
+    );
+    const err = await rpcError(res);
+    expect(err.code).toBe(-32602);
+    expect(idemKeys).toContain('POST /api/confirmations/pend-1/cancel mcp-cancel-pend-1');
+  });
+
+  it('a failed cancel is surfaced as an error, not swallowed (#5371)', async () => {
+    cancelStatus = 500;
+    const first = await callTool('pay_lunch_order_draft', { order_id: 'draft-1' }, { _meta: ELICIT_META });
+    const firstJson = (await first.json()) as { result?: { requestState?: string } };
+    const res = await callTool(
+      'pay_lunch_order_draft',
+      { order_id: 'draft-1' },
+      {
+        _meta: ELICIT_META,
+        requestState: firstJson.result?.requestState,
+        inputResponses: { confirm_pending: { action: 'decline' } },
+      },
+    );
+    const json = (await res.json()) as { error?: { code: number; message: string } };
+    expect(json.error?.code).toBe(-32603);
+    expect(cancelCalls()).toBe(1);
+    expect(confirmCalls()).toBe(0);
   });
 });

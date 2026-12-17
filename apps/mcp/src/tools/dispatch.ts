@@ -492,19 +492,25 @@ async function relayBackendConfirmation(
     );
   }
   const pendingId = validatePathId(pending.pendingId, 'confirmationId');
+  // The confirmation row is single-use, so a stable key per pending id
+  // dedupes backend retries of this relay (#5371).
   if (pending.action === 'decline') {
-    // Best effort: the backend drops the pending row. A failure here
-    // must not turn the user's decline into an unreadable error.
-    await callPaxaverApi(env, ctx, {
+    // A failed cancel is an error, not a decline: the user asked for
+    // nothing to happen, so a backend that cannot confirm the drop must
+    // surface it instead of reporting the benign decline message.
+    const result = await callPaxaverApi(env, ctx, {
       method: 'POST',
       path: `/api/confirmations/${pendingId}/cancel`,
+      idempotencyKey: `mcp-cancel-${pendingId}`,
       correlationId,
-    }).catch(() => null);
+    });
+    if (!result.ok) return mapBackendError(id, name, args, env, ctx, result);
     throw new InvalidParamsError('The user did not confirm the pending action. Nothing was changed.');
   }
   const result = await callPaxaverApi(env, ctx, {
     method: 'POST',
     path: `/api/confirmations/${pendingId}/confirm`,
+    idempotencyKey: `mcp-confirm-${pendingId}`,
     correlationId,
   });
   if (!result.ok) return mapBackendError(id, name, args, env, ctx, result);
