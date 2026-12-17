@@ -181,9 +181,9 @@ export async function authenticateRequest(
       if (payload.sub) {
         // Revocation check + context load run in parallel — the context hop
         // already exists per request, so the verify call adds ~no latency.
-        // JWKS only proves signature+expiry; MCP tokens live 30 days, so a
-        // revoked token (deactivated client, revoked session) must be
-        // rejected here.
+        // JWKS only proves signature+expiry; MCP token lifetime is set in
+        // paxaver packages/auth token-signing, so a revoked token (deactivated
+        // client, revoked session) must be rejected here.
         //
         // Fail closed: a missing INTERNAL_SERVICE_SECRET or an
         // unreachable verify endpoint gives 503. Only REVOCATION_CHECK=skip
@@ -264,6 +264,7 @@ export async function authenticateRequest(
         ctx.userToken = token;
         const clientId = (payload as Record<string, unknown>).client_id;
         ctx.clientId = typeof clientId === 'string' ? clientId : undefined;
+        ctx.grantedScopes = scopes;
         return { ok: true, status: 200, context: ctx };
       }
     } catch (err) {

@@ -20,24 +20,39 @@ import { mcpError, apiErrorToMcp } from '../lib/errors.js';
 import { getToolPolicy } from '../lib/policies.js';
 import { regionBaseUrl } from '../lib/regions.js';
 import { ALL_TOOLS } from '../schemas.js';
+import { callPaxaverApi } from '../api/client.js';
 import type { ApiCallResult } from '../api/client.js';
 import type { DispatchContext, RpcId } from './shared.js';
-import { InvalidParamsError } from './shared.js';
+import { InvalidParamsError, validatePathId } from './shared.js';
 import { coerceOutput } from './coerce.js';
-import { handleTool, requiredArgsFor } from './tools.js';
-import { applyElicitedArgs, buildInputRequired, confirmPaidRegistration, missingRequiredArgs } from './elicitation.js';
-import type { ElicitationContext } from './elicitation.js';
+import { cleanUntrusted } from '../lib/untrusted.js';
+import { handleTool, requiredArgsFor, REGION_CURRENCY } from './tools.js';
+import {
+  applyElicitedArgs,
+  backendConfirmationInputRequired,
+  buildBackendConfirmation,
+  buildInputRequired,
+  confirmPaidRegistration,
+  missingRequiredArgs,
+  parseBackendConfirmation,
+  pendingBackendConfirmation,
+} from './elicitation.js';
+import type { ElicitationContext, PendingBackendConfirmation } from './elicitation.js';
 
-function toolResult(id: RpcId, data: unknown): Response {
-  return Response.json({
-    jsonrpc: '2.0',
-    id,
-    result: {
-      resultType: 'complete',
-      content: [{ type: 'text', text: JSON.stringify(data) }],
-      structuredContent: data as Record<string, unknown>,
-    },
-  });
+function toolResult(id: RpcId, name: string, data: unknown): Response {
+  // Free-text fields another user wrote get invisible/bidi characters
+  // stripped and are named under _meta so the client knows to treat
+  // them as data, not instructions (#5379).
+  const { data: cleaned, paths } = cleanUntrusted(name, data);
+  const result: Record<string, unknown> = {
+    resultType: 'complete',
+    content: [{ type: 'text', text: JSON.stringify(cleaned) }],
+    structuredContent: cleaned as Record<string, unknown>,
+  };
+  if (paths.length > 0) {
+    result._meta = { 'io.paxaver/untrustedFields': paths };
+  }
+  return Response.json({ jsonrpc: '2.0', id, result });
 }
 
 function toolError(id: RpcId, code: number, message: string): Response {
@@ -56,6 +71,7 @@ function walletTopUpMessage(env: Env, ctx: AppVariables): string {
 // tools as a 422.
 const WALLET_CHARGE_TOOLS = new Set([
   'pay_lunch_order_draft',
+  'change_lunch_order',
   'register_for_event',
   'register_for_program',
   'donate_to_campaign',
@@ -68,8 +84,10 @@ const WALLET_CHARGE_TOOLS = new Set([
 // error. Every 422 these routes raise is an AppError.validation message
 // written for end users.
 const VALIDATION_MESSAGE_TOOLS = new Set([
+  'draft_announcement',
   'create_lunch_order_draft',
   'update_lunch_order_draft',
+  'change_lunch_order',
   'pledge_event_contribution',
   'cancel_my_contribution',
   'create_event_contribution_item',
@@ -122,16 +140,37 @@ function assistantConsentMessage(result: ApiCallResult, name: string, args: Reco
   const draftId =
     (typeof details.orderId === 'string' && details.orderId) ||
     (typeof details.draftId === 'string' && details.draftId) ||
-    (name === 'pay_lunch_order_draft' && typeof args.order_id === 'string' ? args.order_id : '') ||
+    ((name === 'pay_lunch_order_draft' || name === 'change_lunch_order') && typeof args.order_id === 'string'
+      ? args.order_id
+      : '') ||
     '';
   const eventId = typeof details.eventId === 'string' ? details.eventId : '';
   const ref = draftId
-    ? ` Draft order ${draftId} stays saved — the user can pay it in the Paxaver app.`
+    ? name === 'change_lunch_order'
+      ? ` Order ${draftId} can be changed in the Paxaver app.`
+      : ` Draft order ${draftId} stays saved — the user can pay it in the Paxaver app.`
     : eventId
       ? ` Event ${eventId} can be registered in the Paxaver app.`
       : '';
   return `${base}${ref}`;
 }
+
+// change_lunch_order refusals name their reason in the backend error code;
+// relay a clear message instead of the generic conflict text. The PAYMENT_*
+// codes mean a card checkout started before the wallet-only contract — the
+// user finishes or cancels it in the Paxaver app; the link never crosses MCP.
+const CHANGE_ORDER_CONFLICTS: Record<string, string> = {
+  ORDER_FROZEN: 'Orders for that menu date are past the ordering deadline and can no longer be changed.',
+  LABELS_SENT: 'Order labels have already been sent, so this order can no longer be changed.',
+  ORDER_NOT_FINALIZED: 'Only a finalized order can be changed; use update_lunch_order_draft for a draft.',
+  ORDER_CANCELLING: 'This order is being changed or cancelled right now. Reload it and try again.',
+  ORDER_CONFLICT: 'This order is being changed or cancelled right now. Reload it and try again.',
+  ORDER_PENDING: 'The order change is still being recorded. Try again in a moment.',
+  PAYMENT_IN_PROGRESS:
+    'A payment for this order change is still in progress. Finish or cancel it in the Paxaver app, then try again.',
+  PAYMENT_VERIFY_FAILED:
+    'The payment for this order change could not be verified. Finish or cancel it in the Paxaver app, then try again.',
+};
 
 // JSON with sorted object keys, so equal arguments give equal text.
 function canonicalJson(value: unknown): string {
@@ -317,6 +356,173 @@ async function gatePaidProgramRegistration(
 }
 
 /**
+ * Map a failed backend call to the MCP error response: the consent and
+ * validation messages keep their user-safe text, everything else gets
+ * the generic sanitized mapping.
+ */
+function mapBackendError(
+  id: RpcId,
+  name: string,
+  args: Record<string, unknown>,
+  env: Env,
+  ctx: AppVariables,
+  result: ApiCallResult,
+): Response {
+  const consentMessage = assistantConsentMessage(result, name, args);
+  if (consentMessage) return toolError(id, -32602, consentMessage);
+  if (name === 'change_lunch_order') {
+    const code = backendError(result.data)?.code;
+    if (code === 'INSUFFICIENT_BALANCE') {
+      return toolError(id, -32602, walletTopUpMessage(env, ctx));
+    }
+    const conflict = code ? CHANGE_ORDER_CONFLICTS[code] : undefined;
+    if (conflict) return toolError(id, -32003, conflict);
+  }
+  // Wallet-charging tools are wallet-only: an insufficient-balance
+  // rejection must direct the user to top up in the panel — the
+  // card-payment link is never surfaced through MCP.
+  if (
+    WALLET_CHARGE_TOOLS.has(name) &&
+    (result.status === 422 || result.status === 409) &&
+    /insufficient/i.test(JSON.stringify(result.data ?? ''))
+  ) {
+    return toolError(id, -32602, walletTopUpMessage(env, ctx));
+  }
+  if (VALIDATION_MESSAGE_TOOLS.has(name) && result.status === 422) {
+    const message = backendValidationMessage(result.data);
+    if (message) return toolError(id, -32602, message);
+  }
+  const err = apiErrorToMcp(result.status);
+  return toolError(id, err.code, err.message);
+}
+
+// A split-checkout shape: a card payment link or an awaiting_payment
+// status means money would move outside the wallet — never relay it.
+function hasCardPaymentLink(data: unknown): boolean {
+  return (
+    typeof data === 'object' &&
+    data !== null &&
+    ('paymentUrl' in data || (data as Record<string, unknown>).status === 'awaiting_payment')
+  );
+}
+
+/**
+ * Shape a successful backend call into the MCP tool result: extract the
+ * `data` envelope, coerce to the declared outputSchema, and keep the
+ * wallet-only guard on pay_lunch_order_draft.
+ */
+function shapeToolResult(id: RpcId, name: string, env: Env, ctx: AppVariables, result: ApiCallResult): Response {
+  // Extract the backend's `data` envelope if present, then match the
+  // declared outputSchema (0/1 flags become booleans; values matching no
+  // declared type of a nullable union become null).
+  const raw = (result.data as { data?: unknown })?.data ?? result.data;
+  const data = coerceOutput(raw, ALL_TOOLS.find((t) => t.name === name)?.outputSchema);
+
+  // Wallet-only is enforced backend-side, but a backend that does not
+  // yet honor the flag can still return a split-checkout shape. Never
+  // relay a card payment link through MCP regardless of deploy order.
+  if (name === 'pay_lunch_order_draft' && hasCardPaymentLink(data)) {
+    return toolError(id, -32602, walletTopUpMessage(env, ctx));
+  }
+  // Same card-checkout guard for order changes: a backend that does not
+  // honor walletOnly can return awaiting_payment with a Stripe link.
+  // Never relay it — the pending change is finished in the Paxaver app.
+  if (name === 'change_lunch_order' && hasCardPaymentLink(data)) {
+    return toolError(
+      id,
+      -32602,
+      'A card payment for this order change is pending. Finish or cancel it in the Paxaver app, then try again.',
+    );
+  }
+
+  return toolResult(id, name, data);
+}
+
+// Settlement currency per region, mirroring the backend's
+// currencyForCountry (kept in tools.ts for the report tools).
+function confirmationCurrency(country: string | undefined): string {
+  return REGION_CURRENCY[country ?? 'ca'] ?? 'CAD';
+}
+
+/**
+ * Summary text for a change_lunch_order 202: the backend reports the
+ * signed delta as direction + amountCents + newTotalCents. Returns ''
+ * when the payload does not carry them — the generic confirmation
+ * message then applies.
+ */
+function orderChangeConfirmationSummary(data: unknown, ctx: AppVariables): string {
+  const envelope = data as { data?: unknown } | null;
+  const inner =
+    envelope && typeof envelope === 'object' && envelope.data && typeof envelope.data === 'object'
+      ? envelope.data
+      : data;
+  const p = (inner ?? {}) as Record<string, unknown>;
+  const amount =
+    typeof p.amountCents === 'number'
+      ? p.amountCents
+      : typeof p.deltaCents === 'number'
+        ? Math.abs(p.deltaCents)
+        : null;
+  if (amount === null) return '';
+  const currency = confirmationCurrency(ctx.country);
+  const money = (cents: number) => `${(cents / 100).toFixed(2)} ${currency}`;
+  const verb = p.direction === 'refund' ? 'be refunded to' : 'be charged to';
+  const total = typeof p.newTotalCents === 'number' ? ` The new order total is ${money(p.newTotalCents)}.` : '';
+  return `Confirm the order change: ${money(amount)} will ${verb} your Paxaver wallet.${total}`;
+}
+
+/**
+ * Relay a backend-confirmation retry (#5086). 'confirm' calls the
+ * backend confirm endpoint, which executes the parked operation
+ * server-side; 'decline' drops the pending row; 'pending' re-issues the
+ * elicitation. The MCP never confirms by itself — the pending id comes
+ * only from the signed requestState.
+ */
+async function relayBackendConfirmation(
+  id: RpcId,
+  name: string,
+  args: Record<string, unknown>,
+  ctx: AppVariables,
+  env: Env,
+  pending: PendingBackendConfirmation,
+  correlationId?: string,
+): Promise<Response> {
+  if (pending.action === 'pending') {
+    const again = await backendConfirmationInputRequired(id, pending.pendingId, pending.summary, name, ctx, env);
+    if (again) return again;
+    return toolError(
+      id,
+      -32602,
+      'The confirmation cannot be shown on this server. The user can approve the action in the Paxaver app.',
+    );
+  }
+  const pendingId = validatePathId(pending.pendingId, 'confirmationId');
+  // The confirmation row is single-use, so a stable key per pending id
+  // dedupes backend retries of this relay (#5371).
+  if (pending.action === 'decline') {
+    // A failed cancel is an error, not a decline: the user asked for
+    // nothing to happen, so a backend that cannot confirm the drop must
+    // surface it instead of reporting the benign decline message.
+    const result = await callPaxaverApi(env, ctx, {
+      method: 'POST',
+      path: `/api/confirmations/${pendingId}/cancel`,
+      idempotencyKey: `mcp-cancel-${pendingId}`,
+      correlationId,
+    });
+    if (!result.ok) return mapBackendError(id, name, args, env, ctx, result);
+    throw new InvalidParamsError('The user did not confirm the pending action. Nothing was changed.');
+  }
+  const result = await callPaxaverApi(env, ctx, {
+    method: 'POST',
+    path: `/api/confirmations/${pendingId}/confirm`,
+    idempotencyKey: `mcp-confirm-${pendingId}`,
+    correlationId,
+  });
+  if (!result.ok) return mapBackendError(id, name, args, env, ctx, result);
+  return shapeToolResult(id, name, env, ctx, result);
+}
+
+/**
  * Paid-donation gate (#5105): the same server-side charge confirmation as
  * the paid registrations. The amount is caller-supplied, so the state
  * binds campaign_id and amount_cents — the confirmation covers exactly
@@ -379,6 +585,15 @@ export async function dispatchTool(
     // the accepted elicitation values before anything else reads args.
     const elicited = await applyElicitedArgs(args, name, ctx, env, elicitation);
 
+    // Backend confirmation (#5086): a retry that answers a
+    // confirmation_required elicitation relays the user's decision to
+    // the backend confirm/cancel endpoints instead of re-calling the
+    // tool — the backend executes the parked operation once.
+    const pendingConfirmation = await pendingBackendConfirmation(elicitation, ctx, env, name);
+    if (pendingConfirmation) {
+      return await relayBackendConfirmation(id, name, args, ctx, env, pendingConfirmation, correlationId);
+    }
+
     const idempotencyKey = policy?.mutates ? await makeIdempotencyKey(name, args, ctx) : undefined;
 
     // Verify that user-supplied student_id and school_slug arguments are
@@ -427,45 +642,26 @@ export async function dispatchTool(
     }
 
     if (!result.ok) {
-      const consentMessage = assistantConsentMessage(result, name, args);
-      if (consentMessage) return toolError(id, -32602, consentMessage);
-      // Wallet-charging tools are wallet-only: an insufficient-balance
-      // rejection must direct the user to top up in the panel — the
-      // card-payment link is never surfaced through MCP.
-      if (
-        WALLET_CHARGE_TOOLS.has(name) &&
-        (result.status === 422 || result.status === 409) &&
-        /insufficient/i.test(JSON.stringify(result.data ?? ''))
-      ) {
-        return toolError(id, -32602, walletTopUpMessage(env, ctx));
-      }
-      if (VALIDATION_MESSAGE_TOOLS.has(name) && result.status === 422) {
-        const message = backendValidationMessage(result.data);
-        if (message) return toolError(id, -32602, message);
-      }
-      const err = apiErrorToMcp(result.status);
-      return toolError(id, err.code, err.message);
+      return mapBackendError(id, name, args, env, ctx, result);
     }
 
-    // Extract the backend's `data` envelope if present, then match the
-    // declared outputSchema (0/1 flags become booleans; values matching no
-    // declared type of a nullable union become null).
-    const raw = (result.data as { data?: unknown })?.data ?? result.data;
-    const data = coerceOutput(raw, ALL_TOOLS.find((t) => t.name === name)?.outputSchema);
-
-    // Wallet-only is enforced backend-side, but a backend that does not
-    // yet honor the flag can still return a split-checkout shape. Never
-    // relay a card payment link through MCP regardless of deploy order.
-    if (
-      name === 'pay_lunch_order_draft' &&
-      typeof data === 'object' &&
-      data !== null &&
-      ('paymentUrl' in data || (data as Record<string, unknown>).status === 'awaiting_payment')
-    ) {
-      return toolError(id, -32602, walletTopUpMessage(env, ctx));
+    // A 202 confirmation_required (#5086) parks the operation
+    // server-side: the response is the elicitation or the app-approval
+    // result, never the operation result.
+    if (result.status === 202) {
+      const confirmation = parseBackendConfirmation(result.data);
+      if (confirmation) {
+        // The order-change 202 carries the priced delta but no prose
+        // summary; state the direction and amounts so the in-chat
+        // confirmation shows what the wallet will do (#5103).
+        if (name === 'change_lunch_order' && !confirmation.summary) {
+          confirmation.summary = orderChangeConfirmationSummary(result.data, ctx);
+        }
+        return buildBackendConfirmation(id, confirmation, name, ctx, env, elicitation);
+      }
     }
 
-    return toolResult(id, data);
+    return shapeToolResult(id, name, env, ctx, result);
   } catch (err) {
     if (err instanceof InvalidParamsError) {
       return toolError(id, -32602, err.message);

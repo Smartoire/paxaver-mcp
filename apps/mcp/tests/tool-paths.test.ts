@@ -67,6 +67,15 @@ describe('tool → backend path mapping', () => {
     expect(await callTool('get_orders', {})).toBe('GET /api/lunch/orders');
   });
 
+  it('change_lunch_order hits /api/lunch/orders/:id/change', async () => {
+    expect(
+      await callTool('change_lunch_order', {
+        order_id: 'o1',
+        items: [{ menu_item_id: 'item-1', menu_item_name: 'Pizza', quantity: 1 }],
+      }),
+    ).toBe('POST /api/lunch/orders/o1/change');
+  });
+
   it('list_sports_meets hits /api/sports/meets', async () => {
     expect(await callTool('list_sports_meets', {})).toBe('GET /api/sports/meets');
   });

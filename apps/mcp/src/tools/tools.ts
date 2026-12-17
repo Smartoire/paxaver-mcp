@@ -67,6 +67,24 @@ function mapSelectedChoices(raw: unknown): unknown {
   });
 }
 
+// change_lunch_order resubmits the whole item list of a finalized order.
+// Same pricing rules as drafts — the backend reprices from the menu and
+// ignores client prices — but priced toppings must round-trip, so
+// selected_toppings passes through where mapDraftItems drops it.
+function mapChangeItems(items: unknown): unknown {
+  if (!Array.isArray(items)) return items;
+  return (items as Record<string, unknown>[]).map((i) => {
+    const toppings = i.selected_toppings ?? i.selectedToppings;
+    return {
+      menuItemId: i.menu_item_id ?? i.menuItemId,
+      menuItemName: i.menu_item_name ?? i.menuItemName,
+      quantity: i.quantity,
+      selectedChoices: mapSelectedChoices(i.selected_choices ?? i.selectedChoices),
+      selectedToppings: Array.isArray(toppings) ? toppings : undefined,
+    };
+  });
+}
+
 // student_id defaults to the user's only student; with several it must be
 // explicit.
 function defaultStudentId(args: Args, ctx: AppVariables): unknown {
@@ -81,6 +99,20 @@ function lastDayOfMonth(month: string): string | undefined {
   const [, year, mm] = match;
   const day = new Date(Date.UTC(Number(year), Number(mm), 0)).getUTCDate();
   return `${month}-${String(day).padStart(2, '0')}`;
+}
+
+// YYYY-MM-DD that is a real calendar day (rejects 2026-02-30).
+function isoDay(value: unknown, name: string): string {
+  const text = typeof value === 'string' ? value : '';
+  const time = Date.parse(text);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || Number.isNaN(time) || new Date(time).toISOString().slice(0, 10) !== text) {
+    throw new InvalidParamsError(`${name} must be a date as YYYY-MM-DD`);
+  }
+  return text;
+}
+
+function addDays(day: string, days: number): string {
+  return new Date(Date.parse(day) + days * 86_400_000).toISOString().slice(0, 10);
 }
 
 // Interpolate `:arg` placeholders in a path template with validated values.
@@ -120,7 +152,7 @@ function wrapListBody(key: string, result: ApiCallResult): void {
 }
 
 // Settlement currency per region, mirroring the backend's currencyForCountry.
-const REGION_CURRENCY: Record<string, string> = { us: 'USD', mx: 'MXN' };
+export const REGION_CURRENCY: Record<string, string> = { us: 'USD', mx: 'MXN' };
 
 // Report payloads carry integer cents only; label them with the region's
 // currency. The payload is the envelope's `data` when present, else the body.
@@ -267,6 +299,69 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
       Object.assign(envelope.data, paginationFields(result), { topUpUrl: walletTopUpUrl(env, ctx) });
     },
   },
+  // The pending-approvals queue the /<slug>/financial page renders — the
+  // same backend route and pending-only rows. Approving stays a human
+  // action in the Paxaver app (dual Treasurer + Coordinator sign-off), so
+  // this tool only lists and hands back the deep link. Field allowlist:
+  // internal user ids never reach the client.
+  list_pending_approvals: {
+    method: 'GET',
+    path: (args, ctx) => {
+      const slug = validatePathId((args.school_slug as string | undefined) ?? ctx.schoolSlug, 'school_slug');
+      return `/api/wallet/schools/${slug}/wallet/approvals`;
+    },
+    after: (result, args, ctx, env) => {
+      if (!result.ok) return;
+      wrapListBody('approvals', result);
+      const envelope = result.data as { data?: unknown } | undefined;
+      const data = envelope?.data;
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+      const rows = (data as Record<string, unknown>).approvals;
+      if (!Array.isArray(rows)) return;
+      (data as Record<string, unknown>).approvals = rows.map((a) => {
+        const r = a as Record<string, unknown>;
+        const items = Array.isArray(r.items) ? r.items : [];
+        return {
+          id: r.id,
+          transactionType: r.transactionType,
+          amountCents: r.amountCents,
+          description: r.description ?? null,
+          status: r.status,
+          requestedAt: r.requestedAt,
+          requesterName: r.requesterName,
+          targetName: r.targetName,
+          requesterIsCaller: r.requesterIsCaller,
+          targetIsCaller: r.targetIsCaller,
+          callerIsItemTarget: r.callerIsItemTarget,
+          itemCount: r.itemCount,
+          items: items.map((i) => {
+            const it = i as Record<string, unknown>;
+            return { amountCents: it.amountCents, note: it.note ?? null, targetName: it.targetName };
+          }),
+          treasurerConfirmed: r.treasurerConfirmed,
+          coordinatorConfirmed: r.coordinatorConfirmed,
+          treasurerConfirmerName: r.treasurerConfirmerName ?? null,
+          coordinatorConfirmerName: r.coordinatorConfirmerName ?? null,
+        };
+      });
+      const slug = (args.school_slug as string | undefined) ?? ctx.schoolSlug;
+      if (slug) {
+        (data as Record<string, unknown>).approveUrl = new URL(
+          `/${slug}/financial#cash-approvals-section`,
+          regionBaseUrl(env, ctx.country),
+        ).toString();
+      }
+    },
+  },
+
+  // Confirmation status read (#5341): the backend answers pending,
+  // confirmed, cancelled or expired for the caller's own row, and the same
+  // not-found for unknown, used, expired-past or foreign ids.
+  get_confirmation_status: {
+    method: 'GET',
+    path: '/api/confirmations/:confirmation_id',
+    required: ['confirmation_id'],
+  },
 
   // Order
   list_my_lunch_orders: {
@@ -278,6 +373,28 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
       end: (args.menu_date as string | undefined) ?? (args.month ? lastDayOfMonth(String(args.month)) : undefined),
     }),
     after: (result) => wrapListBody('orders', result),
+  },
+  // Suggestions only: the usual items and remembered choices (last 90 days).
+  get_quick_picks: {
+    method: 'GET',
+    path: '/api/lunch/orders/quick-picks',
+    query: (args, ctx) => {
+      const studentId = defaultStudentId(args, ctx);
+      // Default window: today (UTC) through the next 13 days.
+      const startDate =
+        args.start_date === undefined ? new Date().toISOString().slice(0, 10) : isoDay(args.start_date, 'start_date');
+      const endDate = args.end_date === undefined ? addDays(startDate, 13) : isoDay(args.end_date, 'end_date');
+      if (endDate < startDate) throw new InvalidParamsError('end_date must not be before start_date');
+      return {
+        studentId: studentId === undefined ? undefined : String(studentId),
+        schoolSlug:
+          (args.school_slug as string | undefined) ??
+          (studentId === undefined ? undefined : ctx.studentSchools?.[String(studentId)]) ??
+          ctx.schoolSlug,
+        startDate,
+        endDate,
+      };
+    },
   },
   get_lunch_menu: {
     method: 'GET',
@@ -347,6 +464,17 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
     method: 'POST',
     path: '/api/lunch/orders/:order_id/cancel',
     required: ['order_id'],
+  },
+  // Wallet-only change of a finalized order: the backend reprices the
+  // complete replacement list and settles the signed delta against the
+  // wallet. walletOnly refuses the card split before any checkout side
+  // effect; a nonzero delta still needs the backend's confirmation flow
+  // before money moves.
+  change_lunch_order: {
+    method: 'POST',
+    path: '/api/lunch/orders/:order_id/change',
+    required: ['order_id', 'items'],
+    body: (args) => ({ items: mapChangeItems(args.items), walletOnly: true }),
   },
 
   // Event
@@ -547,6 +675,82 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
       endTime: args.end_time,
       slots: args.slots,
     }),
+  },
+
+  // Volunteer coordination (#5113). The school roster and request routes
+  // paginate with perPage/offset and return the page under `data` plus a
+  // `pagination` sibling, like the attendee list. volunteerName is the
+  // coordinator-visible roster name; userId, userTenantId and notes never
+  // pass through — same rule as list_event_attendees.
+  list_shift_signups: {
+    method: 'GET',
+    path: '/api/volunteers/signups',
+    query: (args, ctx) => ({
+      schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug,
+      perPage: args.per_page !== undefined ? String(args.per_page) : undefined,
+      offset: args.offset !== undefined ? String(args.offset) : undefined,
+    }),
+    after: (result) => {
+      if (!result.ok) return;
+      const envelope = result.data as { data?: unknown };
+      const rows = Array.isArray(envelope?.data) ? (envelope.data as Record<string, unknown>[]) : [];
+      envelope.data = {
+        signups: rows.map((r) => ({
+          id: r.id,
+          shiftId: r.shiftId,
+          shiftTitle: r.shiftTitle,
+          shiftDate: r.shiftDate,
+          startTime: r.startTime,
+          endTime: r.endTime,
+          volunteerName: r.volunteerName,
+          status: r.status,
+          checkedInAt: r.checkedInAt ?? null,
+        })),
+        ...paginationFields(result),
+      };
+    },
+  },
+  // The check-in route resolves the school from the schoolSlug query (or
+  // the caller's active school) and rejects a signup of another school.
+  check_in_volunteer: {
+    method: 'POST',
+    path: '/api/volunteers/signups/:signup_id/check-in',
+    required: ['signup_id'],
+    query: (args, ctx) => ({ schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug }),
+  },
+  list_volunteer_requests: {
+    method: 'GET',
+    path: '/api/volunteers/requests',
+    query: (args, ctx) => ({
+      schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug,
+      perPage: args.per_page !== undefined ? String(args.per_page) : undefined,
+      offset: args.offset !== undefined ? String(args.offset) : undefined,
+    }),
+    after: (result) => {
+      if (!result.ok) return;
+      const envelope = result.data as { data?: unknown };
+      const rows = Array.isArray(envelope?.data) ? (envelope.data as Record<string, unknown>[]) : [];
+      envelope.data = {
+        requests: rows.map((r) => ({
+          id: r.id,
+          eventId: r.eventId,
+          eventName: r.eventName,
+          status: r.status,
+          createdAt: r.createdAt,
+          volunteerName: r.volunteerName,
+        })),
+        ...paginationFields(result),
+      };
+    },
+  },
+  // The status route takes {status: 'approved' | 'rejected'} in the body
+  // and resolves the school from the schoolSlug query.
+  decide_volunteer_request: {
+    method: 'POST',
+    path: '/api/volunteers/requests/:volunteer_request_id/status',
+    required: ['volunteer_request_id', 'status'],
+    query: (args, ctx) => ({ schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug }),
+    body: (args) => ({ status: args.status }),
   },
 
   // Event contributions (#4623). The parent view and the staff roster are
@@ -824,6 +1028,28 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
       description: args.description,
       taxPercent: args.tax_percent,
     }),
+  },
+
+  // Announcements: the backend stores the draft and returns its preview and
+  // approval link. No send route exists on the MCP side (#5110).
+  draft_announcement: {
+    method: 'POST',
+    path: '/api/announcements/drafts',
+    required: ['audience', 'message'],
+    body: (args, ctx) => ({
+      schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug,
+      audience: args.audience,
+      gradeOrDivision: args.grade_or_division,
+      eventId: args.event_id,
+      message: args.message,
+      translations: args.translations,
+      scheduledAt: args.schedule,
+    }),
+  },
+  get_operation_status: {
+    method: 'GET',
+    path: '/api/announcements/drafts/:operation_id',
+    required: ['operation_id'],
   },
 
   // Menu
