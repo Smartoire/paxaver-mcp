@@ -21,7 +21,9 @@
 
 /**
  * Tool name → JSON paths of free-text output fields. Path syntax:
- * dot-separated keys, `key[]` for each element of an array, `*` for
+ * dot-separated keys, `key[]` for each element of an array, a bare
+ * `[]` for each element of an array value reached through `*` or
+ * `key[]` (map-of-arrays such as remembered choices), `*` for
  * every value of an object map (the lunch calendar and closedDays
  * group by date), and a trailing `[]`/`*` for array-of-strings or
  * map-of-strings leaves. A declared path that is absent or not a
@@ -98,6 +100,40 @@ export const UNTRUSTED_FIELDS: Record<string, readonly string[]> = {
   // Fields the output schema does not fully declare (shallow or absent
   // outputSchema): best-effort paths, skipped when the payload lacks
   // them.
+  //
+  // get_my_calendar proxies GET /api/users/me/calendar verbatim. Its
+  // payload (apps/backend routes/users/calendar.ts) carries PAC- and
+  // school-authored text: event names/descriptions, holiday names,
+  // menu item and choice names, order item names and choice snapshots,
+  // user notes, and student/school display names.
+  get_my_calendar: [
+    'students.*.name',
+    'students.*.schoolName',
+    'days[].holidayName',
+    'days[].menuItems[].name',
+    'days[].menuItems[].restaurantName',
+    'days[].menuItems[].choiceGroups[].name',
+    'days[].menuItems[].choiceGroups[].options[].name',
+    'days[].menuItems[].toppings[].name',
+    'days[].orders[].studentName',
+    'days[].orders[].items[].menuItemName',
+    'days[].orders[].items[].name',
+    'days[].orders[].items[].selectedChoices[].groupName',
+    'days[].orders[].items[].selectedChoices[].optionName',
+    'days[].orders[].items[].selectedToppings[]',
+    'days[].events[].name',
+    'days[].events[].description',
+    'days[].notes[]',
+    'days[].notesByType.*',
+    'schoolCalendars.*.holidays[].name',
+    'schoolCalendars.*.holidays[].description',
+    'schoolCalendars.*.holidays[].location',
+  ],
+  // get_quick_picks returns remembered[menuItemId] = selectedChoices[]
+  // straight from remembered_choices.selected_choices_json, which the
+  // client writes unchecked; a richer client can store the resolved
+  // choice snapshot whose groupName/optionName are school-authored.
+  get_quick_picks: ['remembered.*.[].groupName', 'remembered.*.[].optionName'],
   list_my_event_registrations: ['tickets[].eventName'],
   list_my_volunteer_signups: ['signups[].shiftTitle', 'signups[].eventName'],
 };
@@ -163,6 +199,7 @@ interface PathSeg {
 function parsePath(path: string): PathSeg[] {
   return path.split('.').map((raw) => {
     if (raw === '*') return { key: '*', many: false, any: true };
+    if (raw === '[]') return { key: '', many: true, any: false };
     const many = raw.endsWith('[]');
     return { key: many ? raw.slice(0, -2) : raw, many, any: false };
   });
@@ -208,7 +245,9 @@ function applySegs(value: unknown, segs: readonly PathSeg[]): CleanResult {
     return { value, hit: false };
   }
   if (!isIndexable(value)) return { value, hit: false };
-  const child = (value as Record<string, unknown>)[seg.key];
+  // A bare `[]` segment iterates the value itself when it is an array
+  // (reached through `*` on a map-of-arrays).
+  const child = seg.key === '' ? value : (value as Record<string, unknown>)[seg.key];
   if (seg.many) {
     if (!Array.isArray(child)) return { value, hit: false };
     let hit = false;
@@ -218,6 +257,9 @@ function applySegs(value: unknown, segs: readonly PathSeg[]): CleanResult {
       return r.value;
     });
     if (!hit) return { value, hit: false };
+    // A bare `[]` segment replaces the array value itself; a `key[]`
+    // segment replaces the property on its parent object.
+    if (seg.key === '') return { value: out, hit: true };
     return { value: { ...(value as Record<string, unknown>), [seg.key]: out }, hit: true };
   }
   const r = applySegs(child, rest);

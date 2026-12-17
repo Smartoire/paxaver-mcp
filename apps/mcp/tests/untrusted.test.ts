@@ -87,6 +87,115 @@ describe('cleanUntrusted', () => {
     expect(paths).toContain('calendar.*.items[].name');
     expect(paths).toContain('closedDays.*');
   });
+
+  it('cleans get_my_calendar free text at every declared path', () => {
+    const { data, paths } = cleanUntrusted('get_my_calendar', {
+      students: { s1: { name: `Ana${ZWSP}`, schoolName: `Maple${ZWSP}School` } },
+      days: [
+        {
+          holidayName: `Pro-D${ZWSP} Day`,
+          menuItems: [
+            {
+              name: `Slice${ZWSP}`,
+              restaurantName: `Cafe${ZWSP}`,
+              choiceGroups: [{ name: `Size${ZWSP}`, options: [{ name: `Large${ZWSP}` }] }],
+              toppings: [{ name: `Cheese${ZWSP}` }],
+            },
+          ],
+          orders: [
+            {
+              studentName: `Ana${ZWSP}`,
+              items: [
+                {
+                  menuItemName: `Slice${ZWSP}`,
+                  name: `Slice${ZWSP}`,
+                  selectedChoices: [{ groupName: `Size${ZWSP}`, optionName: `Large${ZWSP}` }],
+                  selectedToppings: [`Cheese${ZWSP}`],
+                },
+              ],
+            },
+          ],
+          events: [{ name: `Concert${ZWSP}`, description: `Bring${ZWSP} a form` }],
+          notes: [`early${ZWSP} out`],
+          notesByType: { lunch: `no${ZWSP} nuts` },
+        },
+      ],
+      schoolCalendars: {
+        'maple-school': {
+          holidays: [{ name: `Founders${ZWSP}`, description: `Assembly${ZWSP}`, location: `Gym${ZWSP}` }],
+        },
+      },
+    });
+    const d = data as {
+      students: Record<string, { name: string; schoolName: string }>;
+      days: {
+        holidayName: string;
+        menuItems: {
+          name: string;
+          restaurantName: string;
+          choiceGroups: { name: string; options: { name: string }[] }[];
+          toppings: { name: string }[];
+        }[];
+        orders: {
+          studentName: string;
+          items: {
+            menuItemName: string;
+            name: string;
+            selectedChoices: { groupName: string; optionName: string }[];
+            selectedToppings: string[];
+          }[];
+        }[];
+        events: { name: string; description: string }[];
+        notes: string[];
+        notesByType: Record<string, string>;
+      }[];
+      schoolCalendars: Record<string, { holidays: { name: string; description: string; location: string }[] }>;
+    };
+    const day = d.days[0];
+    expect(d.students['s1']?.name).toBe('Ana');
+    expect(d.students['s1']?.schoolName).toBe('MapleSchool');
+    expect(day?.holidayName).toBe('Pro-D Day');
+    expect(day?.menuItems[0]?.name).toBe('Slice');
+    expect(day?.menuItems[0]?.restaurantName).toBe('Cafe');
+    expect(day?.menuItems[0]?.choiceGroups[0]?.name).toBe('Size');
+    expect(day?.menuItems[0]?.choiceGroups[0]?.options[0]?.name).toBe('Large');
+    expect(day?.menuItems[0]?.toppings[0]?.name).toBe('Cheese');
+    expect(day?.orders[0]?.studentName).toBe('Ana');
+    expect(day?.orders[0]?.items[0]?.menuItemName).toBe('Slice');
+    expect(day?.orders[0]?.items[0]?.name).toBe('Slice');
+    expect(day?.orders[0]?.items[0]?.selectedChoices[0]?.groupName).toBe('Size');
+    expect(day?.orders[0]?.items[0]?.selectedChoices[0]?.optionName).toBe('Large');
+    expect(day?.orders[0]?.items[0]?.selectedToppings[0]).toBe('Cheese');
+    expect(day?.events[0]?.name).toBe('Concert');
+    expect(day?.events[0]?.description).toBe('Bring a form');
+    expect(day?.notes[0]).toBe('early out');
+    expect(day?.notesByType['lunch']).toBe('no nuts');
+    expect(d.schoolCalendars['maple-school']?.holidays[0]?.name).toBe('Founders');
+    expect(d.schoolCalendars['maple-school']?.holidays[0]?.description).toBe('Assembly');
+    expect(d.schoolCalendars['maple-school']?.holidays[0]?.location).toBe('Gym');
+    // Every declared path resolved to a string in this payload.
+    expect(paths).toHaveLength(UNTRUSTED_FIELDS['get_my_calendar']?.length ?? -1);
+  });
+
+  it('cleans remembered choice names inside the quick-picks map-of-arrays', () => {
+    const { data, paths } = cleanUntrusted('get_quick_picks', {
+      remembered: {
+        'mi-1': [{ groupId: 'g1', optionId: 'o1', groupName: `Size${ZWSP}`, optionName: `Large${ZWSP}` }],
+        'mi-2': [{ groupId: 'g2', optionId: 'o2' }],
+      },
+      usualItemIds: [`mi${ZWSP}-1`],
+    });
+    const d = data as {
+      remembered: Record<string, { groupName?: string; optionName?: string }[]>;
+      usualItemIds: string[];
+    };
+    expect(d.remembered['mi-1']?.[0]?.groupName).toBe('Size');
+    expect(d.remembered['mi-1']?.[0]?.optionName).toBe('Large');
+    // Entries without the fields are skipped; undeclared fields untouched.
+    expect(d.remembered['mi-2']?.[0]).toEqual({ groupId: 'g2', optionId: 'o2' });
+    expect(d.usualItemIds[0]).toBe(`mi${ZWSP}-1`);
+    expect(paths).toEqual(['remembered.*.[].groupName', 'remembered.*.[].optionName']);
+  });
 });
 
 // A backend stub that answers /api/notifications with a payload carrying
@@ -257,5 +366,22 @@ describe('untrusted field map schema guard', () => {
       }
     }
     expect(missing).toEqual([]);
+  });
+
+  it('every tool without a declared output schema has an explicit untrusted-field decision', () => {
+    // A missing or property-less outputSchema hides the payload shape
+    // from the guard above (get_my_calendar proxies the backend
+    // calendar verbatim). Such a tool must appear in UNTRUSTED_FIELDS
+    // or TRUSTED_OUTPUT_FIELDS so coverage is a decision, not an
+    // accident.
+    const undecided: string[] = [];
+    for (const tool of ALL_TOOLS) {
+      const schema = tool.outputSchema as { properties?: Record<string, unknown> } | undefined;
+      const hasProperties = schema?.properties !== undefined && Object.keys(schema.properties).length > 0;
+      if (!hasProperties && !UNTRUSTED_FIELDS[tool.name]?.length && !TRUSTED_OUTPUT_FIELDS[tool.name]?.length) {
+        undecided.push(tool.name);
+      }
+    }
+    expect(undecided).toEqual([]);
   });
 });
