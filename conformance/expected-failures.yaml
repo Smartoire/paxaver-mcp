@@ -1,0 +1,41 @@
+# Baseline of conformance scenarios that cannot pass anonymously.
+#
+# `pnpm conformance` runs the official @modelcontextprotocol/conformance
+# server suite against a local `wrangler dev` started with
+# ANONYMOUS_DISCOVERY=1. That flag answers only the public discovery methods
+# (initialize, notifications/initialized, tools/list, prompts/list,
+# resources/list) without a Bearer token; the conformance client cannot send
+# auth headers, so every method that requires a token fails at the 401 gate.
+#
+# Verified 2026-12-16 against spec version 2025-06-18: the 22 scenarios below
+# each fail with UNAUTHORIZED; the four that pass are server-initialize,
+# tools-list, resources-list and prompts-list. Remove an entry only when the
+# run gains authenticated coverage — a passing baselined scenario is a stale
+# entry and fails the run on purpose.
+server:
+  # logging and ping are authenticated methods, not discovery.
+  - logging-set-level
+  - ping
+  - completion-complete
+  # Every tools/call scenario needs a Bearer token.
+  - tools-call-simple-text
+  - tools-call-image
+  - tools-call-audio
+  - tools-call-embedded-resource
+  - tools-call-mixed-content
+  - tools-call-with-logging
+  - tools-call-error
+  - tools-call-with-progress
+  - tools-call-sampling
+  - tools-call-elicitation
+  # resources/read, templates/list and subscribe need a Bearer token.
+  - resources-read-text
+  - resources-read-binary
+  - resources-templates-read
+  - resources-subscribe
+  - resources-unsubscribe
+  # prompts/get needs a Bearer token.
+  - prompts-get-simple
+  - prompts-get-with-args
+  - prompts-get-embedded-resource
+  - prompts-get-with-image
