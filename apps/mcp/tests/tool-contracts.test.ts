@@ -986,6 +986,13 @@ describe('tool → backend contract', () => {
     });
   });
 
+  it('create_campaign forwards an explicit school_slug as the backend query school', async () => {
+    const c = await callTool('create_campaign', { name: 'Drive', school_slug: 'other-school' });
+    expect(`${c?.method} ${c?.path}`).toBe('POST /api/fundraising');
+    expect(c?.query.get('schoolSlug')).toBe('other-school');
+    expect(c?.body).toMatchObject({ name: 'Drive' });
+  });
+
   it('create_campaign refuses an impossible date before any backend call', async () => {
     const res = await postTool('create_campaign', { name: 'Drive', end_date: '2026-02-30' });
     const json = (await res.json()) as { error?: { code?: number } };
@@ -998,6 +1005,17 @@ describe('tool → backend contract', () => {
     expect(`${c?.method} ${c?.path}`).toBe('PATCH /api/fundraising/camp-1');
     expect(c?.query.get('schoolSlug')).toBe('test-school');
     expect(c?.body).toEqual({ goalCents: null, isActive: false });
+  });
+
+  it('update_campaign forwards an explicit school_slug as the backend query school', async () => {
+    const c = await callTool('update_campaign', {
+      campaign_id: 'camp-1',
+      name: 'Renamed',
+      school_slug: 'other-school',
+    });
+    expect(`${c?.method} ${c?.path}`).toBe('PATCH /api/fundraising/camp-1');
+    expect(c?.query.get('schoolSlug')).toBe('other-school');
+    expect(c?.body).toEqual({ name: 'Renamed' });
   });
 
   it('get_school_event hits /api/events/:id/detail with the active school query', async () => {

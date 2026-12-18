@@ -3335,10 +3335,11 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     name: 'create_campaign',
     title: 'Create Fundraising Campaign (Admin)',
     description:
-      'ADMIN: Creates a fundraising campaign at the active school that parents can donate to with donate_to_campaign. Campaigns carry no markup. Requires pac_cordinator or pac_member role. WRITE - only create on explicit user request.',
+      "ADMIN: Creates a fundraising campaign at the user's active school that parents can donate to with donate_to_campaign. Campaigns carry no markup. Requires pac_cordinator or pac_member role. WRITE - only create on explicit user request. Optionally name another of the user's schools with school_slug.",
     inputSchema: {
       type: 'object',
       properties: {
+        school_slug: { type: 'string', description: 'School slug (defaults to the active school)' },
         name: { type: 'string', minLength: 1, maxLength: 200, description: 'Campaign name shown to parents' },
         description: { type: 'string', maxLength: 1000, description: 'Optional campaign description' },
         goal_cents: {
@@ -3374,10 +3375,11 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     name: 'update_campaign',
     title: 'Update Fundraising Campaign (Admin)',
     description:
-      'ADMIN: Partially updates a fundraising campaign - only the provided fields change; omitted fields keep their current values. A null description, goal_cents, start_date or end_date clears that field. Use is_active false to switch a campaign off. Requires pac_cordinator or pac_member role. WRITE operation - confirm changes with the user. Get campaign_id from create_campaign or list_fundraising_campaigns.',
+      "ADMIN: Partially updates a fundraising campaign at the user's active school - only the provided fields change; omitted fields keep their current values. A null description, goal_cents, start_date or end_date clears that field. Use is_active false to switch a campaign off. Requires pac_cordinator or pac_member role. WRITE operation - confirm changes with the user. Get campaign_id from create_campaign or list_fundraising_campaigns. Optionally name another of the user's schools with school_slug.",
     inputSchema: {
       type: 'object',
       properties: {
+        school_slug: { type: 'string', description: 'School slug (defaults to the active school)' },
         campaign_id: {
           type: 'string',
           description: 'Campaign ID - from create_campaign or list_fundraising_campaigns',

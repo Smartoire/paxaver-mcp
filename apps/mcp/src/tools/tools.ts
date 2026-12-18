@@ -996,13 +996,14 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
     }),
   },
   // Campaign writes take the REST fields in camelCase (#5115: no markup).
-  // The school is pinned to the active school in the query string, as the
-  // list does; the dates must be real YYYY-MM-DD days before they go out.
+  // The school goes in the query string as the list does — an explicit
+  // school_slug names the school the role gate already checked; the dates
+  // must be real YYYY-MM-DD days before they go out.
   create_campaign: {
     method: 'POST',
     path: '/api/fundraising',
     required: ['name'],
-    query: (_args, ctx) => ({ schoolSlug: ctx.schoolSlug || undefined }),
+    query: (args, ctx) => ({ schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug }),
     body: (args) => ({
       name: args.name,
       description: args.description,
@@ -1017,7 +1018,7 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
     method: 'PATCH',
     path: '/api/fundraising/:campaign_id',
     required: ['campaign_id'],
-    query: (_args, ctx) => ({ schoolSlug: ctx.schoolSlug || undefined }),
+    query: (args, ctx) => ({ schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug }),
     body: (args) => ({
       name: args.name,
       description: args.description,
