@@ -525,6 +525,10 @@ const FREE_TEXT_LEAVES = new Set([
 const TRUSTED_OUTPUT_FIELDS: Record<string, readonly string[]> = {
   // Static sign-out guidance composed by this server.
   sign_out: ['message'],
+  // Family benefits titles are static content authored in this repo
+  // (#5448) — never written by another user.
+  list_family_benefits_info: ['items[].title'],
+  get_family_benefit_info: ['item.title'],
 };
 
 interface SchemaNode {

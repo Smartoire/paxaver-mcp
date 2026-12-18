@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Family benefits info tools (#5448): `list_family_benefits_info` and
+  `get_family_benefit_info` serve read-only, versioned notes on federal
+  Canadian benefits for families with school-age children (the Canada
+  Learning Bond and Canada Education Savings Grant, the Canadian Dental
+  Care Plan for children under 18, the file-your-taxes reminder, and the
+  official Benefits Finder). Each item carries its canada.ca source URL, a
+  `lastVerified` date and a `stale` flag. English and French at launch;
+  Canada-region accounts only, no personal data, no eligibility verdicts.
 - Backend-confirmation relay (#5086): a `202 confirmation_required` response
   becomes an in-chat confirmation form for elicitation-capable clients, or an
   app-approval result with the pending id for every other client. An accepted

@@ -43,6 +43,52 @@ export interface PromptDefinition {
   arguments?: PromptArgument[];
 }
 
+// One family-benefits info item (#5448): static canada.ca content with a
+// source URL, a last-verified date and the computed stale flag.
+const FAMILY_BENEFIT_ITEM_SCHEMA = {
+  type: 'object',
+  properties: {
+    id: { type: 'string', description: 'Stable item id - pass it to get_family_benefit_info' },
+    title: { type: 'string', description: 'Program name in the requested locale' },
+    summary: {
+      type: 'string',
+      description:
+        'Short explanation in plain words. It never gives a personal eligibility verdict - the linked canada.ca page decides.',
+    },
+    keyDates: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          date: { type: 'string', description: 'ISO date, YYYY-MM-DD' },
+          label: { type: 'string', description: 'What happens on that date' },
+        },
+        required: ['date', 'label'],
+      },
+      description: 'Dated milestones for the program, when known; empty when none are published',
+    },
+    sourceUrl: {
+      type: 'string',
+      description: 'Official canada.ca page for the program - always hand this link to the user',
+    },
+    lastVerified: {
+      type: 'string',
+      description: 'ISO date (YYYY-MM-DD) the text was last verified against the source page',
+    },
+    stale: {
+      type: 'boolean',
+      description: 'True when lastVerified is more than about 6 months old - tell the user to check the source page',
+    },
+  },
+  required: ['id', 'title', 'summary', 'keyDates', 'sourceUrl', 'lastVerified', 'stale'],
+} as const;
+
+const BENEFIT_LOCALE_PROPERTY = {
+  type: 'string',
+  enum: ['en', 'fr'],
+  description: "Language of the returned text - 'en' (default) or 'fr'",
+} as const;
+
 const TOOL_DEFINITIONS: ToolDefinition[] = [
   // --- User/account ---
   {
@@ -3851,6 +3897,73 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
       idempotentHint: false,
       openWorldHint: false,
       title: 'Schedule Lunch Menu Item (Admin)',
+    },
+  },
+  // --- Family benefits info (#5448) ---
+  // Static canada.ca content, Canada region only. Read-only, no personal
+  // data: the schemas carry only an item id and a locale.
+  {
+    name: 'list_family_benefits_info',
+    title: 'List Family Benefits Info',
+    description:
+      'Read-only lookup with no side effects - safe to call repeatedly. Canada region only: returns an empty list for US and MX accounts. Lists short, plain-language notes on federal Canadian benefits for families with school-age children (the Canada Learning Bond and Canada Education Savings Grant, the Canadian Dental Care Plan for children under 18, the file-your-taxes reminder, and the official Benefits Finder). Each item carries its official canada.ca sourceUrl, a lastVerified date, and a stale flag when the text is more than about 6 months old. This tool gives general information only - it never asks for personal details and never decides eligibility; hand the user the canada.ca link for the official rules.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        locale: BENEFIT_LOCALE_PROPERTY,
+      },
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        items: {
+          type: 'array',
+          items: FAMILY_BENEFIT_ITEM_SCHEMA,
+          description: 'The benefit info items available in the requested locale',
+        },
+      },
+      required: ['items'],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'List Family Benefits Info',
+    },
+  },
+  {
+    name: 'get_family_benefit_info',
+    title: 'Get Family Benefit Info',
+    description:
+      'Read-only lookup with no side effects - safe to call repeatedly. Canada region only: returns a null item for US and MX accounts. Returns one family benefits info item by id (ids come from list_family_benefits_info), in English or French. The item carries its official canada.ca sourceUrl, a lastVerified date, and a stale flag when the text is more than about 6 months old. Unknown ids return item: null. This tool gives general information only - it never asks for personal details and never decides eligibility; hand the user the canada.ca link for the official rules.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', minLength: 1, description: 'Item id - from list_family_benefits_info' },
+        locale: BENEFIT_LOCALE_PROPERTY,
+      },
+      required: ['id'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        item: {
+          ...FAMILY_BENEFIT_ITEM_SCHEMA,
+          type: ['object', 'null'],
+          description: 'The requested item, or null when the id is unknown or the account is outside Canada',
+        },
+      },
+      required: ['item'],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Get Family Benefit Info',
     },
   },
 ];

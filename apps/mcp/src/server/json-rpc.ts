@@ -16,6 +16,7 @@ import {
   TOOL_POLICIES,
 } from '../lib/policies.js';
 import { ALL_TOOLS, ALL_PROMPTS } from '../schemas.js';
+import { FAMILY_BENEFITS_TOOLS } from '../content/family-benefits.js';
 import { dispatchTool } from '../tools/dispatch.js';
 import { permissionsForSchool, targetSchoolFor } from '../auth/school-roles.js';
 import { mcpError, toolErrorResult, toolRefusal, type PublicToolErrorCode } from '../lib/errors.js';
@@ -196,6 +197,10 @@ async function handleJsonRpcRequest(
           permissions,
           assistantMode: ctx.assistantMode,
         }) &&
+        // Canada-only tools stay hidden from authenticated US/MX callers
+        // (#5448); the handler gate still answers an empty result if a
+        // client calls them directly.
+        (!ctx.userId || ctx.country === 'ca' || !FAMILY_BENEFITS_TOOLS.has(tool.name)) &&
         (!ctx.userId || missingToolScopes(tool.name, ctx.grantedScopes)?.length === 0),
     ).map((tool) => tool.name);
     const subStatus = ctx.subscription?.status ?? 'none';
@@ -244,6 +249,8 @@ async function handleJsonRpcRequest(
               permissions: ctx.permissions ?? [],
               assistantMode: ctx.assistantMode,
             }) &&
+            // Canada-only tools (#5448) are not offered to US/MX callers.
+            (ctx.country === 'ca' || !FAMILY_BENEFITS_TOOLS.has(t.name)) &&
             missingToolScopes(t.name, ctx.grantedScopes)?.length === 0,
         )
       : ALL_TOOLS;
