@@ -49,11 +49,23 @@ describe('MCP server HTTP surface', () => {
     expect(body.code_challenge_methods_supported).toContain('S256');
   });
 
-  it('POST /mcp without auth returns 401', async () => {
+  it('POST /mcp initialize without auth returns the public handshake', async () => {
     const res = await fetch(`${BASE}/mcp`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize' }),
+    });
+    // initialize is an always-on public method (#5450): no token needed.
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.result?.serverInfo?.name).toBe('paxaver-mcp');
+  });
+
+  it('POST /mcp ping without auth returns 401', async () => {
+    const res = await fetch(`${BASE}/mcp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
     });
     expect(res.status).toBe(401);
   });
