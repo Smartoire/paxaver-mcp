@@ -14,8 +14,8 @@ import {
 } from '../src/lib/policies.js';
 
 describe('Authorization policy', () => {
-  it('canonical catalog exposes exactly 71 tools, 41 parent-visible', () => {
-    expect(ALL_TOOLS.length).toBe(71);
+  it('canonical catalog exposes exactly 73 tools, 41 parent-visible', () => {
+    expect(ALL_TOOLS.length).toBe(73);
     const parent = { isPlatformAdmin: false, permissions: [] };
     const parentVisible = ALL_TOOLS.filter((t) => canSeeTool(t.name, parent));
     expect(parentVisible.length).toBe(41);

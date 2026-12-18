@@ -113,6 +113,11 @@ function isoDay(value: unknown, name: string): string {
   return text;
 }
 
+// Optional date: undefined and null pass through unchanged (null clears).
+function optionalIsoDay(value: unknown, name: string): unknown {
+  return value === undefined || value === null ? value : isoDay(value, name);
+}
+
 function addDays(day: string, days: number): string {
   return new Date(Date.parse(day) + days * 86_400_000).toISOString().slice(0, 10);
 }
@@ -988,6 +993,38 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
       school_slug: ctx.schoolSlug || undefined,
       campaign_id: args.campaign_id,
       amount_cents: args.amount_cents,
+    }),
+  },
+  // Campaign writes take the REST fields in camelCase (#5115: no markup).
+  // The school is pinned to the active school in the query string, as the
+  // list does; the dates must be real YYYY-MM-DD days before they go out.
+  create_campaign: {
+    method: 'POST',
+    path: '/api/fundraising',
+    required: ['name'],
+    query: (_args, ctx) => ({ schoolSlug: ctx.schoolSlug || undefined }),
+    body: (args) => ({
+      name: args.name,
+      description: args.description,
+      goalCents: args.goal_cents,
+      startDate: optionalIsoDay(args.start_date, 'start_date'),
+      endDate: optionalIsoDay(args.end_date, 'end_date'),
+    }),
+  },
+  // Only the fields the caller sent reach the wire: JSON drops undefined, so
+  // an omitted field keeps its stored value and a null clears it.
+  update_campaign: {
+    method: 'PATCH',
+    path: '/api/fundraising/:campaign_id',
+    required: ['campaign_id'],
+    query: (_args, ctx) => ({ schoolSlug: ctx.schoolSlug || undefined }),
+    body: (args) => ({
+      name: args.name,
+      description: args.description,
+      goalCents: args.goal_cents,
+      startDate: optionalIsoDay(args.start_date, 'start_date'),
+      endDate: optionalIsoDay(args.end_date, 'end_date'),
+      isActive: args.is_active,
     }),
   },
 

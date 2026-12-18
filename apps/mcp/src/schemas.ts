@@ -3331,6 +3331,88 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     },
   },
 
+  {
+    name: 'create_campaign',
+    title: 'Create Fundraising Campaign (Admin)',
+    description:
+      'ADMIN: Creates a fundraising campaign at the active school that parents can donate to with donate_to_campaign. Campaigns carry no markup. Requires pac_cordinator or pac_member role. WRITE - only create on explicit user request.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', minLength: 1, maxLength: 200, description: 'Campaign name shown to parents' },
+        description: { type: 'string', maxLength: 1000, description: 'Optional campaign description' },
+        goal_cents: {
+          type: 'integer',
+          minimum: 0,
+          description: 'Fundraising goal in cents; omit for a campaign with no goal',
+        },
+        start_date: { type: 'string', description: 'Start date, YYYY-MM-DD' },
+        end_date: { type: 'string', description: 'End date, YYYY-MM-DD' },
+      },
+      required: ['name'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Campaign ID' },
+        schoolSlug: { type: 'string', description: 'School the campaign belongs to' },
+        name: { type: 'string', description: 'Campaign name' },
+        goalCents: { type: 'integer', description: 'Fundraising goal in cents, when one was set' },
+      },
+      required: ['id', 'schoolSlug', 'name'],
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: 'Create Fundraising Campaign (Admin)',
+    },
+  },
+  {
+    name: 'update_campaign',
+    title: 'Update Fundraising Campaign (Admin)',
+    description:
+      'ADMIN: Partially updates a fundraising campaign - only the provided fields change; omitted fields keep their current values. A null description, goal_cents, start_date or end_date clears that field. Use is_active false to switch a campaign off. Requires pac_cordinator or pac_member role. WRITE operation - confirm changes with the user. Get campaign_id from create_campaign or list_fundraising_campaigns.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        campaign_id: {
+          type: 'string',
+          description: 'Campaign ID - from create_campaign or list_fundraising_campaigns',
+        },
+        name: { type: 'string', minLength: 1, maxLength: 200, description: 'New campaign name' },
+        description: { type: ['string', 'null'], maxLength: 1000, description: 'New campaign description' },
+        goal_cents: {
+          type: ['integer', 'null'],
+          minimum: 0,
+          description: 'Fundraising goal in cents; null clears the goal',
+        },
+        start_date: { type: ['string', 'null'], description: 'Start date, YYYY-MM-DD; null clears it' },
+        end_date: { type: ['string', 'null'], description: 'End date, YYYY-MM-DD; null clears it' },
+        is_active: { type: 'boolean', description: 'false switches the campaign off; true switches it on' },
+      },
+      required: ['campaign_id'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Campaign ID' },
+        updated: { type: 'boolean', description: 'Whether the campaign was updated' },
+      },
+      required: ['id', 'updated'],
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Update Fundraising Campaign (Admin)',
+    },
+  },
+
   // --- Admin: reports ---
   {
     name: 'get_reconciliation_summary',
