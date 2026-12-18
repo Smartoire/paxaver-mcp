@@ -18,6 +18,7 @@ export interface ToolDefinition {
   outputSchema?: {
     type: 'object';
     properties: Record<string, unknown>;
+    required?: string[];
   };
   annotations?: {
     readOnlyHint?: boolean;
@@ -41,6 +42,52 @@ export interface PromptDefinition {
   message: (args: Record<string, unknown>) => string;
   arguments?: PromptArgument[];
 }
+
+// One family-benefits info item (#5448): static canada.ca content with a
+// source URL, a last-verified date and the computed stale flag.
+const FAMILY_BENEFIT_ITEM_SCHEMA = {
+  type: 'object',
+  properties: {
+    id: { type: 'string', description: 'Stable item id - pass it to get_family_benefit_info' },
+    title: { type: 'string', description: 'Program name in the requested locale' },
+    summary: {
+      type: 'string',
+      description:
+        'Short explanation in plain words. It never gives a personal eligibility verdict - the linked canada.ca page decides.',
+    },
+    keyDates: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          date: { type: 'string', description: 'ISO date, YYYY-MM-DD' },
+          label: { type: 'string', description: 'What happens on that date' },
+        },
+        required: ['date', 'label'],
+      },
+      description: 'Dated milestones for the program, when known; empty when none are published',
+    },
+    sourceUrl: {
+      type: 'string',
+      description: 'Official canada.ca page for the program - always hand this link to the user',
+    },
+    lastVerified: {
+      type: 'string',
+      description: 'ISO date (YYYY-MM-DD) the text was last verified against the source page',
+    },
+    stale: {
+      type: 'boolean',
+      description: 'True when lastVerified is more than about 6 months old - tell the user to check the source page',
+    },
+  },
+  required: ['id', 'title', 'summary', 'keyDates', 'sourceUrl', 'lastVerified', 'stale'],
+} as const;
+
+const BENEFIT_LOCALE_PROPERTY = {
+  type: 'string',
+  enum: ['en', 'fr'],
+  description: "Language of the returned text - 'en' (default) or 'fr'",
+} as const;
 
 const TOOL_DEFINITIONS: ToolDefinition[] = [
   // --- User/account ---
@@ -104,6 +151,18 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           description: 'Role codes the user holds at the active school',
         },
       },
+      // roles stays optional: the backend /users/me read has no top-level roles key.
+      required: [
+        'firstName',
+        'assistantMode',
+        'assistantWalletSpend',
+        'email',
+        'region',
+        'environment',
+        'schoolSlug',
+        'schoolName',
+        'students',
+      ],
     },
     annotations: {
       readOnlyHint: true,
@@ -135,6 +194,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           description: 'Outcome and what the client does next, in plain words',
         },
       },
+      // Both success branches in sign-out.ts always set these three keys.
+      required: ['signedOut', 'account', 'message'],
     },
     annotations: {
       readOnlyHint: false,
@@ -172,6 +233,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
             'Regional Paxaver wallet top-up page - hand this URL to the user when funds are low. Topping up happens on the Paxaver site, never through this tool',
         },
       },
+      // Always present, null when the user has several currencies (#5073).
+      required: ['balanceCents', 'balanceFormatted'],
     },
     annotations: {
       readOnlyHint: true,
@@ -271,6 +334,22 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               schoolName: { type: ['string', 'null'], description: 'School display name' },
               currency: { type: 'string', description: 'ISO currency code (CAD, USD, or MXN)' },
             },
+            // The backend selects every field for each row (#5073).
+            required: [
+              'id',
+              'type',
+              'amountCents',
+              'balanceBeforeCents',
+              'balanceAfterCents',
+              'description',
+              'paymentMethod',
+              'status',
+              'createdAt',
+              'updatedAt',
+              'schoolSlug',
+              'schoolName',
+              'currency',
+            ],
           },
           description: 'Transactions matching the filters, newest first',
         },
@@ -286,6 +365,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
             'Regional Paxaver wallet top-up page - hand this URL to the user when they ask to add funds. Topping up happens on the Paxaver site, never through this tool',
         },
       },
+      required: ['transactions', 'nextCursor', 'hasMore', 'topUpUrl'],
     },
     annotations: {
       readOnlyHint: true,
@@ -415,6 +495,41 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
       title: 'List Pending Approvals (Admin)',
     },
   },
+  {
+    name: 'get_confirmation_status',
+    title: 'Get Confirmation Status',
+    description:
+      "Read-only lookup - never moves funds or has side effects. Returns the status of one of the caller's own pending confirmations: 'pending', 'confirmed', 'cancelled' or 'expired', with its expiry time. Use it to check whether a wallet charge the server asked the user to confirm (a confirmation_required result, or the pending id from an app approval) has already run - for example when the user approved or declined in the Paxaver app instead of answering the in-chat form. confirmation_id is the pending id from that confirmation_required result. An unknown, used, expired-past or foreign id reads as not found - ids cannot be probed.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        confirmation_id: {
+          type: 'string',
+          description: 'Pending confirmation ID from a confirmation_required result',
+        },
+      },
+      required: ['confirmation_id'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        status: {
+          type: 'string',
+          enum: ['pending', 'confirmed', 'cancelled', 'expired'],
+          description: 'Current state of the confirmation',
+        },
+        expiresAt: { type: 'string', description: 'ISO timestamp when the pending confirmation expires' },
+      },
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Get Confirmation Status',
+    },
+  },
   // --- Orders ---
 
   {
@@ -458,26 +573,27 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                 type: 'string',
                 description: 'Order status',
               },
-              itemTotalCents: {
+              totalCents: {
                 type: 'integer',
-                description: 'Item total in cents',
+                description: 'Order total in cents',
               },
-              items: {
-                type: 'array',
-                items: {
-                  type: 'object',
-                },
-                description: 'Ordered line items',
+              menuItemName: {
+                type: ['string', 'null'],
+                description: 'Name of the ordered menu item',
               },
               createdAt: {
                 type: 'string',
                 description: 'ISO timestamp the order was placed',
               },
             },
+            required: ['id', 'studentId', 'menuDate', 'status', 'createdAt'],
           },
           description: 'Orders matching the filters',
         },
       },
+      // The backend SELECT always returns these columns (null when empty), and an empty
+      // list still arrives as orders: [].
+      required: ['orders'],
     },
     annotations: {
       readOnlyHint: true,
@@ -652,6 +768,32 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               sortOrder: { type: 'integer' },
               dailySortOrder: { type: 'integer' },
             },
+            // The backend SELECT and row mapper always set these keys (null
+            // where there is no value); JSON columns inside (choiceGroups,
+            // combo, toppings) stay undeclared-required because stored rows
+            // can predate a field.
+            required: [
+              'id',
+              'menuItemId',
+              'name',
+              'description',
+              'imageUrl',
+              'calories',
+              'restaurantName',
+              'priceCents',
+              'availableQty',
+              'dietaryTags',
+              'choiceGroups',
+              'isCombo',
+              'combo',
+              'itemType',
+              'toppings',
+              'isItemAvailable',
+              'orderDeadlineUtc',
+              'notes',
+              'sortOrder',
+              'dailySortOrder',
+            ],
           },
           description: 'Items orderable on the requested date (date queries and the default today)',
         },
@@ -664,6 +806,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
             maxDate: { type: ['string', 'null'], description: 'Latest orderable date, YYYY-MM-DD' },
             orderingPaused: { type: 'boolean' },
           },
+          // Both the daily and the calendar route build this payload literally.
+          required: ['minLeadDays', 'minDate', 'maxDate', 'orderingPaused'],
         },
         calendar: {
           type: 'object',
@@ -691,9 +835,22 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                     availableQty: { type: ['integer', 'null'] },
                     orderDeadlineUtc: { type: ['string', 'null'] },
                   },
+                  // The calendar route builds each item object literally.
+                  required: [
+                    'id',
+                    'name',
+                    'itemType',
+                    'priceCents',
+                    'restaurantName',
+                    'orderable',
+                    'orderableReason',
+                    'availableQty',
+                    'orderDeadlineUtc',
+                  ],
                 },
               },
             },
+            required: ['restaurantId', 'items'],
           },
         },
         closedDays: {
@@ -701,6 +858,10 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           description: 'Month queries only: map of YYYY-MM-DD to the reason the school is closed',
         },
       },
+      // The daily route returns { items, orderingWindow }; the calendar route
+      // returns { calendar, closedDays, orderingWindow }. Only orderingWindow
+      // is present on both, so it is the only top-level key safe to require.
+      required: ['orderingWindow'],
     },
     annotations: {
       readOnlyHint: true,
@@ -832,38 +993,16 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     outputSchema: {
       type: 'object',
       properties: {
-        id: {
+        orderId: {
           type: 'string',
-          description: 'Draft order ID - pass to pay_lunch_order_draft',
-        },
-        studentId: {
-          type: 'string',
-          description: 'Student the order is for',
-        },
-        schoolSlug: {
-          type: 'string',
-          description: 'School the order was placed at',
-        },
-        menuDate: {
-          type: 'string',
-          description: 'Date the lunch is served, YYYY-MM-DD',
-        },
-        status: {
-          type: 'string',
-          description: 'Order status (draft)',
+          description: 'Draft order ID - pass to pay_lunch_order_draft as order_id',
         },
         itemTotalCents: {
           type: 'integer',
           description: 'Item total in cents - charged on finalize',
         },
-        items: {
-          type: 'array',
-          items: {
-            type: 'object',
-          },
-          description: 'Draft line items',
-        },
       },
+      required: ['orderId', 'itemTotalCents'],
     },
     annotations: {
       readOnlyHint: false,
@@ -911,6 +1050,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           description: 'PAC donation added, in cents',
         },
       },
+      required: ['orderId', 'status', 'itemTotalCents'],
     },
     annotations: {
       readOnlyHint: false,
@@ -983,6 +1123,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         orderId: { type: 'string', description: 'Updated draft order ID' },
         status: { type: 'string', description: 'Order status (draft)' },
       },
+      required: ['orderId', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -1014,6 +1155,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         orderId: { type: 'string', description: 'Discarded draft order ID' },
         status: { type: 'string', description: 'Order status (discarded)' },
       },
+      required: ['orderId', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -1051,13 +1193,9 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           type: 'string',
           description: 'Order status (cancelled)',
         },
-        refundCents: {
-          type: 'integer',
-          description: 'Amount refunded to the wallet, in cents',
-        },
-        balanceCents: {
-          type: ['number', 'null'],
-          description: 'Wallet balance after the refund, in cents',
+        orderId: {
+          type: 'string',
+          description: 'Cancelled order ID',
         },
       },
     },
@@ -1067,6 +1205,111 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
       idempotentHint: false,
       openWorldHint: false,
       title: 'Cancel My Lunch Order',
+    },
+  },
+  {
+    name: 'change_lunch_order',
+    title: 'Change Lunch Order',
+    description:
+      "Changes a finalized lunch order before the ordering freeze. order_id comes from list_my_lunch_orders and items is the COMPLETE replacement list - every line the order should have after the change, not only the lines that differ. Copy unchanged lines from the existing order exactly (menu_item_id, menu_item_name, quantity, selected_choices, selected_toppings); use get_lunch_menu for the order's menu date to substitute or add items. The server reprices the order and settles the wallet difference: a higher total charges the wallet, a lower total refunds it, and the user confirms the difference before money moves. Wallet-only: an insufficient balance fails with top-up guidance, never a card payment. Draft orders use update_lunch_order_draft instead; orders past the freeze or with labels sent are refused. FINANCIAL - confirm the new items and the price difference with the user.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        order_id: {
+          type: 'string',
+          description:
+            'ID of a finalized order - from list_my_lunch_orders; the order must still be finalized and not past the ordering freeze',
+        },
+        items: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 50,
+          description:
+            'COMPLETE replacement line items - the order is repriced from this list wholesale. Copy unchanged lines from the existing order exactly; get IDs from get_lunch_menu for new or substituted items. The server prices each item from the menu - a client-sent price is ignored',
+          items: {
+            type: 'object',
+            properties: {
+              menu_item_id: { type: 'string', description: 'Menu item ID from get_lunch_menu or the existing order' },
+              menu_item_name: {
+                type: 'string',
+                description: 'Item display name from get_lunch_menu or the existing order',
+              },
+              quantity: { type: 'integer', description: 'Number of servings', minimum: 1, maximum: 100 },
+              selected_choices: {
+                type: 'array',
+                description:
+                  "Menu picks for the item (toppings, sizes, ...); group_id and option_id come from the item's choiceGroups in get_lunch_menu or the existing order. Every required group needs a pick",
+                items: {
+                  type: 'object',
+                  properties: {
+                    group_id: {
+                      type: 'string',
+                      description: "Choice group ID from the item's choiceGroups in get_lunch_menu",
+                    },
+                    option_id: {
+                      type: 'string',
+                      description: 'Option ID within that group',
+                    },
+                  },
+                  required: ['group_id', 'option_id'],
+                  additionalProperties: false,
+                },
+              },
+              selected_toppings: {
+                type: 'array',
+                description:
+                  'Topping names already on the item - copy them from the existing order or the menu so priced toppings survive the change',
+                items: { type: 'string' },
+              },
+            },
+            required: ['menu_item_id', 'menu_item_name', 'quantity'],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ['order_id', 'items'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        orderId: {
+          type: 'string',
+          description: 'Changed order ID',
+        },
+        status: {
+          type: 'string',
+          description: "Order status ('finalized')",
+        },
+        itemTotalCents: {
+          type: 'integer',
+          description: 'New item total in cents',
+        },
+        grossItemTotalCents: {
+          type: 'integer',
+          description: 'New item total before discounts, in cents',
+        },
+        discountCents: {
+          type: 'integer',
+          description: 'Discount applied to the new total, in cents',
+        },
+        deltaCents: {
+          type: 'integer',
+          description:
+            'Signed wallet difference in cents - positive charged the wallet, negative refunded the wallet, zero means no price difference',
+        },
+        unchanged: {
+          type: 'boolean',
+          description: 'True when the submitted list matches the current order',
+        },
+      },
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Change Lunch Order',
     },
   },
 
@@ -1128,10 +1371,14 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                 description: 'Whether registration is closed',
               },
             },
+            // listActiveEvents selects every one of these columns on both
+            // the current and the legacy events schema.
+            required: ['id', 'name', 'eventDate', 'startsAt', 'endsAt', 'location', 'isClosed'],
           },
           description: 'Upcoming events matching the date range',
         },
       },
+      required: ['events'],
     },
     annotations: {
       readOnlyHint: true,
@@ -1256,6 +1503,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                 description: 'Shift status (open, filled, closed)',
               },
             },
+            required: ['id', 'title', 'description', 'shiftDate', 'startTime', 'endTime', 'slots', 'filled', 'status'],
           },
           description: 'Volunteer shifts attached to the event; cancelled shifts are excluded',
         },
@@ -1277,10 +1525,31 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                 description: 'Signup status',
               },
             },
+            required: ['shiftId', 'signupId', 'status'],
           },
           description: "Caller's active signups on this event's shifts; cancelled signups are excluded",
         },
       },
+      // getEventDetail selects every declared key on both the current and
+      // the legacy events schema — except visibility, which the legacy
+      // fallback omits, so it stays optional.
+      required: [
+        'id',
+        'schoolSlug',
+        'name',
+        'description',
+        'eventDate',
+        'startsAt',
+        'endsAt',
+        'location',
+        'maxCapacity',
+        'ticketPriceCents',
+        'status',
+        'sold',
+        'isClosed',
+        'shifts',
+        'mySignups',
+      ],
     },
     annotations: {
       readOnlyHint: true,
@@ -1330,12 +1599,15 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                 description: 'ISO timestamp the ticket was checked in; null until then',
               },
             },
+            // The attendee mapper emits every one of these keys on each row.
+            required: ['id', 'eventId', 'firstName', 'lastName', 'quantity', 'status', 'checkedInAt'],
           },
           description: 'Attendee tickets for the event, newest first',
         },
         hasMore: { type: 'boolean', description: 'Whether more pages exist' },
         perPage: { type: 'integer', description: 'Page size applied' },
       },
+      required: ['attendees', 'hasMore', 'perPage'],
     },
     annotations: {
       readOnlyHint: true,
@@ -1369,9 +1641,10 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     outputSchema: {
       type: 'object',
       properties: {
-        id: {
-          type: 'string',
-          description: 'Event ID',
+        ids: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'IDs of the created events, one per date',
         },
         name: {
           type: 'string',
@@ -1381,11 +1654,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           type: 'string',
           description: 'Event date, YYYY-MM-DD',
         },
-        status: {
-          type: 'string',
-          description: 'Event status (e.g. active)',
-        },
       },
+      required: ['ids', 'name', 'eventDate'],
     },
     annotations: {
       readOnlyHint: false,
@@ -1424,23 +1694,16 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     outputSchema: {
       type: 'object',
       properties: {
-        id: {
+        updated: {
+          type: 'boolean',
+          description: 'Whether the event was updated',
+        },
+        eventId: {
           type: 'string',
           description: 'Event ID',
         },
-        name: {
-          type: 'string',
-          description: 'Event name',
-        },
-        eventDate: {
-          type: 'string',
-          description: 'Event date, YYYY-MM-DD',
-        },
-        status: {
-          type: 'string',
-          description: 'Event status after the update',
-        },
       },
+      required: ['updated', 'eventId'],
     },
     annotations: {
       readOnlyHint: false,
@@ -1469,15 +1732,16 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     outputSchema: {
       type: 'object',
       properties: {
-        id: {
+        cancelled: {
+          type: 'boolean',
+          description: 'Whether the event was cancelled',
+        },
+        eventId: {
           type: 'string',
           description: 'Event ID',
         },
-        status: {
-          type: 'string',
-          description: 'Event status (cancelled)',
-        },
       },
+      required: ['cancelled', 'eventId'],
     },
     annotations: {
       readOnlyHint: false,
@@ -1507,6 +1771,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         id: { type: 'string', description: 'Checked-in ticket ID' },
         status: { type: 'string', description: "Ticket status ('checked_in')" },
       },
+      required: ['id', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -1553,7 +1818,12 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           type: 'string',
           description: 'Registration status',
         },
+        totalCents: {
+          type: 'integer',
+          description: 'Total charged for the registration, in cents (0 for a free event)',
+        },
       },
+      required: ['id', 'eventId', 'quantity', 'status', 'totalCents'],
     },
     annotations: {
       readOnlyHint: false,
@@ -1602,9 +1872,28 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
       properties: {
         tickets: {
           type: 'array',
+          items: {
+            type: 'object',
+            // The backend SELECT always returns these columns (null when empty) and
+            // the route always returns an array, so an empty list is tickets: [].
+            required: [
+              'id',
+              'eventId',
+              'quantity',
+              'totalCents',
+              'status',
+              'createdAt',
+              'eventName',
+              'eventDate',
+              'startsAt',
+              'endsAt',
+              'location',
+            ],
+          },
           description: "Caller's event tickets at the active school",
         },
       },
+      required: ['tickets'],
     },
     annotations: {
       readOnlyHint: true,
@@ -1643,6 +1932,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           description: 'Ticket status (cancelled)',
         },
       },
+      required: ['id', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -1667,9 +1957,30 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
       properties: {
         signups: {
           type: 'array',
+          items: {
+            type: 'object',
+            // The backend SELECT always returns these columns (null when empty) and
+            // the route always returns an array, so an empty list is signups: [].
+            required: [
+              'id',
+              'shiftId',
+              'status',
+              'notes',
+              'checkedInAt',
+              'createdAt',
+              'shiftTitle',
+              'shiftDate',
+              'startTime',
+              'endTime',
+              'eventId',
+              'eventName',
+              'eventLocation',
+            ],
+          },
           description: "Caller's active volunteer signups",
         },
       },
+      required: ['signups'],
     },
     annotations: {
       readOnlyHint: true,
@@ -1707,6 +2018,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           description: 'Signup status (cancelled)',
         },
       },
+      required: ['id', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -1748,6 +2060,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           description: 'Signup status',
         },
       },
+      required: ['id', 'shiftId', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -1792,6 +2105,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         slots: { type: 'integer', description: 'Number of volunteer slots' },
         status: { type: 'string', description: "Shift status ('open')" },
       },
+      required: ['id', 'schoolSlug', 'title', 'shiftDate', 'startTime', 'endTime', 'slots', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -1997,6 +2311,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               sortOrder: { type: 'integer', description: 'Display order' },
               status: { type: 'string', description: 'Booth status (active, closed)' },
             },
+            // listContributionBooths selects these columns on every row.
+            required: ['id', 'name', 'sortOrder', 'status'],
           },
           description: 'Contribution booths on the event',
         },
@@ -2021,6 +2337,18 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               sortOrder: { type: 'integer', description: 'Display order' },
               status: { type: 'string', description: 'Item status (open, filled, closed)' },
             },
+            // listContributionItems selects these columns on every row.
+            required: [
+              'id',
+              'boothId',
+              'name',
+              'description',
+              'unit',
+              'quantityNeeded',
+              'pledgedQty',
+              'sortOrder',
+              'status',
+            ],
           },
           description: 'Contribution items on the event, in display order',
         },
@@ -2037,10 +2365,14 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               createdAt: { type: 'string', description: 'When the pledge was made' },
               updatedAt: { type: 'string', description: 'When the pledge was last changed' },
             },
+            // listUserContributionPledges selects these columns on every row.
+            required: ['id', 'itemId', 'quantity', 'note', 'status', 'createdAt', 'updatedAt'],
           },
           description: "Caller's own active pledges on this event",
         },
       },
+      // The route always returns all three keys (results || [] on empty).
+      required: ['booths', 'items', 'myPledges'],
     },
     annotations: {
       readOnlyHint: true,
@@ -2077,6 +2409,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               sortOrder: { type: 'integer', description: 'Display order' },
               status: { type: 'string', description: 'Booth status (active, closed, cancelled)' },
             },
+            // listContributionBooths selects these columns on every row.
+            required: ['id', 'name', 'sortOrder', 'status'],
           },
           description: 'Contribution booths on the event, including cancelled ones',
         },
@@ -2114,14 +2448,33 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                     createdAt: { type: 'string', description: 'When the pledge was made' },
                     updatedAt: { type: 'string', description: 'When the pledge was last changed' },
                   },
+                  // The route attaches a pledges array to every item and the
+                  // MCP mapper writes all eight keys on each pledge.
+                  required: ['id', 'itemId', 'quantity', 'note', 'status', 'pledgerName', 'createdAt', 'updatedAt'],
                 },
                 description: 'Active pledges on this item',
               },
             },
+            // listContributionItems selects these columns on every row, and
+            // the route attaches pledges to every item.
+            required: [
+              'id',
+              'boothId',
+              'name',
+              'description',
+              'unit',
+              'quantityNeeded',
+              'pledgedQty',
+              'sortOrder',
+              'status',
+              'pledges',
+            ],
           },
           description: 'Contribution items on the event, including cancelled ones',
         },
       },
+      // The route always returns both keys (results || [] on empty).
+      required: ['booths', 'items'],
     },
     annotations: {
       readOnlyHint: true,
@@ -2162,6 +2515,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         quantity: { type: 'integer', description: 'Quantity pledged' },
         status: { type: 'string', description: 'Pledge status (pledged)' },
       },
+      // The route returns these keys literally (userId stays undeclared).
+      required: ['id', 'itemId', 'eventId', 'quantity', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -2195,6 +2550,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         id: { type: 'string', description: 'Cancelled pledge ID' },
         status: { type: 'string', description: 'Pledge status (cancelled)' },
       },
+      // The route returns { id, status: 'cancelled' } literally.
+      required: ['id', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -2248,6 +2605,19 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         sortOrder: { type: 'integer', description: 'Display order' },
         status: { type: 'string', description: "Item status ('open')" },
       },
+      // The route returns all ten keys literally.
+      required: [
+        'id',
+        'eventId',
+        'boothId',
+        'name',
+        'description',
+        'unit',
+        'quantityNeeded',
+        'pledgedQty',
+        'sortOrder',
+        'status',
+      ],
     },
     annotations: {
       readOnlyHint: false,
@@ -2296,6 +2666,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         updated: { type: 'boolean', description: 'Whether any field was changed' },
         itemId: { type: 'string', description: 'Updated item ID' },
       },
+      // The route returns { updated, itemId } literally.
+      required: ['updated', 'itemId'],
     },
     annotations: {
       readOnlyHint: false,
@@ -2333,6 +2705,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         sortOrder: { type: 'integer', description: 'Display order' },
         status: { type: 'string', description: "Booth status ('active')" },
       },
+      // The route returns all five keys literally.
+      required: ['id', 'eventId', 'name', 'sortOrder', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -2370,6 +2744,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         updated: { type: 'boolean', description: 'Whether any field was changed' },
         boothId: { type: 'string', description: 'Updated booth ID' },
       },
+      // The route returns { updated, boothId } literally.
+      required: ['updated', 'boothId'],
     },
     annotations: {
       readOnlyHint: false,
@@ -2438,10 +2814,23 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                 description: 'Activities in the meet',
               },
             },
+            // Every key is a column of the backend list SELECT, so it is always present.
+            required: [
+              'id',
+              'name',
+              'status',
+              'eventId',
+              'publishedAt',
+              'createdAt',
+              'teamCount',
+              'participantCount',
+              'activityCount',
+            ],
           },
           description: 'Sports meets for the school, newest first',
         },
       },
+      required: ['meets'],
     },
     annotations: {
       readOnlyHint: true,
@@ -2476,6 +2865,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
             status: { type: 'string', description: 'Meet status (draft, open, closed)' },
             eventId: { type: ['string', 'null'], description: 'Linked school event ID' },
           },
+          required: ['id', 'name', 'status', 'eventId'],
           description: 'The sports meet',
         },
         teams: {
@@ -2488,6 +2878,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               kind: { type: 'string', description: 'Team kind (class, house, custom)' },
               pointsTotal: { type: 'integer', description: 'Total points across all activities' },
             },
+            required: ['id', 'name', 'kind', 'pointsTotal'],
           },
           description: 'Teams in the meet with their points totals',
         },
@@ -2533,6 +2924,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                           description: "Entrant name per the caller's access - null when masked",
                         },
                       },
+                      required: ['id', 'studentId', 'teamId', 'bibNumber', 'isGuest', 'displayName'],
                       description: 'The entrant; null for team-level results',
                     },
                     team: {
@@ -2544,14 +2936,18 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                       description: 'Team the result belongs to; null for participant-only results',
                     },
                   },
+                  // The board builds every key on each result (null when unset).
+                  required: ['id', 'place', 'scoreValue', 'points', 'participant', 'team'],
                 },
                 description: 'Results recorded for this activity',
               },
             },
+            required: ['id', 'name', 'type', 'scoring', 'startsAt', 'venue', 'results'],
           },
           description: 'Activities in the meet, each with its recorded results',
         },
       },
+      required: ['meet', 'teams', 'activities'],
     },
     annotations: {
       readOnlyHint: true,
@@ -2602,10 +2998,24 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               capacity: { type: ['integer', 'null'], description: 'Maximum registrations; null means unlimited' },
               enrolled: { type: 'integer', description: 'Registrations already counted against capacity' },
             },
+            // The backend SELECT always returns these columns (null when unset).
+            required: [
+              'id',
+              'schoolSlug',
+              'name',
+              'description',
+              'programType',
+              'startDate',
+              'endDate',
+              'priceCents',
+              'capacity',
+              'enrolled',
+            ],
           },
           description: 'Active programs at the school',
         },
       },
+      required: ['programs'],
     },
     annotations: {
       readOnlyHint: true,
@@ -2665,6 +3075,9 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
             'Stripe Checkout URL for a card payment - present it to the user to complete payment; absent for wallet and free registrations',
         },
       },
+      // The backend always sends these; paymentMethod is 'wallet' unless the
+      // caller chose 'card', and null for a free program.
+      required: ['id', 'programId', 'status', 'amountCents', 'paymentStatus', 'paymentMethod'],
     },
     annotations: {
       readOnlyHint: false,
@@ -2718,10 +3131,26 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               notes: { type: ['string', 'null'], description: 'Note attached by the parent' },
               createdAt: { type: 'string', description: 'ISO timestamp the registration was created' },
             },
+            // The backend SELECT always returns these columns (null when unset).
+            required: [
+              'id',
+              'programId',
+              'programName',
+              'studentId',
+              'studentName',
+              'status',
+              'amountCents',
+              'paymentStatus',
+              'paymentMethod',
+              'paidAt',
+              'notes',
+              'createdAt',
+            ],
           },
           description: 'Registrations at the school, newest first',
         },
       },
+      required: ['registrations'],
     },
     annotations: {
       readOnlyHint: true,
@@ -2762,6 +3191,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           description: 'Waitlisted registration automatically promoted to the freed seat, if any',
         },
       },
+      required: ['id', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -2794,6 +3224,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         id: { type: 'string', description: 'Admitted registration ID' },
         status: { type: 'string', description: "Registration status ('registered')" },
       },
+      required: ['id', 'status'],
     },
     annotations: {
       readOnlyHint: false,
@@ -2841,10 +3272,13 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               startDate: { type: ['string', 'null'], description: 'Campaign start date, YYYY-MM-DD' },
               endDate: { type: ['string', 'null'], description: 'Campaign end date, YYYY-MM-DD' },
             },
+            // The mapper sets every key; raisedCents defaults to 0 and the nullable ones to null.
+            required: ['id', 'name', 'description', 'goalCents', 'raisedCents', 'percent', 'startDate', 'endDate'],
           },
           description: 'Active fundraising campaigns at the school, newest first',
         },
       },
+      required: ['campaigns'],
     },
     annotations: {
       readOnlyHint: true,
@@ -3096,10 +3530,12 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                 description: 'Restaurant logo URL',
               },
             },
+            required: ['id', 'name', 'description', 'isActive', 'logoUrl'],
           },
           description: 'Active restaurants attached to the school (inactive ones are excluded)',
         },
       },
+      required: ['restaurants'],
     },
     annotations: {
       readOnlyHint: true,
@@ -3132,15 +3568,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           type: 'string',
           description: 'Restaurant ID',
         },
-        name: {
-          type: 'string',
-          description: 'Restaurant name',
-        },
-        isActive: {
-          type: 'boolean',
-          description: 'Whether the restaurant is active',
-        },
       },
+      required: ['id'],
     },
     annotations: {
       readOnlyHint: false,
@@ -3148,6 +3577,108 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
       idempotentHint: false,
       openWorldHint: false,
       title: 'Create School Restaurant (Admin)',
+    },
+  },
+
+  // --- Admin: announcements ---
+  {
+    name: 'draft_announcement',
+    title: 'Draft Announcement (Admin)',
+    description:
+      'ADMIN: Drafts a school announcement for families and returns the stored preview and approval_url. Only school news - no ads or sales pitches. Nothing is sent by this call: a PAC coordinator must approve the draft in the Paxaver panel, and only that approval sends it. Show the user the exact message, translations, audience and schedule and get their confirmation before calling. Check the result with get_operation_status. Requires pac_cordinator or pac_member role. WRITE - confirm with the user.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        school_slug: { type: 'string', description: 'School slug - defaults to the active school' },
+        audience: {
+          type: 'string',
+          enum: ['all_families', 'grade_division', 'event_registrants', 'volunteers'],
+          description: 'Who receives it',
+        },
+        grade_or_division: {
+          type: 'string',
+          description: 'Required when audience is grade_division: the grade or division name',
+        },
+        event_id: {
+          type: 'string',
+          description: 'Required when audience is event_registrants: event ID from list_school_events',
+        },
+        message: { type: 'string', description: 'Announcement text, in the language the PAC wrote it' },
+        translations: {
+          type: 'array',
+          maxItems: 8,
+          description:
+            'Optional translations, up to 8. A family gets its own language when one is written, otherwise the source message with a language label. Machine translation is not used.',
+          items: {
+            type: 'object',
+            properties: {
+              language: { type: 'string', description: 'Language code, e.g. fr' },
+              message: { type: 'string', description: 'Translated announcement text' },
+            },
+            required: ['language', 'message'],
+            additionalProperties: false,
+          },
+        },
+        schedule: {
+          type: 'string',
+          description: 'Optional ISO 8601 date-time to send at. Approval is still required.',
+        },
+      },
+      required: ['audience', 'message'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        operation_id: { type: 'string', description: 'Draft ID - pass to get_operation_status' },
+        status: {
+          type: 'string',
+          description: 'pending_approval until a PAC coordinator approves it in Paxaver',
+        },
+        preview: {
+          type: 'object',
+          description: 'The stored draft exactly as it will be sent',
+        },
+        approval_url: { type: 'string', description: 'Paxaver panel link where a coordinator approves the draft' },
+      },
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: 'Draft Announcement (Admin)',
+    },
+  },
+  {
+    name: 'get_operation_status',
+    title: 'Get Operation Status (Admin)',
+    description:
+      'ADMIN: Reports the state of an announcement draft from draft_announcement: pending_approval, sent or declined. Read-only. Requires pac_cordinator or pac_member role. Use the operation_id from draft_announcement.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        operation_id: { type: 'string', description: 'Draft ID from draft_announcement' },
+      },
+      required: ['operation_id'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        operation_id: { type: 'string', description: 'Draft ID' },
+        status: {
+          type: 'string',
+          description: 'pending_approval, sent or declined',
+        },
+      },
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Get Operation Status (Admin)',
     },
   },
 
@@ -3185,10 +3716,6 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                 type: ['string', 'null'],
                 description: 'Item description',
               },
-              priceCents: {
-                type: 'integer',
-                description: 'Sale price in cents',
-              },
               costCents: {
                 type: ['integer', 'null'],
                 description: 'Kitchen cost in cents',
@@ -3196,10 +3723,6 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
               isActive: {
                 type: 'boolean',
                 description: 'Whether the item is on the restaurant menu',
-              },
-              isAvailable: {
-                type: 'boolean',
-                description: 'Whether the item can currently be ordered',
               },
               calories: {
                 type: ['integer', 'null'],
@@ -3211,10 +3734,12 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
                 description: 'Ingredient list, as accepted by create_restaurant_menu_item',
               },
             },
+            required: ['id', 'name', 'description', 'costCents', 'isActive', 'calories', 'ingredients'],
           },
           description: 'Full catalog items, including inactive and unavailable',
         },
       },
+      required: ['items'],
     },
     annotations: {
       readOnlyHint: true,
@@ -3250,19 +3775,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           type: 'string',
           description: 'Menu item ID',
         },
-        name: {
-          type: 'string',
-          description: 'Item name',
-        },
-        priceCents: {
-          type: 'integer',
-          description: 'Sale price in cents',
-        },
-        isActive: {
-          type: 'boolean',
-          description: 'Whether the item is on the restaurant menu',
-        },
       },
+      required: ['id'],
     },
     annotations: {
       readOnlyHint: false,
@@ -3299,27 +3813,12 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     outputSchema: {
       type: 'object',
       properties: {
-        id: {
-          type: 'string',
-          description: 'Menu item ID',
-        },
-        name: {
-          type: 'string',
-          description: 'Item name',
-        },
-        priceCents: {
-          type: 'integer',
-          description: 'Sale price in cents',
-        },
-        isActive: {
+        updated: {
           type: 'boolean',
-          description: 'Whether the item is on the restaurant menu',
-        },
-        isAvailable: {
-          type: 'boolean',
-          description: 'Whether the item can currently be ordered',
+          description: 'Whether the item was updated',
         },
       },
+      required: ['updated'],
     },
     annotations: {
       readOnlyHint: false,
@@ -3346,15 +3845,12 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     outputSchema: {
       type: 'object',
       properties: {
-        id: {
-          type: 'string',
-          description: 'Menu item ID',
-        },
         deleted: {
           type: 'boolean',
           description: 'Whether the item was soft-deleted',
         },
       },
+      required: ['deleted'],
     },
     annotations: {
       readOnlyHint: false,
@@ -3388,19 +3884,12 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
           type: 'string',
           description: 'Daily-menu entry ID',
         },
-        menuItemId: {
-          type: 'string',
-          description: 'Menu item scheduled',
-        },
-        menuDate: {
-          type: 'string',
-          description: 'Date the item is orderable, YYYY-MM-DD',
-        },
-        availableQty: {
-          type: ['integer', 'null'],
-          description: 'Portion cap for the day; null means unlimited',
+        updated: {
+          type: 'boolean',
+          description: 'True when an existing entry for the date was updated',
         },
       },
+      required: ['id'],
     },
     annotations: {
       readOnlyHint: false,
@@ -3593,6 +4082,396 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
       idempotentHint: true,
       openWorldHint: false,
       title: 'Schedule Menu Pattern (Admin)',
+    },
+  },
+  // --- Family benefits info (#5448) ---
+  // Static canada.ca content, Canada region only. Read-only, no personal
+  // data: the schemas carry only an item id and a locale.
+  {
+    name: 'list_family_benefits_info',
+    title: 'List Family Benefits Info',
+    description:
+      'Read-only lookup with no side effects - safe to call repeatedly. Canada region only: returns an empty list for US and MX accounts. Lists short, plain-language notes on federal Canadian benefits for families with school-age children (the Canada Learning Bond and Canada Education Savings Grant, the Canadian Dental Care Plan for children under 18, the file-your-taxes reminder, and the official Benefits Finder). Each item carries its official canada.ca sourceUrl, a lastVerified date, and a stale flag when the text is more than about 6 months old. This tool gives general information only - it never asks for personal details and never decides eligibility; hand the user the canada.ca link for the official rules.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        locale: BENEFIT_LOCALE_PROPERTY,
+      },
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        items: {
+          type: 'array',
+          items: FAMILY_BENEFIT_ITEM_SCHEMA,
+          description: 'The benefit info items available in the requested locale',
+        },
+      },
+      required: ['items'],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'List Family Benefits Info',
+    },
+  },
+  {
+    name: 'get_family_benefit_info',
+    title: 'Get Family Benefit Info',
+    description:
+      'Read-only lookup with no side effects - safe to call repeatedly. Canada region only: returns a null item for US and MX accounts. Returns one family benefits info item by id (ids come from list_family_benefits_info), in English or French. The item carries its official canada.ca sourceUrl, a lastVerified date, and a stale flag when the text is more than about 6 months old. Unknown ids return item: null. This tool gives general information only - it never asks for personal details and never decides eligibility; hand the user the canada.ca link for the official rules.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', minLength: 1, description: 'Item id - from list_family_benefits_info' },
+        locale: BENEFIT_LOCALE_PROPERTY,
+      },
+      required: ['id'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        item: {
+          ...FAMILY_BENEFIT_ITEM_SCHEMA,
+          type: ['object', 'null'],
+          description: 'The requested item, or null when the id is unknown or the account is outside Canada',
+        },
+      },
+      required: ['item'],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Get Family Benefit Info',
+    },
+  },
+
+  // --- Public directory and info tools (#5450) ---
+  // Anonymous, read-only lookups over the opt-in public school directory
+  // and curated static content. They carry no personal data, need no
+  // account and no subscription, and are the only tools an unauthenticated
+  // caller sees in tools/list. A school appears only because its
+  // coordinators opted in to the public listing.
+  {
+    name: 'find_school',
+    title: 'Find School',
+    description:
+      'Read-only lookup with no side effects - safe to call repeatedly. Works without an account. Searches the public directory of schools whose coordinators opted in to be listed publicly - it never returns a school that has not opted in. Returns up to 30 matching schools with slug, name, city, province, country, district, category and grade range. Use the slug with school_profile or public_school_events.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        q: {
+          type: 'string',
+          minLength: 2,
+          maxLength: 100,
+          description: 'School name or city to search for (at least 2 characters)',
+        },
+        province: {
+          type: 'string',
+          minLength: 2,
+          maxLength: 5,
+          description: 'Optional province or state filter (for example AB, BC, ON)',
+        },
+        country: {
+          type: 'string',
+          enum: ['ca', 'us', 'mx'],
+          description: "Deployment country to search - 'ca' (default), 'us' or 'mx'",
+        },
+      },
+      required: ['q'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        schools: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              slug: { type: 'string', description: 'School slug - pass it to school_profile or public_school_events' },
+              name: { type: ['string', 'null'], description: 'School name' },
+              city: { type: ['string', 'null'], description: 'City' },
+              province: { type: ['string', 'null'], description: 'Province or state code' },
+              country: { type: ['string', 'null'], description: 'Country code' },
+              district: { type: ['string', 'null'], description: 'School district' },
+              school_category: { type: ['string', 'null'], description: 'School category' },
+              min_grade: { type: ['string', 'number', 'null'], description: 'Lowest grade served' },
+              max_grade: { type: ['string', 'number', 'null'], description: 'Highest grade served' },
+            },
+            required: ['slug'],
+          },
+          description: 'Matching opted-in schools, sorted by name; empty when none match',
+        },
+      },
+      required: ['schools'],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+      title: 'Find School',
+    },
+  },
+  {
+    name: 'school_profile',
+    title: 'School Profile',
+    description:
+      'Read-only lookup with no side effects - safe to call repeatedly. Works without an account. Returns the public profile of one school that opted in to the public directory: name, address, city, province, postal code, district, school category, timezone, website, logo and grade range. Slugs come from find_school. A school that has not opted in - or does not exist - returns NOT_FOUND.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slug: { type: 'string', minLength: 1, maxLength: 200, description: 'School slug from find_school' },
+        country: {
+          type: 'string',
+          enum: ['ca', 'us', 'mx'],
+          description: "Deployment country of the school - 'ca' (default), 'us' or 'mx'",
+        },
+      },
+      required: ['slug'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        slug: { type: 'string', description: 'School slug' },
+        name: { type: ['string', 'null'], description: 'School name' },
+        address: { type: ['string', 'null'], description: 'Street address' },
+        city: { type: ['string', 'null'], description: 'City' },
+        province: { type: ['string', 'null'], description: 'Province or state code' },
+        country: { type: ['string', 'null'], description: 'Country code' },
+        postal_code: { type: ['string', 'null'], description: 'Postal or ZIP code' },
+        district: { type: ['string', 'null'], description: 'School district' },
+        authority_id: { type: ['string', 'null'], description: 'School authority identifier' },
+        school_category: { type: ['string', 'null'], description: 'School category' },
+        timezone: { type: ['string', 'null'], description: 'School timezone' },
+        website_url: { type: ['string', 'null'], description: 'School website URL' },
+        logo_url: { type: ['string', 'null'], description: 'School logo URL' },
+        min_grade: { type: ['string', 'number', 'null'], description: 'Lowest grade served' },
+        max_grade: { type: ['string', 'number', 'null'], description: 'Highest grade served' },
+        is_active: { type: ['boolean', 'null'], description: 'Whether the school listing is active' },
+      },
+      required: ['slug'],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+      title: 'School Profile',
+    },
+  },
+  {
+    name: 'public_school_events',
+    title: 'Public School Events',
+    description:
+      'Read-only lookup with no side effects - safe to call repeatedly. Works without an account. Returns upcoming public events of one school that opted in to the public directory - only events the school marked public are listed. Filter by date range with start/end (YYYY-MM-DD) and cap the result with limit (1-100, default 100). Slugs come from find_school. A school that has not opted in returns NOT_FOUND.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slug: { type: 'string', minLength: 1, maxLength: 200, description: 'School slug from find_school' },
+        start: {
+          type: 'string',
+          pattern: '^\\d{4}-\\d{2}-\\d{2}$',
+          description: 'Optional first event date to include, YYYY-MM-DD',
+        },
+        end: {
+          type: 'string',
+          pattern: '^\\d{4}-\\d{2}-\\d{2}$',
+          description: 'Optional last event date to include, YYYY-MM-DD',
+        },
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 100,
+          description: 'Maximum number of events to return (default 100)',
+        },
+        country: {
+          type: 'string',
+          enum: ['ca', 'us', 'mx'],
+          description: "Deployment country of the school - 'ca' (default), 'us' or 'mx'",
+        },
+      },
+      required: ['slug'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        events: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: ['string', 'number', 'null'], description: 'Event id' },
+              name: { type: ['string', 'null'], description: 'Event name' },
+              eventDate: { type: ['string', 'null'], description: 'Event date, YYYY-MM-DD' },
+              startsAt: { type: ['string', 'null'], description: 'Start time' },
+              endsAt: { type: ['string', 'null'], description: 'End time' },
+              location: { type: ['string', 'null'], description: 'Event location' },
+              isClosed: { type: ['boolean', 'null'], description: 'Whether the event is closed to the public' },
+            },
+            required: ['id'],
+          },
+          description: 'Public events ordered by date then start time; empty when none match',
+        },
+      },
+      required: ['events'],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+      title: 'Public School Events',
+    },
+  },
+  {
+    name: 'school_food_programs',
+    title: 'School Food Programs',
+    description:
+      'Read-only lookup with no side effects - safe to call repeatedly. Works without an account. Returns curated, sourced notes on government school food and nutrition programs for families - currently the Alberta School Nutrition Program and the Alberta Nutrition Guidelines for Children and Youth. Filter by country and province; each item carries its official sourceUrl, the date it was verified (asOf) and a stale flag when the text is more than about 6 months old. Program facts are published in English and French; other locales get the English text. This tool gives general information only - it never asks for personal details and never decides eligibility; hand the user the source link for the official rules.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        country: {
+          type: 'string',
+          enum: ['ca', 'us', 'mx'],
+          description: "Country to look up - 'ca' (default), 'us' or 'mx'",
+        },
+        province: {
+          type: 'string',
+          minLength: 2,
+          maxLength: 5,
+          description: 'Optional province or state filter (for example AB, BC, ON)',
+        },
+        locale: {
+          type: 'string',
+          enum: ['en', 'fr', 'es', 'zh', 'ar', 'hi', 'pa', 'tl', 'ur'],
+          description:
+            "Language of the returned text - 'en' (default), 'fr', 'es', 'zh', 'ar', 'hi', 'pa', 'tl' or 'ur'",
+        },
+      },
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        locale: { type: 'string', description: 'Locale the item text was served in' },
+        items: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string', description: 'Stable item id' },
+              heading: { type: 'string', description: 'Program name' },
+              summary: { type: 'string', description: 'Short plain-language summary of the program' },
+              provinces: {
+                type: 'array',
+                items: { type: 'string' },
+                description: 'Province codes the program applies to',
+              },
+              sourceUrl: {
+                type: 'string',
+                description: 'Official page the facts were verified against - always hand this link to the user',
+              },
+              asOf: {
+                type: 'string',
+                description: 'ISO date (YYYY-MM-DD) the text was last verified against the source page',
+              },
+              stale: {
+                type: 'boolean',
+                description: 'True when asOf is more than about 6 months old - tell the user to check the source page',
+              },
+            },
+            required: ['id', 'heading', 'summary', 'provinces', 'sourceUrl', 'asOf', 'stale'],
+          },
+          description: 'Program info items matching the filters; empty when none apply',
+        },
+      },
+      required: ['locale', 'items'],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'School Food Programs',
+    },
+  },
+  {
+    name: 'how_to_join',
+    title: 'How to Join Paxaver',
+    description:
+      'Read-only lookup with no side effects - safe to call repeatedly. Works without an account. Returns a short step-by-step guide to joining Paxaver - as a parent (order lunch, manage students, events, programs, wallet) or as a PAC volunteer (help run the parent advisory council). Available in English, French, Spanish, Chinese, Arabic, Hindi, Punjabi, Tagalog and Urdu. Every guide links to the official Paxaver site for the region of the caller.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        locale: {
+          type: 'string',
+          enum: ['en', 'fr', 'es', 'zh', 'ar', 'hi', 'pa', 'tl', 'ur'],
+          description: "Language of the guide - 'en', 'fr', 'es', 'zh', 'ar', 'hi', 'pa', 'tl' or 'ur'",
+        },
+        topic: {
+          type: 'string',
+          enum: ['parent', 'pac'],
+          description: "Guide topic - 'parent' (default) for families or 'pac' for parent committee volunteers",
+        },
+        country: {
+          type: 'string',
+          enum: ['ca', 'us', 'mx'],
+          description: "Region of the Paxaver site the guide points to - 'ca' (default), 'us' or 'mx'",
+        },
+      },
+      required: ['locale'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        locale: { type: 'string', description: 'Locale the guide was served in' },
+        topic: { type: 'string', description: 'Guide topic that was served' },
+        country: { type: 'string', description: 'Region the guide points to' },
+        siteUrl: { type: 'string', description: 'Official Paxaver site for that region' },
+        heading: { type: 'string', description: 'Guide title' },
+        summary: { type: 'string', description: 'One-line summary of what joining Paxaver gives you' },
+        steps: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              heading: { type: 'string', description: 'Step title' },
+              text: { type: 'string', description: 'What to do in this step' },
+            },
+            required: ['heading', 'text'],
+          },
+          description: 'Ordered steps to join Paxaver',
+        },
+        sourceUrl: { type: 'string', description: 'Official Paxaver site the guide was verified against' },
+        asOf: {
+          type: 'string',
+          description: 'ISO date (YYYY-MM-DD) the guide text was last verified',
+        },
+        stale: {
+          type: 'boolean',
+          description: 'True when asOf is more than about 6 months old',
+        },
+      },
+      required: ['locale', 'topic', 'country', 'siteUrl', 'heading', 'summary', 'steps', 'sourceUrl', 'asOf', 'stale'],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'How to Join Paxaver',
     },
   },
 ];

@@ -13,7 +13,8 @@ export interface ToolCallRecord {
   verified: boolean;
   region: 'ca' | 'us' | 'mx' | null;
   outcome: 'ok' | 'error';
-  error_code: number | null;
+  /** JSON-RPC code for a protocol error, or the stable public code for a tool error (#5073). */
+  error_code: number | string | null;
   /** Wall time inside the MCP handler; excludes token verification. */
   latency_ms: number;
   correlation_id: string;

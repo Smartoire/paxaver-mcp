@@ -27,6 +27,7 @@ Call `get_my_context` first. This returns the user's active school, roles, and p
 - "Create an event" → Call `create_school_event`.
 - "Update an event" → Call `update_school_event` with the event ID.
 - "Cancel an event" → Call `cancel_school_event` with the event ID.
+- "Tell families something" → Call `draft_announcement` with the audience and the exact message (and any translations). Nothing is sent from here: a PAC coordinator approves the draft in the Paxaver panel. Check progress with `get_operation_status`.
 - "Set up what families bring to an event" → Call `list_event_contribution_roster` to see booths, items and pledges; manage them with `create_event_contribution_booth`, `update_event_contribution_booth`, `create_event_contribution_item` and `update_event_contribution_item`.
 - "Who signed up for volunteer shifts" → Call `list_shift_signups`; the signup `id` feeds `check_in_volunteer` when the volunteer arrives.
 - "Check a volunteer in" → Call `check_in_volunteer` with the signup id from `list_shift_signups`.

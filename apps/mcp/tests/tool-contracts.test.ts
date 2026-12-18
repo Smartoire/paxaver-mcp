@@ -12,6 +12,7 @@ import app from '../src/index.js';
 import { request } from './request.js';
 import { FULL_TOKEN, EVENT_COORDINATOR_TOKEN, CHILD_TOKEN, TEST_ENV, mockBackend } from './jwt-auth.js';
 import { ALL_TOOLS } from '../src/schemas.js';
+import { toolErrorOf } from './tool-result.js';
 import { getToolPolicy } from '../src/lib/policies.js';
 import { IDEMPOTENCY_BUCKET_MS, makeIdempotencyKey } from '../src/tools/dispatch.js';
 
@@ -97,6 +98,20 @@ async function postTool(
   return res;
 }
 
+/** A failed tool call is a tool result with isError (#5073), not a protocol error. */
+function toolFailure(json: unknown): { code: string; message: string; retryable: boolean } {
+  const result = (
+    json as {
+      result?: {
+        isError?: boolean;
+        structuredContent?: { error?: { code: string; message: string; retryable: boolean } };
+      };
+    }
+  ).result;
+  expect(result?.isError).toBe(true);
+  return result?.structuredContent?.error ?? { code: '', message: '', retryable: false };
+}
+
 async function callTool(name: string, args: Record<string, unknown>, options = {}, env = ENV) {
   await postTool(name, args, env, options);
   return calls.filter((c) => c.path !== '/api/users/me/context').at(-1);
@@ -152,6 +167,7 @@ describe('tool → backend contract', () => {
       'register_for_program',
       'cancel_program_registration',
       'pay_lunch_order_draft',
+      'change_lunch_order',
       'archive_restaurant_menu_item',
     ]);
 
@@ -161,7 +177,11 @@ describe('tool → backend contract', () => {
     for (const tool of ALL_TOOLS) {
       const annotations = tool.annotations ?? {};
       expect(typeof annotations.readOnlyHint, `${tool.name} readOnlyHint`).toBe('boolean');
-      expect(annotations.openWorldHint, `${tool.name} openWorldHint`).toBe(false);
+      // The three anonymous directory tools (#5450) read the open public
+      // school directory; every other tool stays closed-world.
+      expect(annotations.openWorldHint, `${tool.name} openWorldHint`).toBe(
+        ['find_school', 'school_profile', 'public_school_events'].includes(tool.name),
+      );
       if (annotations.readOnlyHint) {
         expect(annotations.destructiveHint, `${tool.name} destructiveHint`).toBe(false);
         expect(annotations.idempotentHint, `${tool.name} idempotentHint`).toBe(true);
@@ -178,11 +198,13 @@ describe('tool → backend contract', () => {
       get_my_wallet_balance: true,
       list_my_wallet_transactions: true,
       list_pending_approvals: true,
+      get_confirmation_status: true,
       list_my_lunch_orders: true,
       get_quick_picks: true,
       get_lunch_menu: true,
       create_lunch_order_draft: false,
       pay_lunch_order_draft: false,
+      change_lunch_order: true,
       update_lunch_order_draft: true,
       discard_lunch_order_draft: true,
       cancel_my_lunch_order: false,
@@ -228,6 +250,8 @@ describe('tool → backend contract', () => {
       donate_to_campaign: false,
       list_school_restaurants: true,
       create_school_restaurant: false,
+      draft_announcement: false,
+      get_operation_status: true,
       list_restaurant_menu_items: true,
       create_restaurant_menu_item: false,
       update_restaurant_menu_item: true,
@@ -235,6 +259,13 @@ describe('tool → backend contract', () => {
       schedule_lunch_menu_item: false,
       copy_menu_month: true,
       schedule_menu_pattern: true,
+      list_family_benefits_info: true,
+      get_family_benefit_info: true,
+      find_school: true,
+      school_profile: true,
+      public_school_events: true,
+      school_food_programs: true,
+      how_to_join: true,
     };
     expect(Object.fromEntries(ALL_TOOLS.map((tool) => [tool.name, tool.annotations?.idempotentHint]))).toEqual(
       expected,
@@ -264,7 +295,7 @@ describe('tool → backend contract', () => {
     async (message, name, args, env) => {
       const res = await postTool(name, args, env);
       const json = (await res.json()) as { error: { code: number; message: string } };
-      expect(json.error).toEqual({ code: -32602, message });
+      expect(toolErrorOf(json)).toEqual({ code: 'FORBIDDEN', message: message, retryable: false });
       expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
     },
   );
@@ -292,9 +323,9 @@ describe('tool → backend contract', () => {
     expect(c?.query.get('date')).toBe('2026-11-02');
   });
 
-  it('get_meal_counts hits /api/exports/meal-counts.json with date and schoolSlug', async () => {
+  it('get_meal_counts hits /api/exports/meal-counts with date and schoolSlug', async () => {
     const c = await callTool('get_meal_counts', { date: '2026-11-02' });
-    expect(`${c?.method} ${c?.path}`).toBe('GET /api/exports/meal-counts.json');
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/exports/meal-counts');
     expect(c?.query.get('date')).toBe('2026-11-02');
     expect(c?.query.get('schoolSlug')).toBe('test-school');
   });
@@ -305,6 +336,31 @@ describe('tool → backend contract', () => {
     expect(json.error.code).toBe(-32602);
     expect(json.error.message).toContain('date');
     expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
+  });
+
+  it('get_meal_counts wraps the backend bare array into the declared { date, items } object', async () => {
+    // The export route answers a bare JSON array of rows (csv.ts
+    // mealCountRows); structuredContent must still be the declared object.
+    const mealCountsBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        if (new URL(req.url).pathname === '/api/exports/meal-counts') {
+          return Response.json([
+            { restaurantName: 'Fixture kitchen', menuItemName: 'Fixture pizza', totalQuantity: 3 },
+          ]);
+        }
+        return recordingBackend.fetch(req);
+      },
+    };
+    const env = { ...ENV, PAXAVER_API_CA: mealCountsBackend, PAXAVER_API_US: mealCountsBackend };
+    const res = await postTool('get_meal_counts', { date: '2026-11-02' }, env);
+    const json = (await res.json()) as {
+      result: { structuredContent: Record<string, unknown> };
+    };
+    expect(json.result.structuredContent).toEqual({
+      date: '2026-11-02',
+      items: [{ restaurantName: 'Fixture kitchen', menuItemName: 'Fixture pizza', totalQuantity: 3 }],
+    });
   });
 
   it('report tools pass the payload through and label it with the user region currency', async () => {
@@ -380,7 +436,11 @@ describe('tool → backend contract', () => {
     it('get_lunch_menu rejects a school the user does not belong to', async () => {
       const res = await postTool('get_lunch_menu', { school_slug: 'third-school' }, MULTI_ENV);
       const json = (await res.json()) as { error: { code: number; message: string } };
-      expect(json.error).toEqual({ code: -32602, message: 'school_slug does not match the user school' });
+      expect(toolErrorOf(json)).toEqual({
+        code: 'FORBIDDEN',
+        message: 'school_slug does not match the user school',
+        retryable: false,
+      });
       expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
     });
 
@@ -396,7 +456,11 @@ describe('tool → backend contract', () => {
         MULTI_ENV,
       );
       const json = (await res.json()) as { error: { code: number; message: string } };
-      expect(json.error).toEqual({ code: -32602, message: 'student does not belong to school_slug' });
+      expect(toolErrorOf(json)).toEqual({
+        code: 'FORBIDDEN',
+        message: 'student does not belong to school_slug',
+        retryable: false,
+      });
       expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
     });
 
@@ -427,7 +491,11 @@ describe('tool → backend contract', () => {
         SECOND_ENV,
       );
       const json = (await res.json()) as { error: { code: number; message: string } };
-      expect(json.error).toEqual({ code: -32602, message: 'student does not belong to school_slug' });
+      expect(toolErrorOf(json)).toEqual({
+        code: 'FORBIDDEN',
+        message: 'student does not belong to school_slug',
+        retryable: false,
+      });
       expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
     });
 
@@ -436,7 +504,11 @@ describe('tool → backend contract', () => {
         token: CHILD_TOKEN,
       });
       const json = (await res.json()) as { error: { code: number; message: string } };
-      expect(json.error).toEqual({ code: -32602, message: 'school_slug does not match the user school' });
+      expect(toolErrorOf(json)).toEqual({
+        code: 'FORBIDDEN',
+        message: 'school_slug does not match the user school',
+        retryable: false,
+      });
       expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
     });
   });
@@ -544,6 +616,13 @@ describe('tool → backend contract', () => {
                   availableQty: 10,
                   dietaryTags: ['vegetarian'],
                   toppings: ['Cheese', { name: 'Bacon', costCents: 150 }],
+                  description: null,
+                  imageUrl: null,
+                  calories: null,
+                  sortOrder: 1,
+                  dailySortOrder: 1,
+                  isItemAvailable: 1,
+                  itemType: 'meal',
                   choiceGroups: [
                     {
                       id: 'grp-toppings',
@@ -556,6 +635,10 @@ describe('tool → backend contract', () => {
                       ],
                     },
                   ],
+                  notes: null,
+                  orderDeadlineUtc: null,
+                  isCombo: 0,
+                  combo: null,
                 },
               ],
               orderingWindow: { minLeadDays: 1, minDate: '2026-10-01', maxDate: null, orderingPaused: false },
@@ -605,13 +688,68 @@ describe('tool → backend contract', () => {
                   name: 'Combo meal',
                   restaurantName: 'Cafe',
                   priceCents: 900,
+                  availableQty: null,
+                  notes: null,
+                  orderDeadlineUtc: null,
+                  description: null,
+                  imageUrl: null,
+                  calories: null,
+                  sortOrder: 1,
+                  dailySortOrder: 1,
+                  isItemAvailable: 1,
+                  itemType: 'meal',
+                  toppings: [],
+                  dietaryTags: [],
+                  choiceGroups: [],
                   isCombo: 1,
                   combo,
                 },
                 // Rows created without combo data store '[]' in the backend
                 // column; JSON.parse yields an array the schema cannot take.
-                { id: 'dm-2', menuItemId: 'item-empty', name: 'Empty combo', isCombo: 1, combo: [] },
-                { id: 'dm-3', menuItemId: 'item-none', name: 'No combo', isCombo: 0, combo: null },
+                {
+                  id: 'dm-2',
+                  menuItemId: 'item-empty',
+                  name: 'Empty combo',
+                  restaurantName: 'Cafe',
+                  priceCents: 500,
+                  availableQty: null,
+                  notes: null,
+                  orderDeadlineUtc: null,
+                  description: null,
+                  imageUrl: null,
+                  calories: null,
+                  sortOrder: 2,
+                  dailySortOrder: 2,
+                  isItemAvailable: 1,
+                  itemType: 'meal',
+                  toppings: [],
+                  dietaryTags: [],
+                  choiceGroups: [],
+                  isCombo: 1,
+                  combo: [],
+                },
+                {
+                  id: 'dm-3',
+                  menuItemId: 'item-none',
+                  name: 'No combo',
+                  restaurantName: 'Cafe',
+                  priceCents: 400,
+                  availableQty: null,
+                  notes: null,
+                  orderDeadlineUtc: null,
+                  description: null,
+                  imageUrl: null,
+                  calories: null,
+                  sortOrder: 3,
+                  dailySortOrder: 3,
+                  isItemAvailable: 1,
+                  itemType: 'meal',
+                  toppings: [],
+                  dietaryTags: [],
+                  choiceGroups: [],
+                  isCombo: 0,
+                  combo: null,
+                },
               ],
               orderingWindow: { minLeadDays: 1, minDate: '2026-10-01', maxDate: null, orderingPaused: false },
             },
@@ -788,10 +926,10 @@ describe('tool → backend contract', () => {
     };
     const env = { ...TEST_ENV, PAXAVER_API_CA: rejectBackend, PAXAVER_API_US: rejectBackend };
     const res = await postTool(name, args, env);
-    const json = (await res.json()) as { error: { code: number; message: string } };
-    expect(json.error.code).toBe(-32602);
-    expect(json.error.message).toContain('Toppings');
-    expect(json.error.message).not.toContain('0X');
+    const json = await res.json();
+    expect(toolFailure(json).code).toBe('VALIDATION_ERROR');
+    expect(toolFailure(json).message).toContain('Toppings');
+    expect(toolFailure(json).message).not.toContain('0X');
   });
 
   it('pay_lunch_order_draft sends tipCents', async () => {
@@ -904,6 +1042,33 @@ describe('tool → backend contract', () => {
     expect(c?.body).toEqual({ shiftId: 's1' });
   });
 
+  it('draft_announcement posts a draft and never a send, with camelCase body and an idempotency key', async () => {
+    await postTool('draft_announcement', {
+      audience: 'event_registrants',
+      event_id: 'e1',
+      message: 'Bake sale moved to Friday',
+      translations: [{ language: 'fr', message: 'La vente part vendredi' }],
+      schedule: '2026-12-20T09:00:00Z',
+    });
+    const sent = calls.filter((c) => c.path !== '/api/users/me/context');
+    expect(sent.map((c) => `${c.method} ${c.path}`)).toEqual(['POST /api/announcements/drafts']);
+    expect(sent[0]?.body).toEqual({
+      schoolSlug: 'test-school',
+      audience: 'event_registrants',
+      eventId: 'e1',
+      message: 'Bake sale moved to Friday',
+      translations: [{ language: 'fr', message: 'La vente part vendredi' }],
+      scheduledAt: '2026-12-20T09:00:00Z',
+    });
+    expect(sent[0]?.idempotencyKey).toMatch(/^mcp-draft_announcement-[0-9a-f]{64}$/);
+  });
+
+  it('get_operation_status reads one draft by operation_id', async () => {
+    const c = await callTool('get_operation_status', { operation_id: 'draft-42' });
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/announcements/drafts/draft-42');
+    expect(c?.idempotencyKey).toBeNull();
+  });
+
   it('create_school_restaurant uses the active school in path and body by default', async () => {
     const c = await callTool('create_school_restaurant', { name: 'Cafe', tax_percent: 5 });
     expect(`${c?.method} ${c?.path}`).toBe('POST /api/schools/test-school/restaurants');
@@ -975,7 +1140,11 @@ describe('tool → backend contract', () => {
     };
     const res = await postTool('list_my_lunch_orders', { student_id: 'other-student' }, env);
     const json = (await res.json()) as { error: { code: number; message: string } };
-    expect(json.error).toEqual({ code: -32602, message: 'student_id is not permitted for this user' });
+    expect(toolErrorOf(json)).toEqual({
+      code: 'FORBIDDEN',
+      message: 'student_id is not permitted for this user',
+      retryable: false,
+    });
     expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
   });
 
@@ -1027,9 +1196,9 @@ describe('tool → backend contract', () => {
       { ...TEST_ENV, PAXAVER_API_CA: insufficientBackend, PAXAVER_API_US: insufficientBackend },
     );
     expect(res.status).toBe(200);
-    const json = (await res.json()) as { error: { code: number; message: string } };
-    expect(json.error.message).toContain('/wallet/top-up');
-    expect(json.error.message).not.toContain('paymentUrl');
+    const json = await res.json();
+    expect(toolFailure(json).message).toContain('/wallet/top-up');
+    expect(toolFailure(json).message).not.toContain('paymentUrl');
   });
 
   it('a 200 awaiting_payment split response never relays paymentUrl', async () => {
@@ -1070,9 +1239,203 @@ describe('tool → backend contract', () => {
       { ...TEST_ENV, PAXAVER_API_CA: splitBackend, PAXAVER_API_US: splitBackend },
     );
     expect(res.status).toBe(200);
-    const json = await res.json();
-    expect((json as { error?: { message: string } }).error?.message).toContain('/wallet/top-up');
+    const json = (await res.json()) as { error?: { message: string } };
+    expect(toolErrorOf(json).message).toContain('/wallet/top-up');
     expect(JSON.stringify(json)).not.toContain('checkout.stripe.com');
+  });
+
+  it('change_lunch_order posts the wallet-only change body with camelCase items and toppings', async () => {
+    const c = await callTool('change_lunch_order', {
+      order_id: 'o1',
+      items: [
+        {
+          menu_item_id: 'item-1',
+          menu_item_name: 'Pizza',
+          quantity: 2,
+          price_cents: 550,
+          selected_choices: [{ group_id: 'grp-toppings', option_id: 'opt-cheese' }],
+          selected_toppings: ['Bacon'],
+        },
+      ],
+    });
+    expect(`${c?.method} ${c?.path}`).toBe('POST /api/lunch/orders/o1/change');
+    expect(c?.body).toEqual({
+      items: [
+        {
+          menuItemId: 'item-1',
+          menuItemName: 'Pizza',
+          quantity: 2,
+          selectedChoices: [{ groupId: 'grp-toppings', optionId: 'opt-cheese' }],
+          selectedToppings: ['Bacon'],
+        },
+      ],
+      walletOnly: true,
+    });
+    expect(c?.idempotencyKey).toMatch(/^mcp-change_lunch_order-[0-9a-f]{64}$/);
+  });
+
+  it('change_lunch_order never forwards a client-sent price', async () => {
+    const c = await callTool('change_lunch_order', {
+      order_id: 'o1',
+      items: [{ menu_item_id: 'item-1', menu_item_name: 'Pizza', quantity: 1, price_cents: -5000 }],
+    });
+    expect(c?.body?.items).toEqual([{ menuItemId: 'item-1', menuItemName: 'Pizza', quantity: 1 }]);
+    expect(JSON.stringify(c?.body)).not.toContain('priceCents');
+    expect(JSON.stringify(c?.body)).not.toContain('price_cents');
+  });
+
+  it('change_lunch_order relays the backend validation message on 422', async () => {
+    const rejectBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        if (new URL(req.url).pathname === '/api/lunch/orders/o1/change') {
+          return Response.json(
+            {
+              success: false,
+              error: { code: 'VALIDATION_ERROR', message: '0X1A2B3C: Item is not on the menu that day', details: null },
+            },
+            { status: 422, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return recordingBackend.fetch(req);
+      },
+    };
+    const env = { ...TEST_ENV, PAXAVER_API_CA: rejectBackend, PAXAVER_API_US: rejectBackend };
+    const res = await postTool(
+      'change_lunch_order',
+      { order_id: 'o1', items: [{ menu_item_id: 'item-9', menu_item_name: 'Gone', quantity: 1 }] },
+      env,
+    );
+    const json = await res.json();
+    const err = toolErrorOf(json);
+    expect(err.code).toBe('VALIDATION_ERROR');
+    expect(err.message).toBe('Item is not on the menu that day');
+  });
+
+  it.each([
+    ['ORDER_FROZEN', 'past the ordering deadline'],
+    ['LABELS_SENT', 'labels have already been sent'],
+    ['ORDER_NOT_FINALIZED', 'Only a finalized order can be changed'],
+    ['ORDER_PENDING', 'still being recorded'],
+    ['PAYMENT_IN_PROGRESS', 'Paxaver app'],
+  ])('change_lunch_order maps backend conflict code %s to a clear message', async (code, expected) => {
+    const conflictBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        if (new URL(req.url).pathname === '/api/lunch/orders/o1/change') {
+          return Response.json(
+            { success: false, error: { code, message: 'backend detail', details: null } },
+            { status: 409, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return recordingBackend.fetch(req);
+      },
+    };
+    const env = { ...TEST_ENV, PAXAVER_API_CA: conflictBackend, PAXAVER_API_US: conflictBackend };
+    const res = await postTool(
+      'change_lunch_order',
+      { order_id: 'o1', items: [{ menu_item_id: 'item-1', menu_item_name: 'Pizza', quantity: 1 }] },
+      env,
+    );
+    const json = await res.json();
+    const err = toolErrorOf(json);
+    expect(err.code).toBe('CONFLICT');
+    expect(err.message).toContain(expected);
+    expect(err.message).not.toContain('backend detail');
+  });
+
+  it('change_lunch_order INSUFFICIENT_BALANCE returns the top-up URL, never a payment link', async () => {
+    const insufficientBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        if (new URL(req.url).pathname === '/api/lunch/orders/o1/change') {
+          return Response.json(
+            { success: false, error: { code: 'INSUFFICIENT_BALANCE', message: 'Wallet cannot cover the change' } },
+            { status: 409, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return recordingBackend.fetch(req);
+      },
+    };
+    const env = { ...TEST_ENV, PAXAVER_API_CA: insufficientBackend, PAXAVER_API_US: insufficientBackend };
+    const res = await postTool(
+      'change_lunch_order',
+      { order_id: 'o1', items: [{ menu_item_id: 'item-1', menu_item_name: 'Pizza', quantity: 1 }] },
+      env,
+    );
+    const json = await res.json();
+    const err = toolErrorOf(json);
+    expect(err.code).toBe('INSUFFICIENT_FUNDS');
+    expect(err.message).toContain('http://localhost:8787/wallet/top-up');
+    expect(err.message).not.toContain('checkout.stripe.com');
+  });
+
+  it('a 200 awaiting_payment change response never relays paymentUrl', async () => {
+    const splitBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        if (new URL(req.url).pathname === '/api/lunch/orders/o1/change') {
+          return Response.json({
+            data: {
+              orderId: 'o1',
+              status: 'awaiting_payment',
+              itemTotalCents: 1200,
+              deltaCents: 400,
+              paymentUrl: 'https://checkout.stripe.com/c/pay/test-session',
+            },
+          });
+        }
+        return recordingBackend.fetch(req);
+      },
+    };
+    const env = { ...TEST_ENV, PAXAVER_API_CA: splitBackend, PAXAVER_API_US: splitBackend };
+    const res = await postTool(
+      'change_lunch_order',
+      { order_id: 'o1', items: [{ menu_item_id: 'item-1', menu_item_name: 'Pizza', quantity: 1 }] },
+      env,
+    );
+    const json = await res.json();
+    const err = toolErrorOf(json);
+    expect(err.message).toContain('Paxaver app');
+    expect(JSON.stringify(json)).not.toContain('checkout.stripe.com');
+  });
+
+  it('change_lunch_order returns the wallet delta fields on success', async () => {
+    const changeBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        if (new URL(req.url).pathname === '/api/lunch/orders/o1/change') {
+          return Response.json({
+            data: {
+              orderId: 'o1',
+              status: 'finalized',
+              itemTotalCents: 900,
+              grossItemTotalCents: 900,
+              discountCents: 0,
+              deltaCents: -200,
+              unchanged: 0,
+            },
+          });
+        }
+        return recordingBackend.fetch(req);
+      },
+    };
+    const env = { ...TEST_ENV, PAXAVER_API_CA: changeBackend, PAXAVER_API_US: changeBackend };
+    const res = await postTool(
+      'change_lunch_order',
+      { order_id: 'o1', items: [{ menu_item_id: 'item-1', menu_item_name: 'Pizza', quantity: 1 }] },
+      env,
+    );
+    const json = (await res.json()) as {
+      result: { structuredContent: Record<string, unknown> };
+    };
+    expect(json.result.structuredContent).toMatchObject({
+      orderId: 'o1',
+      status: 'finalized',
+      itemTotalCents: 900,
+      deltaCents: -200,
+      unchanged: false,
+    });
   });
 
   it('list_my_wallet_transactions hits /api/wallet/transactions with safe filters only', async () => {
@@ -1276,8 +1639,10 @@ describe('tool → backend contract', () => {
     expect(json.result).toBeDefined();
 
     const denied = await postTool('list_pending_approvals', {}, ENV, { token: EVENT_COORDINATOR_TOKEN });
-    const deniedJson = (await denied.json()) as { error: { code: number; message: string } };
-    expect(deniedJson.error).toEqual({ code: -32603, message: 'You do not have permission to use this tool.' });
+    const deniedJson = await denied.json();
+    const deniedErr = toolErrorOf(deniedJson);
+    expect(deniedErr.code).toBe('FORBIDDEN');
+    expect(deniedErr.message).toBe('You do not have permission to use this tool.');
     expect(calls.filter((c) => c.path.includes('/wallet/approvals'))).toEqual([]);
   });
 
@@ -1316,10 +1681,10 @@ describe('tool → backend contract', () => {
       { event_id: 'e1' },
       { ...TEST_ENV, PAXAVER_API_CA: insufficientBackend, PAXAVER_API_US: insufficientBackend },
     );
-    const json = (await res.json()) as { error: { code: number; message: string } };
-    expect(json.error.code).toBe(-32602);
-    expect(json.error.message).toContain('http://localhost:8787/wallet/top-up');
-    expect(json.error.message).not.toContain('checkout.stripe.com');
+    const json = await res.json();
+    expect(toolFailure(json).code).toBe('INSUFFICIENT_FUNDS');
+    expect(toolFailure(json).message).toContain('http://localhost:8787/wallet/top-up');
+    expect(toolFailure(json).message).not.toContain('checkout.stripe.com');
   });
 
   it('list_event_attendees hits /api/events/:id/tickets and strips contact and payment fields', async () => {
@@ -1573,18 +1938,18 @@ describe('tool → backend contract', () => {
     };
     for (const [name, args] of cases) {
       const asParent = await postTool(name, args, parentEnv);
-      const parentJson = (await asParent.json()) as { error: { code: number; message: string } };
-      expect(parentJson.error.code, `${name} as parent`).toBe(-32603);
-      expect(parentJson.error.message).toBe('You do not have permission to use this tool.');
+      const parentErr = toolErrorOf(await asParent.json());
+      expect(parentErr.code, `${name} as parent`).toBe('FORBIDDEN');
+      expect(parentErr.message).toBe('You do not have permission to use this tool.');
       expect(
         calls.filter((call) => call.path !== '/api/users/me/context'),
         name,
       ).toEqual([]);
 
       const asEventCoordinator = await postTool(name, args, ENV, { token: EVENT_COORDINATOR_TOKEN });
-      const eventJson = (await asEventCoordinator.json()) as { error: { code: number; message: string } };
-      expect(eventJson.error.code, `${name} as event coordinator`).toBe(-32603);
-      expect(eventJson.error.message).toBe('You do not have permission to use this tool.');
+      const eventErr = toolErrorOf(await asEventCoordinator.json());
+      expect(eventErr.code, `${name} as event coordinator`).toBe('FORBIDDEN');
+      expect(eventErr.message).toBe('You do not have permission to use this tool.');
       expect(
         calls.filter((call) => call.path !== '/api/users/me/context'),
         name,
@@ -1636,9 +2001,9 @@ describe('tool → backend contract', () => {
       ['decide_volunteer_request', { volunteer_request_id: 'vr-1', status: 'approved' }],
     ] as const) {
       const res = await postTool(name, args, ENV, { token: CHILD_TOKEN });
-      const json = (await res.json()) as { error: { code: number; message: string } };
-      expect(json.error.code, name).toBe(-32603);
-      expect(json.error.message).toContain('read-only child assistant');
+      const err = toolErrorOf(await res.json());
+      expect(err.code, name).toBe('FORBIDDEN');
+      expect(err.message).toContain('read-only child assistant');
       expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
     }
   });
@@ -1746,8 +2111,8 @@ describe('tool → backend contract', () => {
     };
     const env = { ...TEST_ENV, PAXAVER_API_CA: fullBackend, PAXAVER_API_US: fullBackend };
     const res = await postTool('pledge_event_contribution', { event_id: 'e1', item_id: 'item-1', quantity: 1 }, env);
-    const json = (await res.json()) as { error: { code: number; message: string } };
-    expect(json.error).toEqual({ code: -32602, message: 'Item is full' });
+    const json = await res.json();
+    expect(toolFailure(json)).toEqual({ code: 'VALIDATION_ERROR', message: 'Item is full', retryable: false });
   });
 
   it('cancel_my_contribution posts to the pledge cancel route', async () => {
@@ -1831,8 +2196,8 @@ describe('tool → backend contract', () => {
     ] as const) {
       const res = await postTool(name, args, parentEnv);
       const json = (await res.json()) as { error: { code: number; message: string } };
-      expect(json.error.code).toBe(-32603);
-      expect(json.error.message).toBe('You do not have permission to use this tool.');
+      expect(toolErrorOf(json).code).toBe('FORBIDDEN');
+      expect(toolErrorOf(json).message).toBe('You do not have permission to use this tool.');
       expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
     }
   });
@@ -1934,16 +2299,20 @@ describe('tool → backend contract', () => {
       { program_id: 'p1', student_id: 'student-1' },
       { ...TEST_ENV, PAXAVER_API_CA: insufficientBackend, PAXAVER_API_US: insufficientBackend },
     );
-    const json = (await res.json()) as { error: { code: number; message: string } };
-    expect(json.error.code).toBe(-32602);
-    expect(json.error.message).toContain('http://localhost:8787/wallet/top-up');
-    expect(json.error.message).not.toContain('checkout.stripe.com');
+    const json = await res.json();
+    expect(toolFailure(json).code).toBe('INSUFFICIENT_FUNDS');
+    expect(toolFailure(json).message).toContain('http://localhost:8787/wallet/top-up');
+    expect(toolFailure(json).message).not.toContain('checkout.stripe.com');
   });
 
   it('register_for_program rejects a student the caller does not own', async () => {
     const res = await postTool('register_for_program', { program_id: 'p1', student_id: 'other-student' });
     const json = (await res.json()) as { error: { code: number; message: string } };
-    expect(json.error).toEqual({ code: -32602, message: 'student_id is not permitted for this user' });
+    expect(toolErrorOf(json)).toEqual({
+      code: 'FORBIDDEN',
+      message: 'student_id is not permitted for this user',
+      retryable: false,
+    });
     expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
   });
 
@@ -1955,7 +2324,11 @@ describe('tool → backend contract', () => {
     };
     const res = await postTool('register_for_program', { program_id: 'p1', student_id: 'other-student' }, env);
     const json = (await res.json()) as { error: { code: number; message: string } };
-    expect(json.error).toEqual({ code: -32602, message: 'student_id is not permitted for this user' });
+    expect(toolErrorOf(json)).toEqual({
+      code: 'FORBIDDEN',
+      message: 'student_id is not permitted for this user',
+      retryable: false,
+    });
     expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
   });
 
@@ -2122,7 +2495,7 @@ describe('tool → backend contract', () => {
         { token: EVENT_COORDINATOR_TOKEN },
       );
       const json = (await res.json()) as { error: { code: number; message: string } };
-      expect(json.error.code).toBe(-32603);
+      expect(toolErrorOf(json).code).toBe('FORBIDDEN');
       expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
     }
   });

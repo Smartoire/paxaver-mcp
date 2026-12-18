@@ -65,6 +65,7 @@
     "test:watch": "vitest",
     "test:node": "vitest run --config vitest.node.config.ts",
     "test:api": "vitest run --config vitest.api.config.ts",
+    "conformance": "bash scripts/conformance.sh",
     "build": "wrangler deploy --dry-run",
     "package:microsoft": "node scripts/generate-microsoft-package.mjs",
     "package:chatgpt": "node scripts/generate-chatgpt-package.mjs",
@@ -86,6 +87,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261201.1",
     "@eslint/js": "catalog:",
+    "@modelcontextprotocol/conformance": "0.1.16",
     "@types/node": "26.6.6",
     "@typescript/native": "catalog:",
     "ajv": "^8.20.0",

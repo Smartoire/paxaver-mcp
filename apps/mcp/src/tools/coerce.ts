@@ -18,7 +18,18 @@ interface SchemaNode {
   type?: string | string[];
   properties?: Record<string, unknown>;
   items?: unknown;
+  required?: string[];
 }
+
+/**
+ * Called when a backend value does not match the declared schema. The path
+ * names schema keys and array indexes only, never values, so the report can be
+ * logged without customer data (#5073).
+ */
+export type SchemaMismatchHandler = (mismatch: {
+  path: string;
+  reason: 'nullable_degraded' | 'missing_required';
+}) => void;
 
 function declaresBoolean(schema: SchemaNode): boolean {
   return Array.isArray(schema.type) ? schema.type.includes('boolean') : schema.type === 'boolean';
@@ -47,17 +58,33 @@ function degradesToNull(schema: SchemaNode, value: unknown): boolean {
   return !schema.type.some((type) => type !== 'null' && matchesType(value, type));
 }
 
-export function coerceOutput(value: unknown, schema: SchemaNode | undefined): unknown {
+export function coerceOutput(
+  value: unknown,
+  schema: SchemaNode | undefined,
+  onMismatch?: SchemaMismatchHandler,
+  path = '',
+): unknown {
   if (!schema || value === null || value === undefined) return value;
   if (declaresBoolean(schema) && (value === 0 || value === 1)) return value === 1;
-  if (degradesToNull(schema, value)) return null;
+  if (degradesToNull(schema, value)) {
+    onMismatch?.({ path: path || '$', reason: 'nullable_degraded' });
+    return null;
+  }
   if (Array.isArray(value)) {
-    return schema.items ? value.map((item) => coerceOutput(item, schema.items as SchemaNode)) : value;
+    return schema.items
+      ? value.map((item, i) => coerceOutput(item, schema.items as SchemaNode, onMismatch, `${path}[${i}]`))
+      : value;
   }
   if (typeof value === 'object' && schema.properties) {
-    const out: Record<string, unknown> = { ...(value as Record<string, unknown>) };
+    const record = value as Record<string, unknown>;
+    const out: Record<string, unknown> = { ...record };
+    for (const key of schema.required ?? []) {
+      if (!(key in record)) onMismatch?.({ path: path ? `${path}.${key}` : key, reason: 'missing_required' });
+    }
     for (const [key, sub] of Object.entries(schema.properties)) {
-      if (key in out) out[key] = coerceOutput(out[key], sub as SchemaNode);
+      if (key in out) {
+        out[key] = coerceOutput(out[key], sub as SchemaNode, onMismatch, path ? `${path}.${key}` : key);
+      }
     }
     return out;
   }

@@ -53,8 +53,35 @@ its `server/discover` response also advertises `2026-07-28`. One endpoint
 serves all regions; the user's region is resolved from their account at
 sign-in.
 
+### Client compatibility
+
+| Client                    | Transport                      | Auth                         | Status    | Notes                                                                                                            |
+| ------------------------- | ------------------------------ | ---------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------- |
+| ChatGPT                   | Streamable HTTP                | OAuth 2.1 (Auth Code + PKCE) | Supported | Listed in the ChatGPT plugin directory (link above).                                                             |
+| Claude (claude.ai)        | Streamable HTTP                | OAuth 2.1 (Auth Code + PKCE) | Supported | `claude.ai` is an allowed origin.                                                                                |
+| Perplexity                | Streamable HTTP                | OAuth 2.1 (Auth Code + PKCE) | Supported | `www.perplexity.ai` is an allowed origin.                                                                        |
+| Cursor                    | Streamable HTTP                | OAuth 2.1 (Auth Code + PKCE) | Supported | Deeplink install (above) and the `.cursor-plugin/` manifest.                                                     |
+| VS Code                   | Streamable HTTP                | OAuth 2.1                    | Supported | `vscode.dev` and `insiders.vscode.dev` are allowed origins.                                                      |
+| Microsoft Copilot / Teams | Streamable HTTP                | OAuth 2.1                    | Supported | `*.teams.microsoft.com` and `*.cloud.microsoft` are allowed origins; `certification/microsoft/` ships a package. |
+| Glama                     | stdio bridge → Streamable HTTP | OAuth 2.1                    | Listed    | Registry listing (`glama.json`); Glama reaches the hosted endpoint through `scripts/stdio-bridge.mjs`.           |
+| Alexa                     | —                              | —                            | Not MCP   | Alexa is a separate intent layer (`apps/mcp/src/alexa/`), not an MCP client.                                     |
+
+"Supported" means the client has a working install path and its origin is
+allowed; it is not an automated per-client verification. Protocol conformance
+is checked by `pnpm conformance`, which runs the official
+`@modelcontextprotocol/conformance` suite at spec version `2025-06-18`
+against a local `wrangler dev` server. The suite exercises the anonymous
+discovery surface only — methods that require a Bearer token are listed in
+`conformance/expected-failures.yaml` because the conformance client cannot
+send auth headers; `tools/call` and other authenticated behavior is covered
+by the repository's unit and API tests.
+
 Tool calls and prompts require an active Paxaver subscription (Parent AI or
-PAC AI); `sign_out` is the only exception. Role-gated school write tools
+PAC AI). Two read-only exceptions need no account at all: `sign_out`, and the
+five anonymous public tools (`find_school`, `school_profile`,
+`public_school_events`, `school_food_programs`, `how_to_join`), which also
+answer `initialize` and `tools/list` for callers without a token — those
+callers see only the public toolset. Role-gated school write tools
 additionally require the PAC AI `full` tool level; the role-gated staff read
 tools need only an active subscription.
 
@@ -94,22 +121,25 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) for the full development setup.
 
 ## Tools
 
-The server exposes 62 tools grouped into nine categories. Visibility in
+The server exposes 73 tools grouped into categories. Visibility in
 `tools/list` is filtered by the caller's roles and granted scopes (see
 [Scopes](#scopes)); every call is re-authorized before dispatch, and the backend
 re-checks data-level access (defense-in-depth).
 
-| Category                | Tools                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| User / wallet           | `get_my_context`, `sign_out`, `get_my_wallet_balance`, `list_my_wallet_transactions`, `list_pending_approvals`, `list_my_notifications`, `get_my_calendar`                                                                                                                                                                                                                                                                    |
-| Lunch ordering          | `get_lunch_menu`, `list_my_lunch_orders`, `get_quick_picks`, `create_lunch_order_draft`, `update_lunch_order_draft`, `discard_lunch_order_draft`, `pay_lunch_order_draft`, `cancel_my_lunch_order`                                                                                                                                                                                                                            |
-| Events & volunteering   | `list_school_events`, `get_school_event`, `register_for_event`, `list_my_event_registrations`, `cancel_my_event_registration`, `list_my_volunteer_signups`, `sign_up_for_volunteer_shift`, `cancel_my_volunteer_signup`, `list_event_contributions`, `pledge_event_contribution`, `cancel_my_contribution`                                                                                                                    |
-| Event administration    | `create_school_event`, `update_school_event`, `cancel_school_event`, `list_event_attendees`, `check_in_event_ticket`, `create_volunteer_shift`, `list_shift_signups`, `check_in_volunteer`, `list_volunteer_requests`, `decide_volunteer_request`, `list_event_contribution_roster`, `create_event_contribution_item`, `update_event_contribution_item`, `create_event_contribution_booth`, `update_event_contribution_booth` |
-| Sports days             | `list_sports_meets`, `get_sports_results`                                                                                                                                                                                                                                                                                                                                                                                     |
-| Programs                | `list_school_programs`, `register_for_program`, `cancel_program_registration`, `list_program_registrations`, `admit_program_registration`                                                                                                                                                                                                                                                                                     |
-| Fundraising             | `list_fundraising_campaigns`, `donate_to_campaign`                                                                                                                                                                                                                                                                                                                                                                            |
-| Restaurant / menu admin | `list_school_restaurants`, `create_school_restaurant`, `list_restaurant_menu_items`, `create_restaurant_menu_item`, `update_restaurant_menu_item`, `archive_restaurant_menu_item`, `schedule_lunch_menu_item`, `copy_menu_month`, `schedule_menu_pattern`                                                                                                                                                                     |
-| Reports                 | `get_reconciliation_summary`, `get_sales_stats`, `get_meal_counts`                                                                                                                                                                                                                                                                                                                                                            |
+| Category                 | Tools                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| User / wallet            | `get_my_context`, `sign_out`, `get_my_wallet_balance`, `list_my_wallet_transactions`, `list_pending_approvals`, `get_confirmation_status`, `list_my_notifications`, `get_my_calendar`                                                                                                                                                                                                                                         |
+| Lunch ordering           | `get_lunch_menu`, `list_my_lunch_orders`, `get_quick_picks`, `create_lunch_order_draft`, `update_lunch_order_draft`, `discard_lunch_order_draft`, `pay_lunch_order_draft`, `cancel_my_lunch_order`, `change_lunch_order`                                                                                                                                                                                                      |
+| Events & volunteering    | `list_school_events`, `get_school_event`, `register_for_event`, `list_my_event_registrations`, `cancel_my_event_registration`, `list_my_volunteer_signups`, `sign_up_for_volunteer_shift`, `cancel_my_volunteer_signup`, `list_event_contributions`, `pledge_event_contribution`, `cancel_my_contribution`                                                                                                                    |
+| Event administration     | `create_school_event`, `update_school_event`, `cancel_school_event`, `list_event_attendees`, `check_in_event_ticket`, `create_volunteer_shift`, `list_shift_signups`, `check_in_volunteer`, `list_volunteer_requests`, `decide_volunteer_request`, `list_event_contribution_roster`, `create_event_contribution_item`, `update_event_contribution_item`, `create_event_contribution_booth`, `update_event_contribution_booth` |
+| Sports days              | `list_sports_meets`, `get_sports_results`                                                                                                                                                                                                                                                                                                                                                                                     |
+| Programs                 | `list_school_programs`, `register_for_program`, `cancel_program_registration`, `list_program_registrations`, `admit_program_registration`                                                                                                                                                                                                                                                                                     |
+| Fundraising              | `list_fundraising_campaigns`, `donate_to_campaign`                                                                                                                                                                                                                                                                                                                                                                            |
+| Announcements (admin)    | `draft_announcement`, `get_operation_status`                                                                                                                                                                                                                                                                                                                                                                                  |
+| Restaurant / menu admin  | `list_school_restaurants`, `create_school_restaurant`, `list_restaurant_menu_items`, `create_restaurant_menu_item`, `update_restaurant_menu_item`, `archive_restaurant_menu_item`, `schedule_lunch_menu_item`, `copy_menu_month`, `schedule_menu_pattern`                                                                                                                                                                     |
+| Reports                  | `get_reconciliation_summary`, `get_sales_stats`, `get_meal_counts`                                                                                                                                                                                                                                                                                                                                                            |
+| Family benefits (Canada) | `list_family_benefits_info`, `get_family_benefit_info`                                                                                                                                                                                                                                                                                                                                                                        |
+| Public directory         | `find_school`, `school_profile`, `public_school_events`, `school_food_programs`, `how_to_join`                                                                                                                                                                                                                                                                                                                                |
 
 ### Scopes
 
@@ -123,7 +153,7 @@ so a client that supports re-authorization can ask for the missing scopes.
 | -------------------------------------------- | ------------------------------------------------------------------------------------ |
 | `profile`                                    | Your own context, profile and notifications                                          |
 | `wallet:read`                                | Wallet balance and transactions                                                      |
-| `wallet:pay`                                 | Debiting your wallet: paid orders, paid registrations, donations                     |
+| `wallet:pay`                                 | Debiting your wallet: paid orders, order changes, paid registrations, donations      |
 | `lunch:read` / `lunch:write`                 | Lunch menu and orders / creating, changing and cancelling them                       |
 | `events:read` / `events:write`               | Events, tickets, sports days and contributions / your own sign-ups and cancellations |
 | `school.events:read` / `school.events:write` | Attendee lists, contribution rosters / event administration                          |
@@ -139,8 +169,21 @@ sees only the tools those scopes cover. Calls that debit a wallet also need
 free event or program, because the same tool covers both.
 
 Some tools (`get_reconciliation_summary`, `get_sales_stats`, `get_meal_counts`,
-`list_pending_approvals`) have no backend route for MCP tokens. The server does
+`list_pending_approvals`, `draft_announcement`, `get_operation_status`) have no
+backend route for MCP tokens. The server does
 not block them with a scope; the backend refuses those calls.
+
+The family benefits info tools (`list_family_benefits_info`,
+`get_family_benefit_info`) have no backend route either, but they serve
+static canada.ca content held in the MCP server itself: they need no scope,
+answer Canada-region accounts only, and return an empty result elsewhere.
+
+The public directory tools (`find_school`, `school_profile`,
+`public_school_events`) proxy the backend's opt-in public school directory —
+they never return a school that has not opted in. `school_food_programs` and
+`how_to_join` serve curated static content held in the MCP server. All five
+need no token, no subscription and no scope, are rate-limited per IP, and are
+the only tools an unauthenticated caller sees.
 
 ### Retrying writes
 
@@ -158,6 +201,81 @@ to retry safely after the window. Do not reuse a `request_id` for a
 different write: the backend rejects the request with a conflict error. The
 server never sends `request_id` to the backend.
 
+### Tool errors
+
+A tool call that fails in Paxaver returns a normal tool result with
+`isError: true`. The model sees the failure and can explain it to the user.
+The result carries a machine-readable object in `structuredContent.error`:
+
+```json
+{
+  "isError": true,
+  "content": [{ "type": "text", "text": "Insufficient wallet balance." }],
+  "structuredContent": {
+    "error": { "code": "INSUFFICIENT_FUNDS", "message": "Insufficient wallet balance.", "retryable": false }
+  }
+}
+```
+
+- `code` is one of the stable codes in the table below. The codes do not
+  change with backend wording.
+- `retryable` is `true` when the same call may succeed if it is sent again
+  later.
+- `message` is short text for the user. For most codes it is fixed text. The
+  adapter writes some refusals itself, for example the regional wallet top-up
+  link. On the tools that pass them through, `VALIDATION_ERROR` messages come
+  from the backend's user-facing text. Backend details, stack text and internal
+  identifiers are never included.
+
+| Code                          | Retryable | Meaning                                                      |
+| ----------------------------- | --------- | ------------------------------------------------------------ |
+| `UNAUTHORIZED`                | no        | Sign-in failed. The user must reconnect (see below).         |
+| `FORBIDDEN`                   | no        | The caller may not perform this action.                      |
+| `NOT_FOUND`                   | no        | The resource does not exist, or the caller cannot access it. |
+| `SUBSCRIPTION_REQUIRED`       | no        | An active subscription is required.                          |
+| `ASSISTANT_PAYMENTS_DISABLED` | no        | Assistant payments are off for this account.                 |
+| `VALIDATION_ERROR`            | no        | The request was invalid. Check the parameters.               |
+| `INSUFFICIENT_FUNDS`          | no        | The wallet balance does not cover the charge.                |
+| `CONFLICT`                    | no        | The action conflicts with the current state.                 |
+| `SIGN_OUT_UNAVAILABLE`        | no        | This session cannot be signed out here. Disconnect the app.  |
+| `ALREADY_CANCELLED`           | no        | The item is already cancelled.                               |
+| `LABELS_SENT`                 | no        | The order can no longer change because its labels were sent. |
+| `ORDER_TOTAL_MISMATCH`        | no        | The order total changed. Review the order and try again.     |
+| `ORDER_BATCH_CHECKOUT`        | no        | The order could not be paid.                                 |
+| `PAYMENT_STATE_UNKNOWN`       | yes       | The payment state is not confirmed. Check the order first.   |
+| `IDEMPOTENCY_OUTCOME_UNKNOWN` | yes       | The outcome is not confirmed. Check the current state first. |
+| `RATE_LIMITED`                | yes       | Too many requests. Wait before retrying.                     |
+| `WRONG_TENANT`                | no        | The account is not set up for the region of this request.    |
+| `SCHOOL_UNAVAILABLE`          | yes       | The school service is temporarily unavailable.               |
+| `STRIPE_ACCOUNT_DASHBOARD`    | no        | The school payment setup needs attention before payment.     |
+| `STRIPE_ACCOUNT_FEE_PAYER`    | no        | The school payment setup needs attention before payment.     |
+| `STRIPE_COUNTRY_MISMATCH`     | no        | The payment setup for this region needs attention.           |
+| `GONE`                        | no        | The feature or resource is no longer available.              |
+| `PARSE_ERROR`                 | no        | The Paxaver service could not read the request.              |
+| `INTERNAL_SERVER_ERROR`       | yes       | The Paxaver service failed. Try again later.                 |
+| `UPSTREAM_UNAVAILABLE`        | yes       | The Paxaver service is temporarily unavailable.              |
+| `BACKEND_ERROR`               | no        | The request could not be completed.                          |
+
+**Sign-in failures are protocol errors.** When Paxaver rejects the sign-in,
+the server returns a JSON-RPC error (`-32001`, "Authentication failed") and
+no tool result. The client must ask the user to sign in again.
+
+**Repeated writes.** When a write returns a conflict, the server reads the
+resource again before it reports the failure:
+
+- If the change is already in effect, the call succeeds with
+  `outcome: "already_done"` and the current `state`. The model can report that
+  the action is already done.
+- If the resource is in another state, the call returns `isError: true` with
+  `code: "CONFLICT"`, `outcome: "conflict"` and the current `state`.
+- If the state cannot be read, the call returns `isError: true` with
+  `code: "CONFLICT"` and no state. It never reports success without confirmation.
+
+The re-read covers lunch order cancel and pay, program registration and
+cancellation, and event registration. A repeated cancel of an event ticket,
+volunteer signup or contribution pledge returns the backend's own error
+(`VALIDATION_ERROR`). Those tools do not confirm the state yet.
+
 ### Prompts
 
 The server registers four prompts: `daily_lunch_menu`, `wallet_balance`,
@@ -166,6 +284,10 @@ Availability and content are returned by `prompts/list` and `prompts/get`.
 
 Ordering is draft → review → payment: `create_lunch_order_draft`, adjust
 with `update_lunch_order_draft`, then `pay_lunch_order_draft`.
+`change_lunch_order` edits a finalized order before the ordering freeze:
+it takes the complete replacement item list, reprices it server-side, and
+settles the signed wallet difference — wallet-only, never a card payment,
+and a nonzero difference is confirmed before money moves.
 
 `sign_out` ends the caller's sign-in for this MCP connection: the next request
 gets the usual sign-in challenge. An app that holds its own Paxaver credentials
@@ -193,6 +315,16 @@ publishes it in the Paxaver app.
 of the target month, skips closed days and dates past the ordering horizon,
 and reports each skipped or failed date.
 
+When the backend parks an action for confirmation (a `202
+confirmation_required` response), the server shows the backend's summary in a
+confirmation form for clients that support MCP elicitation, and the action
+runs only after the user accepts — the server relays the decision to the
+backend and never confirms by itself. A client that cannot show the form gets
+a result with the pending id and instructions to approve the action in the
+Paxaver app. Without `INTERNAL_SERVICE_SECRET`
+no in-chat confirmation state can be signed, so every client gets the
+app-approval result instead.
+
 ### Privacy
 
 The only contact information returned through MCP tools is the caller's own
@@ -215,11 +347,12 @@ reports `assistantMode: 'child'` with `assistantWalletSpend: false`.
 
 ## Documentation
 
-| Document                             | Topic                                      |
-| ------------------------------------ | ------------------------------------------ |
-| [CHANGELOG.md](./CHANGELOG.md)       | Release history                            |
-| [SECURITY.md](./SECURITY.md)         | Vulnerability reporting policy             |
-| [CONTRIBUTING.md](./CONTRIBUTING.md) | Development setup and contribution process |
+| Document                             | Topic                                                                |
+| ------------------------------------ | -------------------------------------------------------------------- |
+| [INTEGRATION.md](./INTEGRATION.md)   | Agent and client integration: discovery, OAuth, scopes, confirmation |
+| [CHANGELOG.md](./CHANGELOG.md)       | Release history                                                      |
+| [SECURITY.md](./SECURITY.md)         | Vulnerability reporting policy                                       |
+| [CONTRIBUTING.md](./CONTRIBUTING.md) | Development setup and contribution process                           |
 
 Internal documentation (architecture, authentication, authorization, full tool
 reference, deployment, security model, test scenarios) lives in the private

@@ -16,6 +16,7 @@ import app from '../src/index.js';
 import { request } from './request.js';
 import { ACTIVE_TOKEN, TEST_ENV, mockBackend, makeToken } from './jwt-auth.js';
 import { ALL_TOOLS } from '../src/schemas.js';
+import { PUBLIC_TOOLS } from '../src/lib/policies.js';
 
 interface AuthCall {
   url: string;
@@ -156,7 +157,7 @@ describe('sign_out', () => {
   it('is listed and callable without an active subscription', async () => {
     const list = await mcpPost('tools/list', {}, SIGNOUT_TOKEN);
     const json = (await list.json()) as { result?: { tools: { name: string }[] } };
-    expect(json.result?.tools.map((t) => t.name)).toEqual(['sign_out']);
+    expect(json.result?.tools.map((t) => t.name)).toEqual(['sign_out', ...PUBLIC_TOOLS]);
 
     const res = await callTool('sign_out');
     expect(res.status).toBe(200);
@@ -205,17 +206,24 @@ describe('sign_out', () => {
     responder = () => new Response('upstream down', { status: 502 });
     const res = await callTool('sign_out');
     expect(res.status).toBe(200);
-    const json = (await res.json()) as { error?: { code: number; message: string }; result?: unknown };
-    expect(json.result).toBeUndefined();
-    expect(json.error?.code).toBe(-32603);
-    expect(json.error?.message).not.toContain('signed out');
+    const json = (await res.json()) as {
+      error?: unknown;
+      result?: { isError?: boolean; structuredContent?: { error?: { code: string } } };
+    };
+    expect(json.error).toBeUndefined();
+    expect(json.result?.isError).toBe(true);
+    expect(json.result?.structuredContent?.error?.code).toBe('UPSTREAM_UNAVAILABLE');
+    expect(JSON.stringify(json.result)).not.toContain('signed out');
   });
 
   it('fails without a token client_id claim instead of guessing one', async () => {
     const token = await makeToken('user-1');
     const res = await callTool('sign_out', token);
-    const json = (await res.json()) as { error?: { code: number } };
-    expect(json.error?.code).toBe(-32603);
+    const json = (await res.json()) as {
+      result?: { isError?: boolean; structuredContent?: { error?: { code: string } } };
+    };
+    expect(json.result?.isError).toBe(true);
+    expect(json.result?.structuredContent?.error?.code).toBe('SIGN_OUT_UNAVAILABLE');
     expect(authCalls).toHaveLength(0);
   });
 });

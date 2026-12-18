@@ -7,7 +7,8 @@
  * enforced by the backend.
  */
 
-export type CapabilityId = 'view_account' | 'view_balance' | 'view_orders' | 'view_menu' | 'view_events' | 'ai_write';
+export type CapabilityId =
+  'view_account' | 'view_balance' | 'view_orders' | 'view_menu' | 'view_events' | 'view_info' | 'ai_write';
 
 export type ToolClassification = 'READ' | 'WRITE' | 'FINANCIAL' | 'DESTRUCTIVE' | 'ADMIN' | 'PRIVACY_SENSITIVE';
 
@@ -73,6 +74,17 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     requiresConfirmation: false,
   },
 
+  // Read of the caller's own pending money confirmation — the same
+  // wallet-scoped data the confirmation itself guards.
+  get_confirmation_status: {
+    capability: 'view_balance',
+    requiresEntitlement: false,
+    classifications: ['READ', 'PRIVACY_SENSITIVE'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+
   // --- Orders ---
   list_my_lunch_orders: {
     capability: 'view_orders',
@@ -134,6 +146,14 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     capability: 'ai_write',
     requiresEntitlement: true,
     classifications: ['DESTRUCTIVE', 'WRITE'],
+    requiredRoles: [],
+    mutates: true,
+    requiresConfirmation: true,
+  },
+  change_lunch_order: {
+    capability: 'ai_write',
+    requiresEntitlement: true,
+    classifications: ['FINANCIAL', 'WRITE'],
     requiredRoles: [],
     mutates: true,
     requiresConfirmation: true,
@@ -495,6 +515,26 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     requiresConfirmation: true,
   },
 
+  // --- Admin: announcements ---
+  // A draft never sends from this server: a PAC coordinator approves it in
+  // Paxaver, and only that approval queues the send (#5110).
+  draft_announcement: {
+    capability: null,
+    requiresEntitlement: true,
+    classifications: ['WRITE', 'ADMIN'],
+    requiredRoles: ['pac_cordinator', 'pac_member'],
+    mutates: true,
+    requiresConfirmation: true,
+  },
+  get_operation_status: {
+    capability: null,
+    requiresEntitlement: true,
+    classifications: ['READ', 'ADMIN'],
+    requiredRoles: ['pac_cordinator', 'pac_member'],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+
   // --- Admin: menu ---
   list_restaurant_menu_items: {
     capability: null,
@@ -552,6 +592,72 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     mutates: true,
     requiresConfirmation: true,
   },
+
+  // --- Family benefits info (#5448) ---
+  // Read-only static canada.ca content for CA callers; no backend route,
+  // no personal data, no eligibility verdicts.
+  list_family_benefits_info: {
+    capability: 'view_info',
+    requiresEntitlement: false,
+    classifications: ['READ'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  get_family_benefit_info: {
+    capability: 'view_info',
+    requiresEntitlement: false,
+    classifications: ['READ'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+
+  // --- Public directory and info tools (#5450) ---
+  // Anonymous, read-only lookups over the opt-in public school directory
+  // and curated static content. No account, subscription, role or scope is
+  // required; the allowlist in PUBLIC_TOOLS is what lets them through
+  // without a token.
+  find_school: {
+    capability: 'view_info',
+    requiresEntitlement: false,
+    classifications: ['READ'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  school_profile: {
+    capability: 'view_info',
+    requiresEntitlement: false,
+    classifications: ['READ'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  public_school_events: {
+    capability: 'view_info',
+    requiresEntitlement: false,
+    classifications: ['READ'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  school_food_programs: {
+    capability: 'view_info',
+    requiresEntitlement: false,
+    classifications: ['READ'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  how_to_join: {
+    capability: 'view_info',
+    requiresEntitlement: false,
+    classifications: ['READ'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
 };
 
 /**
@@ -605,6 +711,23 @@ export function resolveToolName(name: string): string {
  * its own must always reach it.
  */
 export const SUBSCRIPTION_EXEMPT_TOOLS: ReadonlySet<string> = new Set(['sign_out']);
+
+/**
+ * The anonymous public toolset (#5450): read-only directory and info
+ * lookups that need no token, no subscription and no role. index.ts lets
+ * a single tools/call for one of these through without authentication in
+ * every environment; json-rpc.ts filters tools/list and initialize to
+ * this set for unauthenticated callers; the dispatcher in tools/public.ts
+ * serves them without user context. Every name here must have a
+ * TOOL_POLICIES entry and must never read or write user data.
+ */
+export const PUBLIC_TOOLS: ReadonlySet<string> = new Set([
+  'find_school',
+  'school_profile',
+  'public_school_events',
+  'school_food_programs',
+  'how_to_join',
+]);
 
 /**
  * The complete surface a child assistant credential may see and call

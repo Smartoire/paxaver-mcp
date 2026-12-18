@@ -63,6 +63,11 @@ The Paxaver MCP server is designed with defense-in-depth. Key measures:
   arbitrary origin.
 - **Error sanitization.** Backend errors are mapped to generic messages; stack
   traces and internal details are never returned to the client.
+- **Untrusted tool-result fields.** Free-text output fields that other users
+  wrote (announcements, descriptions, notes, display names) are declared per
+  tool, stripped of invisible and bidirectional-control characters, and named
+  under `_meta['io.paxaver/untrustedFields']` so the calling model treats them
+  as data, not instructions.
 - **Security headers.** `X-Content-Type-Options: nosniff`,
   `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` on every response.
 

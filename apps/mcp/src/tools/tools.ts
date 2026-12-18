@@ -14,9 +14,11 @@ import type { AppVariables, Env } from '../env.js';
 import { getToolPolicy } from '../lib/policies.js';
 import { regionBaseUrl } from '../lib/regions.js';
 import type { ToolHandlerArgs } from './shared.js';
-import { requireArgs, validatePathId, InvalidParamsError } from './shared.js';
+import { requireArgs, validatePathId, InvalidParamsError, ToolRefusedError } from './shared.js';
 import { signOut } from './sign-out.js';
 import { copyMenuMonth } from './menu-setup.js';
+import { FAMILY_BENEFITS_TOOLS } from '../content/family-benefits.js';
+import { familyBenefitsResult } from './family-benefits.js';
 
 type Args = Record<string, unknown>;
 
@@ -65,6 +67,24 @@ function mapSelectedChoices(raw: unknown): unknown {
   return raw.map((sel) => {
     const s = (sel ?? {}) as Record<string, unknown>;
     return { groupId: s.group_id ?? s.groupId, optionId: s.option_id ?? s.optionId };
+  });
+}
+
+// change_lunch_order resubmits the whole item list of a finalized order.
+// Same pricing rules as drafts — the backend reprices from the menu and
+// ignores client prices — but priced toppings must round-trip, so
+// selected_toppings passes through where mapDraftItems drops it.
+function mapChangeItems(items: unknown): unknown {
+  if (!Array.isArray(items)) return items;
+  return (items as Record<string, unknown>[]).map((i) => {
+    const toppings = i.selected_toppings ?? i.selectedToppings;
+    return {
+      menuItemId: i.menu_item_id ?? i.menuItemId,
+      menuItemName: i.menu_item_name ?? i.menuItemName,
+      quantity: i.quantity,
+      selectedChoices: mapSelectedChoices(i.selected_choices ?? i.selectedChoices),
+      selectedToppings: Array.isArray(toppings) ? toppings : undefined,
+    };
   });
 }
 
@@ -135,7 +155,7 @@ function wrapListBody(key: string, result: ApiCallResult): void {
 }
 
 // Settlement currency per region, mirroring the backend's currencyForCountry.
-const REGION_CURRENCY: Record<string, string> = { us: 'USD', mx: 'MXN' };
+export const REGION_CURRENCY: Record<string, string> = { us: 'USD', mx: 'MXN' };
 
 // Report payloads carry integer cents only; label them with the region's
 // currency. The payload is the envelope's `data` when present, else the body.
@@ -191,16 +211,18 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
               assistantWalletSpend: false,
             }
           : {
-              firstName: u.firstName,
-              schoolSlug: u.schoolSlug,
-              schoolName: u.schoolName,
+              // firstName is absent when the backend has no profile row;
+              // null keeps the key present for the declared required list.
+              firstName: u.firstName ?? null,
+              schoolSlug: u.schoolSlug ?? null,
+              schoolName: u.schoolName ?? null,
               students: Array.isArray(u.students)
                 ? (u.students as Record<string, unknown>[]).map((s) => ({
                     id: s.id,
                     firstName: s.firstName,
                     schoolSlug: s.schoolSlug,
                   }))
-                : u.students,
+                : [],
               roles: u.roles,
               ...identity,
               assistantMode: 'parent',
@@ -230,6 +252,9 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
       const envelope = result.data as { data?: Record<string, unknown> } | undefined;
       if (envelope?.data && typeof envelope.data === 'object') {
         envelope.data.topUpUrl = walletTopUpUrl(env, ctx);
+        // The backend sends the formatted amount as `balance`; the declared
+        // output field is `balanceFormatted` (#5073).
+        envelope.data.balanceFormatted = envelope.data.balance ?? null;
       }
     },
   },
@@ -337,6 +362,15 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
     },
   },
 
+  // Confirmation status read (#5341): the backend answers pending,
+  // confirmed, cancelled or expired for the caller's own row, and the same
+  // not-found for unknown, used, expired-past or foreign ids.
+  get_confirmation_status: {
+    method: 'GET',
+    path: '/api/confirmations/:confirmation_id',
+    required: ['confirmation_id'],
+  },
+
   // Order
   list_my_lunch_orders: {
     method: 'GET',
@@ -404,7 +438,7 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
         studentSchool &&
         studentSchool !== String(args.school_slug)
       ) {
-        throw new InvalidParamsError('student does not belong to school_slug');
+        throw new ToolRefusedError('FORBIDDEN', 'student does not belong to school_slug');
       }
       return {
         studentId,
@@ -438,6 +472,17 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
     method: 'POST',
     path: '/api/lunch/orders/:order_id/cancel',
     required: ['order_id'],
+  },
+  // Wallet-only change of a finalized order: the backend reprices the
+  // complete replacement list and settles the signed delta against the
+  // wallet. walletOnly refuses the card split before any checkout side
+  // effect; a nonzero delta still needs the backend's confirmation flow
+  // before money moves.
+  change_lunch_order: {
+    method: 'POST',
+    path: '/api/lunch/orders/:order_id/change',
+    required: ['order_id', 'items'],
+    body: (args) => ({ items: mapChangeItems(args.items), walletOnly: true }),
   },
 
   // Event
@@ -964,13 +1009,25 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
     after: (result, _args, ctx) => addCurrency(result, ctx.country),
   },
   // Meal counts reads the backend's JSON export; `date` is required there.
-  // The role-gated schoolSlug query is injected by handleTool, like the other
-  // report tools.
+  // The route answers a bare array of rows, so the after hook wraps them
+  // under `items` and stamps the reported day to match the declared
+  // object outputSchema. The role-gated schoolSlug query is injected by
+  // handleTool, like the other report tools.
   get_meal_counts: {
     method: 'GET',
-    path: '/api/exports/meal-counts.json',
+    path: '/api/exports/meal-counts',
     required: ['date'],
     query: (args) => ({ date: String(args.date) }),
+    after: (result, args) => {
+      wrapListBody('items', result);
+      if (!result.ok || !result.data || typeof result.data !== 'object') return;
+      const body = result.data as Record<string, unknown>;
+      const inner =
+        body.data && typeof body.data === 'object' && !Array.isArray(body.data)
+          ? (body.data as Record<string, unknown>)
+          : body;
+      inner.date = String(args.date);
+    },
   },
 
   // Restaurant
@@ -978,7 +1035,17 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
     method: 'GET',
     path: (args, ctx) =>
       `/api/schools/${validatePathId(args.school_slug || ctx.schoolSlug, 'school_slug')}/restaurants`,
-    after: (result) => wrapListBody('restaurants', result),
+    after: (result) => {
+      if (!result.ok) return;
+      const withId = (rows: unknown[]) =>
+        (rows as Record<string, unknown>[]).map((r) => ({ ...r, id: r.restaurantId }));
+      if (Array.isArray(result.data)) result.data = withId(result.data);
+      else {
+        const envelope = result.data as { data?: unknown } | undefined;
+        if (Array.isArray(envelope?.data)) envelope.data = withId(envelope.data);
+      }
+      wrapListBody('restaurants', result);
+    },
   },
   // restaurantCreateSchema is camelCase and requires schoolSlug.
   create_school_restaurant: {
@@ -991,6 +1058,28 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
       description: args.description,
       taxPercent: args.tax_percent,
     }),
+  },
+
+  // Announcements: the backend stores the draft and returns its preview and
+  // approval link. No send route exists on the MCP side (#5110).
+  draft_announcement: {
+    method: 'POST',
+    path: '/api/announcements/drafts',
+    required: ['audience', 'message'],
+    body: (args, ctx) => ({
+      schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug,
+      audience: args.audience,
+      gradeOrDivision: args.grade_or_division,
+      eventId: args.event_id,
+      message: args.message,
+      translations: args.translations,
+      scheduledAt: args.schedule,
+    }),
+  },
+  get_operation_status: {
+    method: 'GET',
+    path: '/api/announcements/drafts/:operation_id',
+    required: ['operation_id'],
   },
 
   // Menu
@@ -1106,11 +1195,13 @@ export async function handleTool({
   correlationId,
 }: ToolHandlerArgs): Promise<ApiCallResult | undefined> {
   // sign_out talks to the regional auth server, not the backend API — it
-  // has no ToolSpec entry.
+  // has no ToolSpec entry. The family benefits tools serve static repo
+  // content (#5448) — they have no ToolSpec entry either.
   if (name === 'sign_out') return signOut(env, ctx);
   // copy_menu_month fans out to one calendar read plus one clone call per
   // menu day — too much orchestration for the spec table.
   if (name === 'copy_menu_month') return copyMenuMonth(env, ctx, args, correlationId);
+  if (FAMILY_BENEFITS_TOOLS.has(name)) return familyBenefitsResult(name, args, ctx.country);
   const spec = TOOL_SPECS[name];
   if (!spec) return undefined;
   if (spec.required) requireArgs(args, ...spec.required);
