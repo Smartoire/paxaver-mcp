@@ -470,6 +470,22 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     mutates: true,
     requiresConfirmation: true,
   },
+  create_campaign: {
+    capability: 'ai_write',
+    requiresEntitlement: true,
+    classifications: ['WRITE', 'ADMIN'],
+    requiredRoles: ['pac_cordinator', 'pac_member'],
+    mutates: true,
+    requiresConfirmation: true,
+  },
+  update_campaign: {
+    capability: 'ai_write',
+    requiresEntitlement: true,
+    classifications: ['WRITE', 'ADMIN'],
+    requiredRoles: ['pac_cordinator', 'pac_member'],
+    mutates: true,
+    requiresConfirmation: true,
+  },
 
   // --- Admin: reports ---
   get_reconciliation_summary: {

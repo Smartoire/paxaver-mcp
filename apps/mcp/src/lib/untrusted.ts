@@ -93,6 +93,7 @@ export const UNTRUSTED_FIELDS: Record<string, readonly string[]> = {
   list_event_attendees: ['attendees[].firstName', 'attendees[].lastName'],
   create_school_event: ['name', 'description', 'location'],
   update_school_event: ['name', 'description', 'location'],
+  create_campaign: ['name'],
   create_volunteer_shift: ['title', 'description'],
   list_shift_signups: ['signups[].shiftTitle', 'signups[].volunteerName'],
   list_volunteer_requests: ['requests[].eventName', 'requests[].volunteerName'],

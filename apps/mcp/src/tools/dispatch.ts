@@ -151,6 +151,8 @@ const VALIDATION_MESSAGE_TOOLS = new Set([
   'update_event_contribution_item',
   'create_event_contribution_booth',
   'update_event_contribution_booth',
+  'create_campaign',
+  'update_campaign',
 ]);
 
 /**

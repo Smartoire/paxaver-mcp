@@ -779,6 +779,15 @@ const fixtureBackend = {
     if (req.method === 'PATCH' && /^\/api\/events\/[^/]+$/.test(url.pathname)) {
       return Response.json({ data: { updated: true, eventId: 'event-1' } });
     }
+    if (req.method === 'POST' && url.pathname === '/api/fundraising') {
+      return Response.json(
+        { data: { id: 'camp-1', schoolSlug: 'test-school', name: 'Fixture campaign' } },
+        { status: 201 },
+      );
+    }
+    if (req.method === 'PATCH' && /^\/api\/fundraising\/[^/]+$/.test(url.pathname)) {
+      return Response.json({ data: { id: 'camp-1', schoolSlug: 'test-school', updated: true } });
+    }
     if (req.method === 'POST' && /^\/api\/events\/[^/]+\/cancel$/.test(url.pathname)) {
       return Response.json({ data: { cancelled: true, eventId: 'event-1' } });
     }

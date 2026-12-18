@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ordering horizon), and `schedule_menu_pattern` applies a recurring
   daily/weekly/biweekly menu pattern. Publishing the menu stays in the
   Paxaver app (#5112).
+- Campaign write tools (#5418): `create_campaign` and `update_campaign`
+  take the campaign REST fields (name, description, goal, start and end
+  dates; `is_active` on update). Campaigns carry no markup. Pac coordinators
+  and pac members only; both need confirmation.
 - Family benefits info tools (#5448): `list_family_benefits_info` and
   `get_family_benefit_info` serve read-only, versioned notes on federal
   Canadian benefits for families with school-age children (the Canada
