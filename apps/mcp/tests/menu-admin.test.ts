@@ -99,7 +99,13 @@ const menuBackend = {
   },
 };
 
-const ENV = { ...TEST_ENV, PAXAVER_API_CA: menuBackend, PAXAVER_API_US: menuBackend };
+// States are signed with INTERNAL_SERVICE_SECRET only (#5086).
+const ENV = {
+  ...TEST_ENV,
+  INTERNAL_SERVICE_SECRET: 'test-internal-secret',
+  PAXAVER_API_CA: menuBackend,
+  PAXAVER_API_US: menuBackend,
+};
 
 function mcpPost(name: string, args: Record<string, unknown>, extra: Record<string, unknown> = {}) {
   return request(
