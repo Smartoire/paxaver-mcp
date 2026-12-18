@@ -592,6 +592,22 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     mutates: true,
     requiresConfirmation: true,
   },
+  copy_menu_month: {
+    capability: null,
+    requiresEntitlement: true,
+    classifications: ['WRITE', 'ADMIN'],
+    requiredRoles: ['pac_cordinator', 'lunch_cordinator'],
+    mutates: true,
+    requiresConfirmation: true,
+  },
+  schedule_menu_pattern: {
+    capability: null,
+    requiresEntitlement: true,
+    classifications: ['WRITE', 'ADMIN'],
+    requiredRoles: ['pac_cordinator', 'lunch_cordinator'],
+    mutates: true,
+    requiresConfirmation: true,
+  },
 
   // --- Family benefits info (#5448) ---
   // Read-only static canada.ca content for CA callers; no backend route,

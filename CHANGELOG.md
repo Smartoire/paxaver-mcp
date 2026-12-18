@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Two school menu-setup admin tools for PAC/lunch coordinators:
+  `copy_menu_month` copies a month of the daily menu onto the same
+  weekdays of another month (skipping closed days and dates past the
+  ordering horizon), and `schedule_menu_pattern` applies a recurring
+  daily/weekly/biweekly menu pattern. Publishing the menu stays in the
+  Paxaver app (#5112).
 - Campaign write tools (#5418): `create_campaign` and `update_campaign`
   take the campaign REST fields (name, description, goal, start and end
   dates; `is_active` on update). Campaigns carry no markup. Pac coordinators

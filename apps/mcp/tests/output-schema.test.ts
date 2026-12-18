@@ -354,6 +354,22 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
     ],
   ],
   [
+    /^\/api\/schools\/[^/]+\/menu\/daily\/calendar$/,
+    // copy_menu_month reads the menu calendar; an empty calendar yields
+    // an empty (but schema-valid) copy.
+    {
+      calendar: {},
+      closedDays: {},
+      orderingWindow: {
+        minLeadDays: 0,
+        minDate: null,
+        maxDate: null,
+        orderingPaused: false,
+        timezone: 'America/Toronto',
+      },
+    },
+  ],
+  [
     /^\/api\/restaurants\/[^/]+\/items$/,
     [
       {
@@ -849,6 +865,10 @@ function sampleArgs(tool: ToolEntry): Json {
   for (const name of tool.inputSchema.required ?? []) {
     if (name === 'student_id') args[name] = 'student-1';
     else if (name === 'school_slug') args[name] = 'test-school';
+    // Real months — 'fixture-1' fails copy_menu_month's YYYY-MM check, and
+    // the two must differ.
+    else if (name === 'source_month') args[name] = '2026-11';
+    else if (name === 'target_month') args[name] = '2026-12';
     else args[name] = sampleValue(tool.inputSchema.properties[name] ?? {});
   }
   return args;
@@ -901,7 +921,8 @@ describe('tool outputSchema contract', () => {
       expect(validate([])).toBe(false);
 
       const token = name === 'sign_out' ? SIGNOUT_TOKEN : FULL_TOKEN;
-      const json = await rpc('tools/call', { name, arguments: sampleArgs(tool) }, 2, token);
+      const callParams: Json = { name, arguments: sampleArgs(tool) };
+      const json = await rpc('tools/call', callParams, 2, token);
       expect(json.error, JSON.stringify(json.error)).toBeUndefined();
       const result = json.result as { structuredContent?: unknown; content?: unknown[] };
       expect(result.content?.length).toBeGreaterThan(0);

@@ -16,6 +16,7 @@ import { regionBaseUrl } from '../lib/regions.js';
 import type { ToolHandlerArgs } from './shared.js';
 import { requireArgs, validatePathId, InvalidParamsError, ToolRefusedError } from './shared.js';
 import { signOut } from './sign-out.js';
+import { copyMenuMonth } from './menu-setup.js';
 import { FAMILY_BENEFITS_TOOLS } from '../content/family-benefits.js';
 import { familyBenefitsResult } from './family-benefits.js';
 
@@ -1173,11 +1174,54 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
       availableQty: args.available_qty,
     }),
   },
+  // dailyMenuPatternSchema is camelCase; `replace` is deliberately not
+  // exposed — it deletes rows, and no MCP caller asked for that (#5112).
+  // The anchors shape is checked here so a malformed call fails with
+  // -32602 naming the field instead of a generic -32603.
+  schedule_menu_pattern: {
+    method: 'POST',
+    path: (args, ctx) =>
+      `/api/schools/${validatePathId(args.school_slug ?? ctx.schoolSlug, 'schoolSlug')}/menu/daily/pattern`,
+    required: ['window', 'end_date', 'anchors'],
+    body: (args) => {
+      const anchors = args.anchors;
+      if (!Array.isArray(anchors)) throw new InvalidParamsError('anchors must be an array');
+      return {
+        window: args.window,
+        endDate: args.end_date,
+        anchors: anchors.map((anchor) => {
+          const items = (anchor as Record<string, unknown> | null)?.items;
+          if (!Array.isArray(items)) throw new InvalidParamsError('anchors[].items must be an array');
+          return {
+            date: (anchor as Record<string, unknown>).date,
+            items: items.map((item) => {
+              if (item === null || typeof item !== 'object' || Array.isArray(item)) {
+                throw new InvalidParamsError('anchors[].items[] must be objects');
+              }
+              const entry = item as Record<string, unknown>;
+              return {
+                restaurantId: entry.restaurant_id,
+                menuItemId: entry.menu_item_id,
+                availableQty: entry.available_qty,
+                notes: entry.notes,
+                orderDeadlineUtc: entry.order_deadline_utc,
+              };
+            }),
+          };
+        }),
+      };
+    },
+  },
+};
+
+/** Required MCP argument names for tools without a ToolSpec entry. */
+const CUSTOM_REQUIRED_ARGS: Record<string, string[]> = {
+  copy_menu_month: ['source_month', 'target_month'],
 };
 
 /** Required MCP argument names for a canonical tool ([] when none). */
 export function requiredArgsFor(name: string): string[] {
-  return TOOL_SPECS[name]?.required ?? [];
+  return TOOL_SPECS[name]?.required ?? CUSTOM_REQUIRED_ARGS[name] ?? [];
 }
 
 export async function handleTool({
@@ -1192,6 +1236,9 @@ export async function handleTool({
   // has no ToolSpec entry. The family benefits tools serve static repo
   // content (#5448) — they have no ToolSpec entry either.
   if (name === 'sign_out') return signOut(env, ctx);
+  // copy_menu_month fans out to one calendar read plus one clone call per
+  // menu day — too much orchestration for the spec table.
+  if (name === 'copy_menu_month') return copyMenuMonth(env, ctx, args, correlationId);
   if (FAMILY_BENEFITS_TOOLS.has(name)) return familyBenefitsResult(name, args, ctx.country);
   const spec = TOOL_SPECS[name];
   if (!spec) return undefined;

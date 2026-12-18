@@ -121,7 +121,7 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) for the full development setup.
 
 ## Tools
 
-The server exposes 71 tools grouped into categories. Visibility in
+The server exposes 73 tools grouped into categories. Visibility in
 `tools/list` is filtered by the caller's roles and granted scopes (see
 [Scopes](#scopes)); every call is re-authorized before dispatch, and the backend
 re-checks data-level access (defense-in-depth).
@@ -136,7 +136,7 @@ re-checks data-level access (defense-in-depth).
 | Programs                 | `list_school_programs`, `register_for_program`, `cancel_program_registration`, `list_program_registrations`, `admit_program_registration`                                                                                                                                                                                                                                                                                     |
 | Fundraising              | `list_fundraising_campaigns`, `donate_to_campaign`, `create_campaign`, `update_campaign`                                                                                                                                                                                                                                                                                                                                      |
 | Announcements (admin)    | `draft_announcement`, `get_operation_status`                                                                                                                                                                                                                                                                                                                                                                                  |
-| Restaurant / menu admin  | `list_school_restaurants`, `create_school_restaurant`, `list_restaurant_menu_items`, `create_restaurant_menu_item`, `update_restaurant_menu_item`, `archive_restaurant_menu_item`, `schedule_lunch_menu_item`                                                                                                                                                                                                                 |
+| Restaurant / menu admin  | `list_school_restaurants`, `create_school_restaurant`, `list_restaurant_menu_items`, `create_restaurant_menu_item`, `update_restaurant_menu_item`, `archive_restaurant_menu_item`, `schedule_lunch_menu_item`, `copy_menu_month`, `schedule_menu_pattern`                                                                                                                                                                     |
 | Reports                  | `get_reconciliation_summary`, `get_sales_stats`, `get_meal_counts`                                                                                                                                                                                                                                                                                                                                                            |
 | Family benefits (Canada) | `list_family_benefits_info`, `get_family_benefit_info`                                                                                                                                                                                                                                                                                                                                                                        |
 | Public directory         | `find_school`, `school_profile`, `public_school_events`, `school_food_programs`, `how_to_join`                                                                                                                                                                                                                                                                                                                                |
@@ -309,6 +309,11 @@ form, while `card` returns a `paymentUrl` Stripe Checkout link and its
 `list_program_registrations` rows report `paymentStatus`, `paymentMethod` and
 `paidAt`. `donate_to_campaign` debits the wallet for a fundraising campaign
 after the same confirmation form — it is wallet-only and needs no card.
+Publishing the menu is not available through this server; the coordinator
+publishes it in the Paxaver app.
+`copy_menu_month` maps each source day onto the same weekday in the same week
+of the target month, skips closed days and dates past the ordering horizon,
+and reports each skipped or failed date.
 
 When the backend parks an action for confirmation (a `202
 confirmation_required` response), the server shows the backend's summary in a

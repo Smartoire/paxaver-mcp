@@ -153,6 +153,16 @@ describe('role-gated tools refuse a school the caller does not belong to (#4128)
       'schedule_lunch_menu_item',
       { school_slug: 'school-c', restaurant_id: 'r1', menu_item_id: 'm1', menu_date: '2026-12-10' },
     ],
+    ['copy_menu_month', { school_slug: 'school-c', source_month: '2026-11', target_month: '2026-12' }],
+    [
+      'schedule_menu_pattern',
+      {
+        school_slug: 'school-c',
+        window: 'weekly',
+        end_date: '2026-12-31',
+        anchors: [{ date: '2026-12-07', items: [{ restaurant_id: 'r1', menu_item_id: 'm1' }] }],
+      },
+    ],
   ])('%s with school_slug %j is refused before any backend call', async (name, args) => {
     backendRequests.length = 0;
     const token = await makeToken('user-coord');
