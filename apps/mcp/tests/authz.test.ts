@@ -14,11 +14,11 @@ import {
 } from '../src/lib/policies.js';
 
 describe('Authorization policy', () => {
-  it('canonical catalog exposes exactly 64 tools, 34 parent-visible', () => {
-    expect(ALL_TOOLS.length).toBe(64);
+  it('canonical catalog exposes exactly 66 tools, 36 parent-visible', () => {
+    expect(ALL_TOOLS.length).toBe(66);
     const parent = { isPlatformAdmin: false, permissions: [] };
     const parentVisible = ALL_TOOLS.filter((t) => canSeeTool(t.name, parent));
-    expect(parentVisible.length).toBe(34);
+    expect(parentVisible.length).toBe(36);
   });
 
   it('calendar and notification reads are own-data only: never visible or callable by a child', () => {
@@ -143,6 +143,21 @@ describe('Authorization policy', () => {
   it('destructive tools are classified DESTRUCTIVE', () => {
     expect(getToolPolicy('archive_restaurant_menu_item')?.classifications).toContain('DESTRUCTIVE');
     expect(getToolPolicy('cancel_school_event')?.classifications).toContain('DESTRUCTIVE');
+  });
+
+  it('family benefits info tools are read-only and never visible or callable by a child', () => {
+    const parent = { isPlatformAdmin: false, permissions: [] };
+    const child = { isPlatformAdmin: false, permissions: [], assistantMode: 'child' as const };
+    for (const name of ['list_family_benefits_info', 'get_family_benefit_info']) {
+      const policy = getToolPolicy(name);
+      expect(policy?.mutates, name).toBe(false);
+      expect(policy?.requiresConfirmation, name).toBe(false);
+      expect(policy?.classifications, name).toEqual(['READ']);
+      expect(canSeeTool(name, parent), `${name} hidden from parent`).toBe(true);
+      expect(checkToolAuthorization(name, parent), `${name} refused for parent`).toBe('ok');
+      expect(canSeeTool(name, child), `${name} visible to child`).toBe(false);
+      expect(checkToolAuthorization(name, child), `${name} callable by child`).toBe('forbidden');
+    }
   });
 
   it('read tools are not mutating', () => {

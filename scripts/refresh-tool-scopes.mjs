@@ -27,7 +27,7 @@ const outPath = join(root, 'apps', 'mcp', 'src', 'lib', 'tool-scopes.generated.t
 
 // Tools with no backend spec. sign_out talks to the regional auth server, so
 // no backend route gates it; it stays visible so a client can always sign out.
-const NO_BACKEND_ROUTE = new Set(['sign_out']);
+const NO_BACKEND_ROUTE = new Set(['sign_out', 'list_family_benefits_info', 'get_family_benefit_info']);
 
 // Routes that debit the caller's wallet. The backend's handlers check
 // wallet:pay on these (#5077 decision: debiting routes need wallet:pay, refunds

@@ -16,6 +16,8 @@ import { regionBaseUrl } from '../lib/regions.js';
 import type { ToolHandlerArgs } from './shared.js';
 import { requireArgs, validatePathId, InvalidParamsError, ToolRefusedError } from './shared.js';
 import { signOut } from './sign-out.js';
+import { FAMILY_BENEFITS_TOOLS } from '../content/family-benefits.js';
+import { familyBenefitsResult } from './family-benefits.js';
 
 type Args = Record<string, unknown>;
 
@@ -1149,8 +1151,10 @@ export async function handleTool({
   correlationId,
 }: ToolHandlerArgs): Promise<ApiCallResult | undefined> {
   // sign_out talks to the regional auth server, not the backend API — it
-  // has no ToolSpec entry.
+  // has no ToolSpec entry. The family benefits tools serve static repo
+  // content (#5448) — they have no ToolSpec entry either.
   if (name === 'sign_out') return signOut(env, ctx);
+  if (FAMILY_BENEFITS_TOOLS.has(name)) return familyBenefitsResult(name, args, ctx.country);
   const spec = TOOL_SPECS[name];
   if (!spec) return undefined;
   if (spec.required) requireArgs(args, ...spec.required);

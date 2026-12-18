@@ -7,7 +7,8 @@
  * enforced by the backend.
  */
 
-export type CapabilityId = 'view_account' | 'view_balance' | 'view_orders' | 'view_menu' | 'view_events' | 'ai_write';
+export type CapabilityId =
+  'view_account' | 'view_balance' | 'view_orders' | 'view_menu' | 'view_events' | 'view_info' | 'ai_write';
 
 export type ToolClassification = 'READ' | 'WRITE' | 'FINANCIAL' | 'DESTRUCTIVE' | 'ADMIN' | 'PRIVACY_SENSITIVE';
 
@@ -574,6 +575,26 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     requiredRoles: ['pac_cordinator', 'lunch_cordinator'],
     mutates: true,
     requiresConfirmation: true,
+  },
+
+  // --- Family benefits info (#5448) ---
+  // Read-only static canada.ca content for CA callers; no backend route,
+  // no personal data, no eligibility verdicts.
+  list_family_benefits_info: {
+    capability: 'view_info',
+    requiresEntitlement: false,
+    classifications: ['READ'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  get_family_benefit_info: {
+    capability: 'view_info',
+    requiresEntitlement: false,
+    classifications: ['READ'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
   },
 };
 
