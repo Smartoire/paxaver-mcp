@@ -1470,15 +1470,7 @@
                 "description": "Whether registration is closed"
               }
             },
-            "required": [
-              "id",
-              "name",
-              "eventDate",
-              "startsAt",
-              "endsAt",
-              "location",
-              "isClosed"
-            ]
+            "required": ["id", "name", "eventDate", "startsAt", "endsAt", "location", "isClosed"]
           },
           "description": "Upcoming events matching the date range"
         }
@@ -1613,17 +1605,7 @@
                 "description": "Shift status (open, filled, closed)"
               }
             },
-            "required": [
-              "id",
-              "title",
-              "description",
-              "shiftDate",
-              "startTime",
-              "endTime",
-              "slots",
-              "filled",
-              "status"
-            ]
+            "required": ["id", "title", "description", "shiftDate", "startTime", "endTime", "slots", "filled", "status"]
           },
           "description": "Volunteer shifts attached to the event; cancelled shifts are excluded"
         },
@@ -1743,15 +1725,7 @@
                 "description": "ISO timestamp the ticket was checked in; null until then"
               }
             },
-            "required": [
-              "id",
-              "eventId",
-              "firstName",
-              "lastName",
-              "quantity",
-              "status",
-              "checkedInAt"
-            ]
+            "required": ["id", "eventId", "firstName", "lastName", "quantity", "status", "checkedInAt"]
           },
           "description": "Attendee tickets for the event, newest first"
         },
@@ -2422,16 +2396,7 @@
           "description": "Shift status ('open')"
         }
       },
-      "required": [
-        "id",
-        "schoolSlug",
-        "title",
-        "shiftDate",
-        "startTime",
-        "endTime",
-        "slots",
-        "status"
-      ]
+      "required": ["id", "schoolSlug", "title", "shiftDate", "startTime", "endTime", "slots", "status"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -2846,15 +2811,7 @@
                 "description": "When the pledge was last changed"
               }
             },
-            "required": [
-              "id",
-              "itemId",
-              "quantity",
-              "note",
-              "status",
-              "createdAt",
-              "updatedAt"
-            ]
+            "required": ["id", "itemId", "quantity", "note", "status", "createdAt", "updatedAt"]
           },
           "description": "Caller's own active pledges on this event"
         }
@@ -2996,16 +2953,7 @@
                       "description": "When the pledge was last changed"
                     }
                   },
-                  "required": [
-                    "id",
-                    "itemId",
-                    "quantity",
-                    "note",
-                    "status",
-                    "pledgerName",
-                    "createdAt",
-                    "updatedAt"
-                  ]
+                  "required": ["id", "itemId", "quantity", "note", "status", "pledgerName", "createdAt", "updatedAt"]
                 },
                 "description": "Active pledges on this item"
               }
@@ -3724,14 +3672,7 @@
                           "description": "Entrant name per the caller's access - null when masked"
                         }
                       },
-                      "required": [
-                        "id",
-                        "studentId",
-                        "teamId",
-                        "bibNumber",
-                        "isGuest",
-                        "displayName"
-                      ],
+                      "required": ["id", "studentId", "teamId", "bibNumber", "isGuest", "displayName"],
                       "description": "The entrant; null for team-level results"
                     },
                     "team": {
@@ -3749,27 +3690,12 @@
                       "description": "Team the result belongs to; null for participant-only results"
                     }
                   },
-                  "required": [
-                    "id",
-                    "place",
-                    "scoreValue",
-                    "points",
-                    "participant",
-                    "team"
-                  ]
+                  "required": ["id", "place", "scoreValue", "points", "participant", "team"]
                 },
                 "description": "Results recorded for this activity"
               }
             },
-            "required": [
-              "id",
-              "name",
-              "type",
-              "scoring",
-              "startsAt",
-              "venue",
-              "results"
-            ]
+            "required": ["id", "name", "type", "scoring", "startsAt", "venue", "results"]
           },
           "description": "Activities in the meet, each with its recorded results"
         }
@@ -3948,14 +3874,7 @@
           "description": "Stripe Checkout URL for a card payment - present it to the user to complete payment; absent for wallet and free registrations"
         }
       },
-      "required": [
-        "id",
-        "programId",
-        "status",
-        "amountCents",
-        "paymentStatus",
-        "paymentMethod"
-      ]
+      "required": ["id", "programId", "status", "amountCents", "paymentStatus", "paymentMethod"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -4231,16 +4150,7 @@
                 "description": "Campaign end date, YYYY-MM-DD"
               }
             },
-            "required": [
-              "id",
-              "name",
-              "description",
-              "goalCents",
-              "raisedCents",
-              "percent",
-              "startDate",
-              "endDate"
-            ]
+            "required": ["id", "name", "description", "goalCents", "raisedCents", "percent", "startDate", "endDate"]
           },
           "description": "Active fundraising campaigns at the school, newest first"
         }
@@ -4678,12 +4588,7 @@
         },
         "audience": {
           "type": "string",
-          "enum": [
-            "all_families",
-            "grade_division",
-            "event_registrants",
-            "volunteers"
-          ],
+          "enum": ["all_families", "grade_division", "event_registrants", "volunteers"],
           "description": "Who receives it"
         },
         "grade_or_division": {
@@ -4852,15 +4757,7 @@
                 "description": "Ingredient list, as accepted by create_restaurant_menu_item"
               }
             },
-            "required": [
-              "id",
-              "name",
-              "description",
-              "costCents",
-              "isActive",
-              "calories",
-              "ingredients"
-            ]
+            "required": ["id", "name", "description", "costCents", "isActive", "calories", "ingredients"]
           },
           "description": "Full catalog items, including inactive and unavailable"
         }
@@ -5464,15 +5361,7 @@
                 "description": "True when lastVerified is more than about 6 months old - tell the user to check the source page"
               }
             },
-            "required": [
-              "id",
-              "title",
-              "summary",
-              "keyDates",
-              "sourceUrl",
-              "lastVerified",
-              "stale"
-            ]
+            "required": ["id", "title", "summary", "keyDates", "sourceUrl", "lastVerified", "stale"]
           },
           "description": "The benefit info items available in the requested locale"
         }
@@ -5557,15 +5446,7 @@
               "description": "True when lastVerified is more than about 6 months old - tell the user to check the source page"
             }
           },
-          "required": [
-            "id",
-            "title",
-            "summary",
-            "keyDates",
-            "sourceUrl",
-            "lastVerified",
-            "stale"
-          ],
+          "required": ["id", "title", "summary", "keyDates", "sourceUrl", "lastVerified", "stale"],
           "description": "The requested item, or null when the id is unknown or the account is outside Canada"
         }
       },
@@ -5927,15 +5808,7 @@
                 "description": "True when asOf is more than about 6 months old - tell the user to check the source page"
               }
             },
-            "required": [
-              "id",
-              "heading",
-              "summary",
-              "provinces",
-              "sourceUrl",
-              "asOf",
-              "stale"
-            ]
+            "required": ["id", "heading", "summary", "provinces", "sourceUrl", "asOf", "stale"]
           },
           "description": "Program info items matching the filters; empty when none apply"
         }
@@ -6034,18 +5907,7 @@
           "description": "True when asOf is more than about 6 months old"
         }
       },
-      "required": [
-        "locale",
-        "topic",
-        "country",
-        "siteUrl",
-        "heading",
-        "summary",
-        "steps",
-        "sourceUrl",
-        "asOf",
-        "stale"
-      ]
+      "required": ["locale", "topic", "country", "siteUrl", "heading", "summary", "steps", "sourceUrl", "asOf", "stale"]
     },
     "annotations": {
       "readOnlyHint": true,
