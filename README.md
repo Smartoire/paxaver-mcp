@@ -77,7 +77,11 @@ send auth headers; `tools/call` and other authenticated behavior is covered
 by the repository's unit and API tests.
 
 Tool calls and prompts require an active Paxaver subscription (Parent AI or
-PAC AI); `sign_out` is the only exception. Role-gated school write tools
+PAC AI). Two read-only exceptions need no account at all: `sign_out`, and the
+five anonymous public tools (`find_school`, `school_profile`,
+`public_school_events`, `school_food_programs`, `how_to_join`), which also
+answer `initialize` and `tools/list` for callers without a token — those
+callers see only the public toolset. Role-gated school write tools
 additionally require the PAC AI `full` tool level; the role-gated staff read
 tools need only an active subscription.
 
@@ -117,7 +121,7 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) for the full development setup.
 
 ## Tools
 
-The server exposes 66 tools grouped into categories. Visibility in
+The server exposes 71 tools grouped into categories. Visibility in
 `tools/list` is filtered by the caller's roles and granted scopes (see
 [Scopes](#scopes)); every call is re-authorized before dispatch, and the backend
 re-checks data-level access (defense-in-depth).
@@ -135,6 +139,7 @@ re-checks data-level access (defense-in-depth).
 | Restaurant / menu admin  | `list_school_restaurants`, `create_school_restaurant`, `list_restaurant_menu_items`, `create_restaurant_menu_item`, `update_restaurant_menu_item`, `archive_restaurant_menu_item`, `schedule_lunch_menu_item`                                                                                                                                                                                                                 |
 | Reports                  | `get_reconciliation_summary`, `get_sales_stats`, `get_meal_counts`                                                                                                                                                                                                                                                                                                                                                            |
 | Family benefits (Canada) | `list_family_benefits_info`, `get_family_benefit_info`                                                                                                                                                                                                                                                                                                                                                                        |
+| Public directory         | `find_school`, `school_profile`, `public_school_events`, `school_food_programs`, `how_to_join`                                                                                                                                                                                                                                                                                                                                |
 
 ### Scopes
 
@@ -172,6 +177,13 @@ The family benefits info tools (`list_family_benefits_info`,
 `get_family_benefit_info`) have no backend route either, but they serve
 static canada.ca content held in the MCP server itself: they need no scope,
 answer Canada-region accounts only, and return an empty result elsewhere.
+
+The public directory tools (`find_school`, `school_profile`,
+`public_school_events`) proxy the backend's opt-in public school directory —
+they never return a school that has not opted in. `school_food_programs` and
+`how_to_join` serve curated static content held in the MCP server. All five
+need no token, no subscription and no scope, are rate-limited per IP, and are
+the only tools an unauthenticated caller sees.
 
 ### Retrying writes
 

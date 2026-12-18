@@ -16,6 +16,7 @@ import app from '../src/index.js';
 import { request } from './request.js';
 import { ACTIVE_TOKEN, TEST_ENV, mockBackend, makeToken } from './jwt-auth.js';
 import { ALL_TOOLS } from '../src/schemas.js';
+import { PUBLIC_TOOLS } from '../src/lib/policies.js';
 
 interface AuthCall {
   url: string;
@@ -156,7 +157,7 @@ describe('sign_out', () => {
   it('is listed and callable without an active subscription', async () => {
     const list = await mcpPost('tools/list', {}, SIGNOUT_TOKEN);
     const json = (await list.json()) as { result?: { tools: { name: string }[] } };
-    expect(json.result?.tools.map((t) => t.name)).toEqual(['sign_out']);
+    expect(json.result?.tools.map((t) => t.name)).toEqual(['sign_out', ...PUBLIC_TOOLS]);
 
     const res = await callTool('sign_out');
     expect(res.status).toBe(200);

@@ -216,6 +216,12 @@ export const UNTRUSTED_FIELDS: Record<string, readonly string[]> = {
     'signups[].eventLocation',
     'signups[].notes',
   ],
+  // The anonymous public directory (#5450) returns school- and
+  // event-author-entered text: names, street addresses and event
+  // locations. Slugs, codes and URLs are not free text.
+  find_school: ['schools[].name'],
+  school_profile: ['name', 'address'],
+  public_school_events: ['events[].name', 'events[].location'],
 };
 
 // Invisible and control characters that can hide or reorder text:

@@ -3966,6 +3966,329 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
       title: 'Get Family Benefit Info',
     },
   },
+
+  // --- Public directory and info tools (#5450) ---
+  // Anonymous, read-only lookups over the opt-in public school directory
+  // and curated static content. They carry no personal data, need no
+  // account and no subscription, and are the only tools an unauthenticated
+  // caller sees in tools/list. A school appears only because its
+  // coordinators opted in to the public listing.
+  {
+    name: 'find_school',
+    title: 'Find School',
+    description:
+      'Read-only lookup with no side effects - safe to call repeatedly. Works without an account. Searches the public directory of schools whose coordinators opted in to be listed publicly - it never returns a school that has not opted in. Returns up to 30 matching schools with slug, name, city, province, country, district, category and grade range. Use the slug with school_profile or public_school_events.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        q: {
+          type: 'string',
+          minLength: 2,
+          maxLength: 100,
+          description: 'School name or city to search for (at least 2 characters)',
+        },
+        province: {
+          type: 'string',
+          minLength: 2,
+          maxLength: 5,
+          description: 'Optional province or state filter (for example AB, BC, ON)',
+        },
+        country: {
+          type: 'string',
+          enum: ['ca', 'us', 'mx'],
+          description: "Deployment country to search - 'ca' (default), 'us' or 'mx'",
+        },
+      },
+      required: ['q'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        schools: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              slug: { type: 'string', description: 'School slug - pass it to school_profile or public_school_events' },
+              name: { type: ['string', 'null'], description: 'School name' },
+              city: { type: ['string', 'null'], description: 'City' },
+              province: { type: ['string', 'null'], description: 'Province or state code' },
+              country: { type: ['string', 'null'], description: 'Country code' },
+              district: { type: ['string', 'null'], description: 'School district' },
+              school_category: { type: ['string', 'null'], description: 'School category' },
+              min_grade: { type: ['string', 'number', 'null'], description: 'Lowest grade served' },
+              max_grade: { type: ['string', 'number', 'null'], description: 'Highest grade served' },
+            },
+            required: ['slug'],
+          },
+          description: 'Matching opted-in schools, sorted by name; empty when none match',
+        },
+      },
+      required: ['schools'],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+      title: 'Find School',
+    },
+  },
+  {
+    name: 'school_profile',
+    title: 'School Profile',
+    description:
+      'Read-only lookup with no side effects - safe to call repeatedly. Works without an account. Returns the public profile of one school that opted in to the public directory: name, address, city, province, postal code, district, school category, timezone, website, logo and grade range. Slugs come from find_school. A school that has not opted in - or does not exist - returns NOT_FOUND.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slug: { type: 'string', minLength: 1, maxLength: 200, description: 'School slug from find_school' },
+        country: {
+          type: 'string',
+          enum: ['ca', 'us', 'mx'],
+          description: "Deployment country of the school - 'ca' (default), 'us' or 'mx'",
+        },
+      },
+      required: ['slug'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        slug: { type: 'string', description: 'School slug' },
+        name: { type: ['string', 'null'], description: 'School name' },
+        address: { type: ['string', 'null'], description: 'Street address' },
+        city: { type: ['string', 'null'], description: 'City' },
+        province: { type: ['string', 'null'], description: 'Province or state code' },
+        country: { type: ['string', 'null'], description: 'Country code' },
+        postal_code: { type: ['string', 'null'], description: 'Postal or ZIP code' },
+        district: { type: ['string', 'null'], description: 'School district' },
+        authority_id: { type: ['string', 'null'], description: 'School authority identifier' },
+        school_category: { type: ['string', 'null'], description: 'School category' },
+        timezone: { type: ['string', 'null'], description: 'School timezone' },
+        website_url: { type: ['string', 'null'], description: 'School website URL' },
+        logo_url: { type: ['string', 'null'], description: 'School logo URL' },
+        min_grade: { type: ['string', 'number', 'null'], description: 'Lowest grade served' },
+        max_grade: { type: ['string', 'number', 'null'], description: 'Highest grade served' },
+        is_active: { type: ['boolean', 'null'], description: 'Whether the school listing is active' },
+      },
+      required: ['slug'],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+      title: 'School Profile',
+    },
+  },
+  {
+    name: 'public_school_events',
+    title: 'Public School Events',
+    description:
+      'Read-only lookup with no side effects - safe to call repeatedly. Works without an account. Returns upcoming public events of one school that opted in to the public directory - only events the school marked public are listed. Filter by date range with start/end (YYYY-MM-DD) and cap the result with limit (1-100, default 100). Slugs come from find_school. A school that has not opted in returns NOT_FOUND.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slug: { type: 'string', minLength: 1, maxLength: 200, description: 'School slug from find_school' },
+        start: {
+          type: 'string',
+          pattern: '^\\d{4}-\\d{2}-\\d{2}$',
+          description: 'Optional first event date to include, YYYY-MM-DD',
+        },
+        end: {
+          type: 'string',
+          pattern: '^\\d{4}-\\d{2}-\\d{2}$',
+          description: 'Optional last event date to include, YYYY-MM-DD',
+        },
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 100,
+          description: 'Maximum number of events to return (default 100)',
+        },
+        country: {
+          type: 'string',
+          enum: ['ca', 'us', 'mx'],
+          description: "Deployment country of the school - 'ca' (default), 'us' or 'mx'",
+        },
+      },
+      required: ['slug'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        events: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: ['string', 'number', 'null'], description: 'Event id' },
+              name: { type: ['string', 'null'], description: 'Event name' },
+              eventDate: { type: ['string', 'null'], description: 'Event date, YYYY-MM-DD' },
+              startsAt: { type: ['string', 'null'], description: 'Start time' },
+              endsAt: { type: ['string', 'null'], description: 'End time' },
+              location: { type: ['string', 'null'], description: 'Event location' },
+              isClosed: { type: ['boolean', 'null'], description: 'Whether the event is closed to the public' },
+            },
+            required: ['id'],
+          },
+          description: 'Public events ordered by date then start time; empty when none match',
+        },
+      },
+      required: ['events'],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+      title: 'Public School Events',
+    },
+  },
+  {
+    name: 'school_food_programs',
+    title: 'School Food Programs',
+    description:
+      'Read-only lookup with no side effects - safe to call repeatedly. Works without an account. Returns curated, sourced notes on government school food and nutrition programs for families - currently the Alberta School Nutrition Program and the Alberta Nutrition Guidelines for Children and Youth. Filter by country and province; each item carries its official sourceUrl, the date it was verified (asOf) and a stale flag when the text is more than about 6 months old. Program facts are published in English and French; other locales get the English text. This tool gives general information only - it never asks for personal details and never decides eligibility; hand the user the source link for the official rules.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        country: {
+          type: 'string',
+          enum: ['ca', 'us', 'mx'],
+          description: "Country to look up - 'ca' (default), 'us' or 'mx'",
+        },
+        province: {
+          type: 'string',
+          minLength: 2,
+          maxLength: 5,
+          description: 'Optional province or state filter (for example AB, BC, ON)',
+        },
+        locale: {
+          type: 'string',
+          enum: ['en', 'fr', 'es', 'zh', 'ar', 'hi', 'pa', 'tl', 'ur'],
+          description:
+            "Language of the returned text - 'en' (default), 'fr', 'es', 'zh', 'ar', 'hi', 'pa', 'tl' or 'ur'",
+        },
+      },
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        locale: { type: 'string', description: 'Locale the item text was served in' },
+        items: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string', description: 'Stable item id' },
+              heading: { type: 'string', description: 'Program name' },
+              summary: { type: 'string', description: 'Short plain-language summary of the program' },
+              provinces: {
+                type: 'array',
+                items: { type: 'string' },
+                description: 'Province codes the program applies to',
+              },
+              sourceUrl: {
+                type: 'string',
+                description: 'Official page the facts were verified against - always hand this link to the user',
+              },
+              asOf: {
+                type: 'string',
+                description: 'ISO date (YYYY-MM-DD) the text was last verified against the source page',
+              },
+              stale: {
+                type: 'boolean',
+                description: 'True when asOf is more than about 6 months old - tell the user to check the source page',
+              },
+            },
+            required: ['id', 'heading', 'summary', 'provinces', 'sourceUrl', 'asOf', 'stale'],
+          },
+          description: 'Program info items matching the filters; empty when none apply',
+        },
+      },
+      required: ['locale', 'items'],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'School Food Programs',
+    },
+  },
+  {
+    name: 'how_to_join',
+    title: 'How to Join Paxaver',
+    description:
+      'Read-only lookup with no side effects - safe to call repeatedly. Works without an account. Returns a short step-by-step guide to joining Paxaver - as a parent (order lunch, manage students, events, programs, wallet) or as a PAC volunteer (help run the parent advisory council). Available in English, French, Spanish, Chinese, Arabic, Hindi, Punjabi, Tagalog and Urdu. Every guide links to the official Paxaver site for the region of the caller.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        locale: {
+          type: 'string',
+          enum: ['en', 'fr', 'es', 'zh', 'ar', 'hi', 'pa', 'tl', 'ur'],
+          description: "Language of the guide - 'en', 'fr', 'es', 'zh', 'ar', 'hi', 'pa', 'tl' or 'ur'",
+        },
+        topic: {
+          type: 'string',
+          enum: ['parent', 'pac'],
+          description: "Guide topic - 'parent' (default) for families or 'pac' for parent committee volunteers",
+        },
+        country: {
+          type: 'string',
+          enum: ['ca', 'us', 'mx'],
+          description: "Region of the Paxaver site the guide points to - 'ca' (default), 'us' or 'mx'",
+        },
+      },
+      required: ['locale'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        locale: { type: 'string', description: 'Locale the guide was served in' },
+        topic: { type: 'string', description: 'Guide topic that was served' },
+        country: { type: 'string', description: 'Region the guide points to' },
+        siteUrl: { type: 'string', description: 'Official Paxaver site for that region' },
+        heading: { type: 'string', description: 'Guide title' },
+        summary: { type: 'string', description: 'One-line summary of what joining Paxaver gives you' },
+        steps: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              heading: { type: 'string', description: 'Step title' },
+              text: { type: 'string', description: 'What to do in this step' },
+            },
+            required: ['heading', 'text'],
+          },
+          description: 'Ordered steps to join Paxaver',
+        },
+        sourceUrl: { type: 'string', description: 'Official Paxaver site the guide was verified against' },
+        asOf: {
+          type: 'string',
+          description: 'ISO date (YYYY-MM-DD) the guide text was last verified',
+        },
+        stale: {
+          type: 'boolean',
+          description: 'True when asOf is more than about 6 months old',
+        },
+      },
+      required: ['locale', 'topic', 'country', 'siteUrl', 'heading', 'summary', 'steps', 'sourceUrl', 'asOf', 'stale'],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'How to Join Paxaver',
+    },
+  },
 ];
 
 /**

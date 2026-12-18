@@ -61,6 +61,13 @@ export interface Env {
   REGISTER_RATE_LIMITER?: RateLimit;
   TOKEN_RATE_LIMITER?: RateLimit;
 
+  /**
+   * Per-client-IP limit on anonymous public tools/call (#5450): the only
+   * tools/call surface reachable without a token. Declared per environment
+   * in wrangler.jsonc; unset means no limit (local runs and tests).
+   */
+  PUBLIC_TOOL_RATE_LIMITER?: RateLimit;
+
   /** Git SHA injected by the deploy command (--var); exposed on /health. */
   COMMIT_SHA?: string;
 
