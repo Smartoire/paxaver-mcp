@@ -17,7 +17,7 @@ import {
   makeToken,
 } from './jwt-auth.js';
 import { ALL_TOOLS } from '../src/schemas.js';
-import { canSeeTool } from '../src/lib/policies.js';
+import { canSeeTool, PUBLIC_TOOLS } from '../src/lib/policies.js';
 import { toolErrorOf } from './tool-result.js';
 
 async function mcpPost(body: unknown, token?: string, mcpMethod?: string) {
@@ -94,7 +94,7 @@ describe('MCP protocol', () => {
     const json = (await res.json()) as unknown as { result: { tools: { name: string }[] } };
     const names = json.result.tools.map((t) => t.name);
     // TEST_TOKEN's context carries pac_cordinator -> full catalog.
-    expect(names.length).toBe(66);
+    expect(names.length).toBe(71);
     expect(names).toContain('get_my_context');
     expect(names).toContain('create_lunch_order_draft');
     expect(names).toContain('get_school_event');
@@ -142,14 +142,13 @@ describe('MCP protocol', () => {
     expect(res.status).toBe(401);
   });
 
-  it.each(['initialize', 'tools/list', 'ping'])(
-    'unauthenticated %s request returns 401 with OAuth challenge',
-    async (method) => {
-      const res = await mcpPost({ jsonrpc: '2.0', id: 7, method });
-      expect(res.status).toBe(401);
-      expect(res.headers.get('WWW-Authenticate')).toContain('resource_metadata');
-    },
-  );
+  // initialize and tools/list are anonymous public methods since #5450;
+  // ping and everything else still require a token.
+  it.each(['ping'])('unauthenticated %s request returns 401 with OAuth challenge', async (method) => {
+    const res = await mcpPost({ jsonrpc: '2.0', id: 7, method });
+    expect(res.status).toBe(401);
+    expect(res.headers.get('WWW-Authenticate')).toContain('resource_metadata');
+  });
 
   it('unauthenticated SSE connection returns 401 with OAuth challenge', async () => {
     const res = await request(app, 'https://mcp.paxaver.test/mcp', { method: 'GET' }, TEST_ENV);
@@ -194,10 +193,10 @@ describe('MCP protocol', () => {
     expect(toolErrorOf(json).message).not.toContain('https://');
   });
 
-  it('tools/list shows only the exempt sign_out for users without an active MCP subscription', async () => {
+  it('tools/list shows only the exempt sign_out and the public tools for users without an active MCP subscription', async () => {
     const res = await mcpPost({ jsonrpc: '2.0', id: 9, method: 'tools/list' }, TEST_TOKEN);
     const json = (await res.json()) as unknown as { result: { tools: { name: string }[] } };
-    expect(json.result.tools.map((t) => t.name)).toEqual(['sign_out']);
+    expect(json.result.tools.map((t) => t.name)).toEqual(['sign_out', ...PUBLIC_TOOLS]);
   });
 
   it('resources/list is blocked for users without an active MCP subscription', async () => {

@@ -14,11 +14,11 @@ import {
 } from '../src/lib/policies.js';
 
 describe('Authorization policy', () => {
-  it('canonical catalog exposes exactly 66 tools, 36 parent-visible', () => {
-    expect(ALL_TOOLS.length).toBe(66);
+  it('canonical catalog exposes exactly 71 tools, 41 parent-visible', () => {
+    expect(ALL_TOOLS.length).toBe(71);
     const parent = { isPlatformAdmin: false, permissions: [] };
     const parentVisible = ALL_TOOLS.filter((t) => canSeeTool(t.name, parent));
-    expect(parentVisible.length).toBe(36);
+    expect(parentVisible.length).toBe(41);
   });
 
   it('calendar and notification reads are own-data only: never visible or callable by a child', () => {

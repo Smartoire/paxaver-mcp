@@ -20,6 +20,9 @@ import { alexaSkill } from './alexa/skill.js';
 import { oauthAuthorize } from './oauth/authorize.js';
 import { oauthToken, oauthRevoke } from './oauth/token.js';
 import { oauthRegister } from './oauth/register.js';
+import { PUBLIC_TOOLS, resolveToolName } from './lib/policies.js';
+import { overRateLimit } from './lib/oauth-relay.js';
+import { mcpError } from './lib/errors.js';
 
 const ROBOTS_TXT = `User-agent: *
 Allow: /mcp
@@ -92,14 +95,26 @@ function anonymousDiscoveryEnabled(env: Env): boolean {
   return env.ANONYMOUS_DISCOVERY === '1' && env.ENVIRONMENT === 'development';
 }
 
+// Methods every unauthenticated caller may use in every environment
+// (#5450): protocol handshake plus the filtered public tools/list. They
+// return public metadata only, never user data.
+const PUBLIC_METHODS = new Set(['initialize', 'notifications/initialized', 'tools/list']);
+
 /**
  * Returns 'public' for server/discover (always unauthenticated, also as a
  * batch of only server/discover messages), 'anonymous' for a discovery method
- * allowed by anonymousDiscoveryEnabled(), else null. Auth is skipped for
- * 'public' even when the Authorization header is present but stale, so
- * connectors polling public metadata with an expired token are not 401'd.
+ * allowed by anonymousDiscoveryEnabled(), 'public-method' for the always-on
+ * public methods, 'public-tool' for a single tools/call naming a PUBLIC_TOOLS
+ * entry, else null. Auth is skipped for 'public' and 'public-tool' even when
+ * the Authorization header is present but stale, so connectors polling public
+ * metadata or directory data with an expired token are not 401'd; the
+ * 'anonymous'/'public-method' kinds skip auth only without a token, so a
+ * signed-in caller keeps the per-user tool list.
  */
-function publicDiscoveryKind(parsed: ParsedBody, env: Env): 'public' | 'anonymous' | null {
+function publicDiscoveryKind(
+  parsed: ParsedBody,
+  env: Env,
+): 'public' | 'anonymous' | 'public-method' | 'public-tool' | null {
   const body = parsed?.value;
   if (Array.isArray(body)) {
     const allDiscover =
@@ -112,6 +127,12 @@ function publicDiscoveryKind(parsed: ParsedBody, env: Env): 'public' | 'anonymou
   if (typeof method === 'string' && ANONYMOUS_DISCOVERY_METHODS.has(method) && anonymousDiscoveryEnabled(env)) {
     return 'anonymous';
   }
+  if (method === 'tools/call') {
+    const name = (body as { params?: { name?: unknown } }).params?.name;
+    if (typeof name === 'string' && PUBLIC_TOOLS.has(resolveToolName(name))) return 'public-tool';
+    return null;
+  }
+  if (typeof method === 'string' && PUBLIC_METHODS.has(method)) return 'public-method';
   return null;
 }
 
@@ -230,13 +251,26 @@ async function mcpFetch(request: Request, env: Env, _executionCtx?: unknown): Pr
       response = await alexaSkill(request, env);
     } else if (url.pathname === '/mcp') {
       // Anonymous discovery applies only without a token, so a request with
-      // a token still authenticates and gets the per-user tool list.
+      // a token still authenticates and gets the per-user tool list. The
+      // public methods and the public toolset (#5450) work the same way:
+      // without a token they answer the public surface; with a token the
+      // request authenticates normally. 'public-tool' calls skip auth like
+      // 'public' — the dispatcher reads no caller context — and are the
+      // only anonymous surface subject to the per-IP limiter.
       const parsed = await parseBody(request);
       const discovery = publicDiscoveryKind(parsed, env);
-      const anonymous = discovery === 'anonymous' && !request.headers.get('Authorization');
-      if (anonymous) ctx.var.anonymousDiscovery = true;
-      const authResult = discovery === 'public' || anonymous ? null : await mcpAuth(request, ctx);
-      response = authResult ?? (await transportApp.fetch(request, { env, var: ctx.var as AppVariables }, parsed));
+      const hasAuth = Boolean(request.headers.get('Authorization'));
+      const anonymous = (discovery === 'anonymous' || discovery === 'public-method') && !hasAuth;
+      if (discovery === 'anonymous' && !hasAuth) ctx.var.anonymousDiscovery = true;
+      if (discovery === 'public-tool' && (await overRateLimit(env.PUBLIC_TOOL_RATE_LIMITER, request))) {
+        response = Response.json(mcpError(null, -32004, 'Too many requests. Please wait and try again.'), {
+          status: 429,
+        });
+      } else {
+        const authResult =
+          discovery === 'public' || discovery === 'public-tool' || anonymous ? null : await mcpAuth(request, ctx);
+        response = authResult ?? (await transportApp.fetch(request, { env, var: ctx.var as AppVariables }, parsed));
+      }
     } else {
       response = Response.json({ error: 'Not found' }, { status: 404 });
     }

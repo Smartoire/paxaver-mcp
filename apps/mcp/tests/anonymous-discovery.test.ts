@@ -76,26 +76,61 @@ describe('anonymous discovery enabled (development)', () => {
 
   it('a request with a token still authenticates (subscription gate applies)', async () => {
     // user-1 has no subscription: the gate limits tools/list to the
-    // subscription-exempt sign_out instead of the anonymous full catalog.
+    // subscription-exempt sign_out plus the anonymous public toolset
+    // (#5450) instead of the anonymous full catalog.
     const res = await mcpPost({ jsonrpc: '2.0', id: 7, method: 'tools/list' }, DEV_ANON_ENV, TEST_TOKEN);
     const json = (await res.json()) as { result: { tools: { name: string }[] } };
-    expect(json.result.tools.map((t) => t.name)).toEqual(['sign_out']);
+    expect(json.result.tools.map((t) => t.name)).toEqual([
+      'sign_out',
+      'find_school',
+      'school_profile',
+      'public_school_events',
+      'school_food_programs',
+      'how_to_join',
+    ]);
   });
 });
 
-describe('anonymous discovery disabled', () => {
+describe('public methods without a token (#5450)', () => {
   const envs: [string, Record<string, unknown>][] = [
     ['development without the flag', TEST_ENV],
     ['development with ANONYMOUS_DISCOVERY=true', { ...TEST_ENV, ANONYMOUS_DISCOVERY: 'true' }],
     ['staging with the flag', { ...TEST_ENV, ENVIRONMENT: 'staging', ANONYMOUS_DISCOVERY: '1' }],
     ['production with the flag', { ...TEST_ENV, ENVIRONMENT: 'production', ANONYMOUS_DISCOVERY: '1' }],
+    ['production without the flag', { ...TEST_ENV, ENVIRONMENT: 'production' }],
   ];
 
   for (const [label, env] of envs) {
-    it.each(['initialize', 'notifications/initialized', 'tools/list', 'prompts/list', 'resources/list', 'tools/call'])(
+    it(`${label}: initialize returns 200`, async () => {
+      const res = await mcpPost({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }, env);
+      expect(res.status).toBe(200);
+    });
+
+    it(`${label}: notifications/initialized returns 200`, async () => {
+      const res = await mcpPost({ jsonrpc: '2.0', method: 'notifications/initialized' }, env);
+      expect(res.status).toBe(200);
+    });
+
+    it(`${label}: tools/list returns exactly the five public tools`, async () => {
+      const res = await mcpPost({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, env);
+      expect(res.status).toBe(200);
+      const json = (await res.json()) as { result: { tools: { name: string }[] } };
+      expect(json.result.tools.map((t) => t.name)).toEqual([
+        'find_school',
+        'school_profile',
+        'public_school_events',
+        'school_food_programs',
+        'how_to_join',
+      ]);
+    });
+
+    it.each(['prompts/list', 'resources/list', 'ping', 'tools/call', 'resources/read', 'prompts/get'])(
       `${label}: %s without a token returns 401`,
       async (method) => {
-        const res = await mcpPost({ jsonrpc: '2.0', id: 1, method }, env);
+        const res = await mcpPost(
+          { jsonrpc: '2.0', id: 3, method, params: { name: 'get_my_wallet_balance', arguments: {} } },
+          env,
+        );
         expect(res.status).toBe(401);
       },
     );

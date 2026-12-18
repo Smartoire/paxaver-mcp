@@ -596,6 +596,52 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     mutates: false,
     requiresConfirmation: false,
   },
+
+  // --- Public directory and info tools (#5450) ---
+  // Anonymous, read-only lookups over the opt-in public school directory
+  // and curated static content. No account, subscription, role or scope is
+  // required; the allowlist in PUBLIC_TOOLS is what lets them through
+  // without a token.
+  find_school: {
+    capability: 'view_info',
+    requiresEntitlement: false,
+    classifications: ['READ'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  school_profile: {
+    capability: 'view_info',
+    requiresEntitlement: false,
+    classifications: ['READ'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  public_school_events: {
+    capability: 'view_info',
+    requiresEntitlement: false,
+    classifications: ['READ'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  school_food_programs: {
+    capability: 'view_info',
+    requiresEntitlement: false,
+    classifications: ['READ'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  how_to_join: {
+    capability: 'view_info',
+    requiresEntitlement: false,
+    classifications: ['READ'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
 };
 
 /**
@@ -649,6 +695,23 @@ export function resolveToolName(name: string): string {
  * its own must always reach it.
  */
 export const SUBSCRIPTION_EXEMPT_TOOLS: ReadonlySet<string> = new Set(['sign_out']);
+
+/**
+ * The anonymous public toolset (#5450): read-only directory and info
+ * lookups that need no token, no subscription and no role. index.ts lets
+ * a single tools/call for one of these through without authentication in
+ * every environment; json-rpc.ts filters tools/list and initialize to
+ * this set for unauthenticated callers; the dispatcher in tools/public.ts
+ * serves them without user context. Every name here must have a
+ * TOOL_POLICIES entry and must never read or write user data.
+ */
+export const PUBLIC_TOOLS: ReadonlySet<string> = new Set([
+  'find_school',
+  'school_profile',
+  'public_school_events',
+  'school_food_programs',
+  'how_to_join',
+]);
 
 /**
  * The complete surface a child assistant credential may see and call

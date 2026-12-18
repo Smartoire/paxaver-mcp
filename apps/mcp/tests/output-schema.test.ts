@@ -492,6 +492,63 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
       ],
     },
   ],
+  // Anonymous public school directory (#5450): the adapter unwraps the
+  // { success, data } envelope, so fixtures carry the inner `data` shapes.
+  [
+    /^\/api\/public\/schools\/search$/,
+    {
+      schools: [
+        {
+          slug: 'fixture-school',
+          name: 'Fixture School',
+          city: 'Testville',
+          province: 'ab',
+          country: 'ca',
+          district: 'Fixture District',
+          school_category: 'public',
+          min_grade: 'K',
+          max_grade: '12',
+        },
+      ],
+    },
+  ],
+  [
+    /^\/api\/public\/schools\/[^/]+\/events$/,
+    {
+      events: [
+        {
+          id: 'evt-1',
+          name: 'Fixture event',
+          eventDate: '2026-11-20',
+          startsAt: '18:30',
+          endsAt: '20:00',
+          location: 'Gymnasium',
+          isClosed: 0,
+        },
+      ],
+    },
+  ],
+  [
+    /^\/api\/public\/schools\/[^/]+$/,
+    {
+      slug: 'fixture-school',
+      name: 'Fixture School',
+      address: '1 Fixture Road',
+      city: 'Testville',
+      province: 'ab',
+      country: 'ca',
+      postal_code: 'T2P 1A1',
+      district: 'Fixture District',
+      authority_id: 'CBE',
+      school_category: 'public',
+      timezone: 'America/Edmonton',
+      website_url: 'https://example.edu',
+      logo_url: null,
+      min_grade: 'K',
+      max_grade: '12',
+      is_active: 1,
+    },
+  ],
 ];
 
 // GET /api/confirmations/:id answers the caller's own confirmation status

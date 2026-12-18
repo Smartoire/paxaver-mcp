@@ -27,7 +27,19 @@ const outPath = join(root, 'apps', 'mcp', 'src', 'lib', 'tool-scopes.generated.t
 
 // Tools with no backend spec. sign_out talks to the regional auth server, so
 // no backend route gates it; it stays visible so a client can always sign out.
-const NO_BACKEND_ROUTE = new Set(['sign_out', 'list_family_benefits_info', 'get_family_benefit_info']);
+// The public tools (#5450) reach the opt-in directory routes without a user
+// token through tools/public.ts, not through TOOL_SPECS — no OAuth scope can
+// or should gate them.
+const NO_BACKEND_ROUTE = new Set([
+  'sign_out',
+  'list_family_benefits_info',
+  'get_family_benefit_info',
+  'find_school',
+  'school_profile',
+  'public_school_events',
+  'school_food_programs',
+  'how_to_join',
+]);
 
 // Routes that debit the caller's wallet. The backend's handlers check
 // wallet:pay on these (#5077 decision: debiting routes need wallet:pay, refunds

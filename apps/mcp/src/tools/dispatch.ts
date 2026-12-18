@@ -47,7 +47,7 @@ import {
 } from './elicitation.js';
 import type { ElicitationContext, PendingBackendConfirmation } from './elicitation.js';
 
-function toolResult(id: RpcId, name: string, data: unknown): Response {
+export function toolResult(id: RpcId, name: string, data: unknown): Response {
   // Free-text fields another user wrote get invisible/bidi characters
   // stripped and are named under _meta so the client knows to treat
   // them as data, not instructions (#5379).
@@ -68,7 +68,7 @@ function toolError(id: RpcId, code: number, message: string): Response {
 }
 
 /** A failed tool call reported as a tool result (`isError: true`), not a protocol error. */
-function toolFailure(id: RpcId, error: PublicToolError): Response {
+export function toolFailure(id: RpcId, error: PublicToolError): Response {
   return Response.json(toolErrorResult(id, error));
 }
 

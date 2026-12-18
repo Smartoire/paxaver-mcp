@@ -177,7 +177,11 @@ describe('tool → backend contract', () => {
     for (const tool of ALL_TOOLS) {
       const annotations = tool.annotations ?? {};
       expect(typeof annotations.readOnlyHint, `${tool.name} readOnlyHint`).toBe('boolean');
-      expect(annotations.openWorldHint, `${tool.name} openWorldHint`).toBe(false);
+      // The three anonymous directory tools (#5450) read the open public
+      // school directory; every other tool stays closed-world.
+      expect(annotations.openWorldHint, `${tool.name} openWorldHint`).toBe(
+        ['find_school', 'school_profile', 'public_school_events'].includes(tool.name),
+      );
       if (annotations.readOnlyHint) {
         expect(annotations.destructiveHint, `${tool.name} destructiveHint`).toBe(false);
         expect(annotations.idempotentHint, `${tool.name} idempotentHint`).toBe(true);
@@ -255,6 +259,11 @@ describe('tool → backend contract', () => {
       schedule_lunch_menu_item: false,
       list_family_benefits_info: true,
       get_family_benefit_info: true,
+      find_school: true,
+      school_profile: true,
+      public_school_events: true,
+      school_food_programs: true,
+      how_to_join: true,
     };
     expect(Object.fromEntries(ALL_TOOLS.map((tool) => [tool.name, tool.annotations?.idempotentHint]))).toEqual(
       expected,
