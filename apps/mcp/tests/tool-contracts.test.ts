@@ -257,6 +257,8 @@ describe('tool → backend contract', () => {
       update_restaurant_menu_item: true,
       archive_restaurant_menu_item: true,
       schedule_lunch_menu_item: false,
+      copy_menu_month: true,
+      schedule_menu_pattern: true,
       list_family_benefits_info: true,
       get_family_benefit_info: true,
       find_school: true,

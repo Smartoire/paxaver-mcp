@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Two school menu-setup admin tools for PAC/lunch coordinators:
+  `copy_menu_month` copies a month of the daily menu onto the same
+  weekdays of another month (skipping closed days and dates past the
+  ordering horizon), and `schedule_menu_pattern` applies a recurring
+  daily/weekly/biweekly menu pattern. Publishing the menu stays in the
+  Paxaver app (#5112).
 - Family benefits info tools (#5448): `list_family_benefits_info` and
   `get_family_benefit_info` serve read-only, versioned notes on federal
   Canadian benefits for families with school-age children (the Canada

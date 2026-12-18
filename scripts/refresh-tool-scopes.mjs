@@ -41,6 +41,16 @@ const NO_BACKEND_ROUTE = new Set([
   'how_to_join',
 ]);
 
+// Tools whose handler is custom code, not a TOOL_SPECS entry, so their backend
+// routes are listed here. copy_menu_month (apps/mcp/src/tools/menu-setup.ts)
+// reads the menu calendar and then clones each day.
+const CUSTOM_TOOL_ROUTES = {
+  copy_menu_month: [
+    ['GET', '/api/schools/:slug/menu/daily/calendar'],
+    ['POST', '/api/menu/daily/clone'],
+  ],
+};
+
 // Routes that debit the caller's wallet. The backend's handlers check
 // wallet:pay on these (#5077 decision: debiting routes need wallet:pay, refunds
 // do not). A tool that can reach one of them also requires wallet:pay here,
@@ -198,23 +208,30 @@ function main() {
   const required = {};
 
   const unpublished = [];
-  for (const spec of specs) {
+  const calls = [
+    ...specs.flatMap((spec) => spec.paths.map((path) => [spec.name, spec.method, path])),
+    ...Object.entries(CUSTOM_TOOL_ROUTES).flatMap(([name, routes]) =>
+      routes.map(([method, path]) => [name, method, path]),
+    ),
+  ];
+  const names = [...new Set(calls.map(([name]) => name))];
+  for (const name of names) {
     const scopes = new Set();
     let published = true;
-    for (const path of spec.paths) {
-      const scope = scopeFor(spec.method, path, table);
+    for (const [tool, method, path] of calls.filter(([n]) => n === name)) {
+      const scope = scopeFor(method, path, table);
       if (scope === null) {
         published = false;
-        unpublished.push(`${spec.name} (${spec.method} ${path})`);
+        unpublished.push(`${tool} (${method} ${path})`);
         continue;
       }
       scopes.add(scope);
-      if (DEBIT_ROUTES.some(([m, re]) => m === spec.method && re.test(path.replace(/:[A-Za-z_0-9]+/g, 'x')))) {
+      if (DEBIT_ROUTES.some(([m, re]) => m === method && re.test(path.replace(/:[A-Za-z_0-9]+/g, 'x')))) {
         scopes.add('wallet:pay');
       }
     }
     // null: no published route. The MCP gate does not decide; the backend refuses.
-    required[spec.name] = published ? [...scopes].sort() : null;
+    required[name] = published ? [...scopes].sort() : null;
   }
   for (const name of NO_BACKEND_ROUTE) required[name] = [];
   for (const entry of unpublished) console.warn(`no backend route; the backend refuses tools tokens: ${entry}`);
