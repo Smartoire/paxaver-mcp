@@ -7,8 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.15] — 2026-12-18
+
 ### Added
 
+- Anonymous public toolset (#5450): five read-only tools — `find_school`,
+  `school_profile`, `public_school_events`, `school_food_programs` and
+  `how_to_join` — answer `initialize` and `tools/list` for callers without
+  a token and need no subscription. The first three proxy the backend's
+  opt-in public school directory and never return a school that has not
+  opted in; the last two serve curated static content held in the server.
+- Public agent integration guide (`INTEGRATION.md`, #5376) and Cursor
+  Marketplace plugin metadata (#5173).
+- `scripts/conformance.sh` runs the official MCP conformance suite against
+  a local `wrangler dev` instance (#5374).
 - Two school menu-setup admin tools for PAC/lunch coordinators:
   `copy_menu_month` copies a month of the daily menu onto the same
   weekdays of another month (skipping closed days and dates past the
@@ -92,15 +104,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   canonical arguments and a 10-minute window, so a model retry of the same
   write gets the same key. A new optional `request_id` argument on every
   write tool names one operation explicitly. The server does not forward it.
-
-### Changed
-
+- Tool errors now return a normal tool result with `isError: true` and a
+  stable machine-readable `structuredContent.error` (`code`, `message`,
+  `retryable`) instead of ambiguous success or transport-level failures.
+  Sign-in rejections stay JSON-RPC errors, and repeated writes are
+  re-read before a conflict is reported so an already-applied change
+  returns `outcome: "already_done"` (#5073).
+- Each tool call emits one structured log line with a correlation id
+  (#5093). Public claims in the README, skills, server instructions and
+  tool annotations now match the reachable tools (#5074).
 - Elicitation state is now signed with `INTERNAL_SERVICE_SECRET` only. The
   previous fallback to the caller's token is removed; a server without the
   secret fails closed instead of issuing unverifiable states (#5086).
 
 ### Fixed
 
+- `get_meal_counts` reads the backend meal-counts export and wraps the row
+  array under `items` with the reported `date`, matching its declared
+  output schema (#5111).
 - The backend-confirmation relay now sends a deterministic
   `Idempotency-Key` (`mcp-confirm-<id>` / `mcp-cancel-<id>`) on the confirm
   and cancel calls, as the backend requires on every non-GET tool-token
