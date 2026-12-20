@@ -709,6 +709,92 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     mutates: false,
     requiresConfirmation: false,
   },
+  // Club writes (#5538): staff writes need pac_cordinator on the club and
+  // the PAC AI 'full' tool level like every ai_write tool. Registration,
+  // payment, race, aid-code, waiver and message writes stay refused
+  // server-side and get no tools. rsvp_club_fixture is the member-facing
+  // exception: a guardian or the member themself answers, staff may
+  // record for a rostered member.
+  create_club_season: {
+    capability: 'ai_write',
+    requiresEntitlement: true,
+    classifications: ['WRITE', 'ADMIN'],
+    requiredRoles: ['pac_cordinator'],
+    mutates: true,
+    requiresConfirmation: true,
+  },
+  update_club_season: {
+    capability: 'ai_write',
+    requiresEntitlement: true,
+    classifications: ['WRITE', 'ADMIN'],
+    requiredRoles: ['pac_cordinator'],
+    mutates: true,
+    requiresConfirmation: true,
+  },
+  create_club_team: {
+    capability: 'ai_write',
+    requiresEntitlement: true,
+    classifications: ['WRITE', 'ADMIN'],
+    requiredRoles: ['pac_cordinator'],
+    mutates: true,
+    requiresConfirmation: true,
+  },
+  update_club_team: {
+    capability: 'ai_write',
+    requiresEntitlement: true,
+    classifications: ['WRITE', 'ADMIN'],
+    requiredRoles: ['pac_cordinator'],
+    mutates: true,
+    requiresConfirmation: true,
+  },
+  delete_club_team: {
+    capability: 'ai_write',
+    requiresEntitlement: true,
+    classifications: ['DESTRUCTIVE', 'WRITE', 'ADMIN'],
+    requiredRoles: ['pac_cordinator'],
+    mutates: true,
+    requiresConfirmation: true,
+  },
+  set_club_team_staff: {
+    capability: 'ai_write',
+    requiresEntitlement: true,
+    classifications: ['WRITE', 'ADMIN'],
+    requiredRoles: ['pac_cordinator'],
+    mutates: true,
+    requiresConfirmation: true,
+  },
+  set_club_team_roster: {
+    capability: 'ai_write',
+    requiresEntitlement: true,
+    classifications: ['WRITE', 'ADMIN'],
+    requiredRoles: ['pac_cordinator'],
+    mutates: true,
+    requiresConfirmation: true,
+  },
+  create_club_fixture: {
+    capability: 'ai_write',
+    requiresEntitlement: true,
+    classifications: ['WRITE', 'ADMIN'],
+    requiredRoles: ['pac_cordinator'],
+    mutates: true,
+    requiresConfirmation: true,
+  },
+  update_club_fixture: {
+    capability: 'ai_write',
+    requiresEntitlement: true,
+    classifications: ['WRITE', 'ADMIN'],
+    requiredRoles: ['pac_cordinator'],
+    mutates: true,
+    requiresConfirmation: true,
+  },
+  rsvp_club_fixture: {
+    capability: 'ai_write',
+    requiresEntitlement: true,
+    classifications: ['WRITE'],
+    requiredRoles: [],
+    mutates: true,
+    requiresConfirmation: true,
+  },
 
   // --- Family benefits info (#5448) ---
   // Read-only static canada.ca content for CA callers; no backend route,

@@ -1186,6 +1186,79 @@ const fixtureBackend = {
         .catch(() => ({}))) as { amount_cents?: number };
       return Response.json({ data: { donationId: 'don-1', amountCents: body.amount_cents ?? 0 } }, { status: 201 });
     }
+    // Club writes (#5538): echo the backend's success shapes.
+    if (req.method === 'POST' && /^\/api\/orgs\/[^/]+\/seasons$/.test(url.pathname)) {
+      return Response.json(
+        { data: { id: 'season-1', schoolSlug: 'fixture-1', name: 'Fixture season' } },
+        { status: 201 },
+      );
+    }
+    if (req.method === 'PATCH' && /^\/api\/orgs\/[^/]+\/seasons\/[^/]+$/.test(url.pathname)) {
+      return Response.json({ data: { id: 'season-1' } });
+    }
+    if (req.method === 'POST' && /^\/api\/orgs\/[^/]+\/seasons\/[^/]+\/teams$/.test(url.pathname)) {
+      return Response.json(
+        { data: { id: 'team-1', schoolSlug: 'fixture-1', seasonId: 'season-1', name: 'Fixture team' } },
+        { status: 201 },
+      );
+    }
+    if (req.method === 'PATCH' && /^\/api\/orgs\/[^/]+\/teams\/[^/]+$/.test(url.pathname)) {
+      return Response.json({ data: { id: 'team-1' } });
+    }
+    if (req.method === 'DELETE' && /^\/api\/orgs\/[^/]+\/teams\/[^/]+$/.test(url.pathname)) {
+      return Response.json({ data: { id: 'team-1', deleted: true } });
+    }
+    if (req.method === 'PUT' && /^\/api\/orgs\/[^/]+\/teams\/[^/]+\/staff$/.test(url.pathname)) {
+      return Response.json({
+        data: {
+          id: 'team-1',
+          staff: [
+            {
+              id: 'staff-1',
+              teamId: 'team-1',
+              memberId: 'member-1',
+              role: 'coach',
+              memberName: 'Fixture Coach',
+              createdAt: '2026-01-01T00:00:00Z',
+            },
+          ],
+        },
+      });
+    }
+    if (req.method === 'PUT' && /^\/api\/orgs\/[^/]+\/teams\/[^/]+\/roster$/.test(url.pathname)) {
+      return Response.json({ data: { id: 'team-1', rosterCount: 1 } });
+    }
+    if (req.method === 'POST' && /^\/api\/orgs\/[^/]+\/teams\/[^/]+\/fixtures$/.test(url.pathname)) {
+      return Response.json(
+        {
+          data: {
+            id: 'fixture-1',
+            schoolSlug: 'fixture-1',
+            teamId: 'team-1',
+            seasonId: 'season-1',
+            kind: 'game',
+            title: 'Fixture fixture',
+            fixtureDate: '2026-01-05',
+            startsAt: null,
+            endsAt: null,
+            location: null,
+            opponent: null,
+            homeAway: null,
+            status: 'scheduled',
+            notes: null,
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-01T00:00:00Z',
+          },
+        },
+        { status: 201 },
+      );
+    }
+    if (req.method === 'PATCH' && /^\/api\/orgs\/[^/]+\/fixtures\/[^/]+$/.test(url.pathname)) {
+      return Response.json({ data: { id: 'fixture-1' } });
+    }
+    if (req.method === 'PUT' && /^\/api\/orgs\/[^/]+\/fixtures\/[^/]+\/rsvp$/.test(url.pathname)) {
+      return Response.json({ data: { fixtureId: 'fixture-1', memberId: 'member-1', status: 'attending' } });
+    }
     if (req.method === 'GET') {
       const match = LIST_FIXTURES.find(([pattern]) => pattern.test(url.pathname));
       if (match) return Response.json({ data: match[1] });

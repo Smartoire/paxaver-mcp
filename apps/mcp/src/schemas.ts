@@ -4876,6 +4876,409 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
       title: 'List Club Members (Admin)',
     },
   },
+  // --- Club writes (#5538, S11 of #5447) ---
+  // Staff writes need pac_cordinator on the club (platform admins pass);
+  // the backend re-checks isOrgStaff on every route. Registration,
+  // payment, race, aid-code, waiver and message writes stay refused
+  // server-side and get no tools.
+  {
+    name: 'create_club_season',
+    title: 'Create Club Season (Admin)',
+    description:
+      'ADMIN: Creates a season on a club - name plus optional description, start/end dates (YYYY-MM-DD, end on or after start), price in cents, seat capacity and a sibling discount percent (0-100). New seasons are active. Requires pac_cordinator on the club. WRITE operation - confirm the details with the user. Get org_slug from list_my_club_memberships.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        org_slug: ORG_SLUG_PROPERTY,
+        name: { type: 'string', minLength: 1, maxLength: 100, description: 'Season name' },
+        description: { type: 'string', maxLength: 1000, description: 'Season description' },
+        start_date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'Season start date, YYYY-MM-DD' },
+        end_date: {
+          type: 'string',
+          pattern: '^\\d{4}-\\d{2}-\\d{2}$',
+          description: 'Season end date, YYYY-MM-DD - on or after start_date',
+        },
+        price_cents: { type: 'integer', minimum: 0, description: 'Season registration price in cents (default 0)' },
+        capacity: { type: 'integer', minimum: 1, description: 'Seat capacity; omit for unlimited' },
+        sibling_discount_percent: {
+          type: 'integer',
+          minimum: 0,
+          maximum: 100,
+          description: 'Sibling discount percent; omit or 0 for off',
+        },
+      },
+      required: ['org_slug', 'name'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'New season ID' },
+        schoolSlug: { type: 'string', description: 'Club organization slug' },
+        name: { type: 'string', description: 'Season name' },
+      },
+      required: ['id', 'schoolSlug', 'name'],
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: 'Create Club Season (Admin)',
+    },
+  },
+  {
+    name: 'update_club_season',
+    title: 'Update Club Season (Admin)',
+    description:
+      'ADMIN: Partially updates a club season - only provided fields change. Pass null on description, start_date, end_date, capacity or sibling_discount_percent to clear them (capacity null means unlimited). is_active:false archives the season; archived seasons stay visible to staff and can be reactivated. Requires pac_cordinator on the club. WRITE operation - confirm the changes with the user.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        org_slug: ORG_SLUG_PROPERTY,
+        season_id: { type: 'string', description: 'Season ID - from list_club_seasons' },
+        name: { type: 'string', minLength: 1, maxLength: 100, description: 'Season name' },
+        description: { type: ['string', 'null'], maxLength: 1000, description: 'Season description; null clears' },
+        start_date: {
+          type: ['string', 'null'],
+          pattern: '^\\d{4}-\\d{2}-\\d{2}$',
+          description: 'Start date YYYY-MM-DD; null clears',
+        },
+        end_date: {
+          type: ['string', 'null'],
+          pattern: '^\\d{4}-\\d{2}-\\d{2}$',
+          description: 'End date YYYY-MM-DD; null clears',
+        },
+        price_cents: { type: 'integer', minimum: 0, description: 'Season registration price in cents' },
+        capacity: { type: ['integer', 'null'], minimum: 1, description: 'Seat capacity; null means unlimited' },
+        sibling_discount_percent: {
+          type: ['integer', 'null'],
+          minimum: 0,
+          maximum: 100,
+          description: 'Sibling discount percent; null or 0 turns it off',
+        },
+        is_active: { type: 'boolean', description: 'false archives the season' },
+      },
+      required: ['org_slug', 'season_id'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string', description: 'Season ID' } },
+      required: ['id'],
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Update Club Season (Admin)',
+    },
+  },
+  {
+    name: 'create_club_team',
+    title: 'Create Club Team (Admin)',
+    description:
+      'ADMIN: Creates a team on a club season - name plus an optional display order. Requires pac_cordinator on the club. WRITE operation - confirm the details with the user. Get org_slug and season_id from list_club_memberships and list_club_seasons.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        org_slug: ORG_SLUG_PROPERTY,
+        season_id: { type: 'string', description: 'Season ID - from list_club_seasons' },
+        name: { type: 'string', minLength: 1, maxLength: 100, description: 'Team name' },
+        sort_order: { type: 'integer', minimum: 0, description: 'Display order within the season' },
+      },
+      required: ['org_slug', 'season_id', 'name'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'New team ID' },
+        schoolSlug: { type: 'string', description: 'Club organization slug' },
+        seasonId: { type: 'string', description: 'Season ID' },
+        name: { type: 'string', description: 'Team name' },
+      },
+      required: ['id', 'schoolSlug', 'seasonId', 'name'],
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: 'Create Club Team (Admin)',
+    },
+  },
+  {
+    name: 'update_club_team',
+    title: 'Update Club Team (Admin)',
+    description:
+      'ADMIN: Renames a club team or changes its display order - the season never moves. Requires pac_cordinator on the club. WRITE operation - confirm the changes with the user.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        org_slug: ORG_SLUG_PROPERTY,
+        team_id: { type: 'string', description: 'Team ID - from list_club_teams' },
+        name: { type: 'string', minLength: 1, maxLength: 100, description: 'Team name' },
+        sort_order: { type: 'integer', minimum: 0, description: 'Display order within the season' },
+      },
+      required: ['org_slug', 'team_id'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string', description: 'Team ID' } },
+      required: ['id'],
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Update Club Team (Admin)',
+    },
+  },
+  {
+    name: 'delete_club_team',
+    title: 'Delete Club Team (Admin)',
+    description:
+      'ADMIN: Deletes a club team. The backend refuses while staff or roster entries still reference it - clear them first with set_club_team_staff and set_club_team_roster. Requires pac_cordinator on the club. DESTRUCTIVE - confirm with the user before calling.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        org_slug: ORG_SLUG_PROPERTY,
+        team_id: { type: 'string', description: 'Team ID - from list_club_teams' },
+      },
+      required: ['org_slug', 'team_id'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Team ID' },
+        deleted: { type: 'boolean', description: 'Always true on success' },
+      },
+      required: ['id', 'deleted'],
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: 'Delete Club Team (Admin)',
+    },
+  },
+  {
+    name: 'set_club_team_staff',
+    title: 'Set Club Team Staff (Admin)',
+    description:
+      'ADMIN: Replaces the whole coach/manager staff set of a club team - the list is the complete desired state, not a diff. Each entry names an org member (member_id from list_club_members or list_my_club_memberships) and a role: coach or manager; one member may hold both roles or staff several teams. Requires pac_cordinator on the club. WRITE operation - confirm the staff list with the user.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        org_slug: ORG_SLUG_PROPERTY,
+        team_id: { type: 'string', description: 'Team ID - from list_club_teams' },
+        staff: {
+          type: 'array',
+          maxItems: 50,
+          items: {
+            type: 'object',
+            properties: {
+              member_id: { type: 'string', description: 'Org member ID' },
+              role: { type: 'string', enum: ['coach', 'manager'], description: 'Team staff role' },
+            },
+            required: ['member_id', 'role'],
+            additionalProperties: false,
+          },
+          description: 'Complete desired staff set; an empty array clears all staff',
+        },
+      },
+      required: ['org_slug', 'team_id', 'staff'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Team ID' },
+        staff: {
+          type: 'array',
+          items: CLUB_STAFF_SCHEMA,
+          description: 'The staff set after the write',
+        },
+      },
+      required: ['id', 'staff'],
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Set Club Team Staff (Admin)',
+    },
+  },
+  {
+    name: 'set_club_team_roster',
+    title: 'Set Club Team Roster (Admin)',
+    description:
+      "ADMIN: Replaces the whole roster of a club team - the list is the complete desired state. Each entry names an org member who must hold a live season registration on the team's season; the backend resolves that registration and rejects members without one. player_number is an optional jersey number, unique per team when set. Requires pac_cordinator on the club. WRITE operation - confirm the roster with the user.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        org_slug: ORG_SLUG_PROPERTY,
+        team_id: { type: 'string', description: 'Team ID - from list_club_teams' },
+        roster: {
+          type: 'array',
+          maxItems: 500,
+          items: {
+            type: 'object',
+            properties: {
+              member_id: { type: 'string', description: 'Org member ID with a live registration on the team season' },
+              player_number: {
+                type: ['string', 'null'],
+                maxLength: 10,
+                description: 'Jersey number; null or omit for none',
+              },
+            },
+            required: ['member_id'],
+            additionalProperties: false,
+          },
+          description: 'Complete desired roster; an empty array clears the roster',
+        },
+      },
+      required: ['org_slug', 'team_id', 'roster'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Team ID' },
+        rosterCount: { type: 'integer', description: 'Number of roster entries after the write' },
+      },
+      required: ['id', 'rosterCount'],
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Set Club Team Roster (Admin)',
+    },
+  },
+  {
+    name: 'create_club_fixture',
+    title: 'Create Club Fixture (Admin)',
+    description:
+      'ADMIN: Schedules a game or practice for a club team - kind, title, date (YYYY-MM-DD) and optional start/end times (HH:MM, end after start), location, opponent, home/away and staff notes. Requires pac_cordinator on the club. WRITE operation - confirm the details with the user. Get org_slug and team_id from list_club_teams.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        org_slug: ORG_SLUG_PROPERTY,
+        team_id: { type: 'string', description: 'Team ID - from list_club_teams' },
+        kind: { type: 'string', enum: ['game', 'practice'], description: 'Fixture kind' },
+        title: { type: 'string', minLength: 1, maxLength: 200, description: 'Fixture title' },
+        fixture_date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'Fixture date, YYYY-MM-DD' },
+        starts_at: { type: ['string', 'null'], pattern: '^\\d{2}:\\d{2}$', description: 'Start time HH:MM' },
+        ends_at: {
+          type: ['string', 'null'],
+          pattern: '^\\d{2}:\\d{2}$',
+          description: 'End time HH:MM - after starts_at',
+        },
+        location: { type: ['string', 'null'], maxLength: 300, description: 'Venue or address' },
+        opponent: { type: ['string', 'null'], maxLength: 200, description: 'Opposing team name (games)' },
+        home_away: { type: ['string', 'null'], enum: ['home', 'away', null], description: 'Home or away (games)' },
+        notes: { type: ['string', 'null'], maxLength: 2000, description: 'Staff notes' },
+      },
+      required: ['org_slug', 'team_id', 'kind', 'title', 'fixture_date'],
+      additionalProperties: false,
+    },
+    outputSchema: CLUB_FIXTURE_SCHEMA,
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: 'Create Club Fixture (Admin)',
+    },
+  },
+  {
+    name: 'update_club_fixture',
+    title: 'Update Club Fixture (Admin)',
+    description:
+      'ADMIN: Partially updates a club fixture - only provided fields change. status is the cancel/postpone affordance (fixtures are never deleted): scheduled, cancelled or postponed; cancelled and postponed keep their RSVP history. Requires pac_cordinator on the club. WRITE operation - confirm the changes with the user.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        org_slug: ORG_SLUG_PROPERTY,
+        fixture_id: { type: 'string', description: 'Fixture ID - from list_club_fixtures' },
+        kind: { type: 'string', enum: ['game', 'practice'], description: 'Fixture kind' },
+        title: { type: 'string', minLength: 1, maxLength: 200, description: 'Fixture title' },
+        fixture_date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'Fixture date, YYYY-MM-DD' },
+        starts_at: {
+          type: ['string', 'null'],
+          pattern: '^\\d{2}:\\d{2}$',
+          description: 'Start time HH:MM; null clears',
+        },
+        ends_at: { type: ['string', 'null'], pattern: '^\\d{2}:\\d{2}$', description: 'End time HH:MM; null clears' },
+        location: { type: ['string', 'null'], maxLength: 300, description: 'Venue or address; null clears' },
+        opponent: { type: ['string', 'null'], maxLength: 200, description: 'Opposing team name; null clears' },
+        home_away: { type: ['string', 'null'], enum: ['home', 'away', null], description: 'Home or away; null clears' },
+        status: {
+          type: 'string',
+          enum: ['scheduled', 'cancelled', 'postponed'],
+          description: 'Fixture status - the cancel/postpone affordance',
+        },
+        notes: { type: ['string', 'null'], maxLength: 2000, description: 'Staff notes; null clears' },
+      },
+      required: ['org_slug', 'fixture_id'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string', description: 'Fixture ID' } },
+      required: ['id'],
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Update Club Fixture (Admin)',
+    },
+  },
+  {
+    name: 'rsvp_club_fixture',
+    title: 'RSVP to Club Fixture',
+    description:
+      'Answers a club fixture RSVP for one org member - attending, declined or maybe, with an optional note. A guardian answers for a linked member (member_id from list_my_club_memberships); staff may record for any rostered member. Re-answering replaces the previous response. The backend can refuse with a clash when the member already has a conflicting commitment at that time - relay that to the user. WRITE operation - confirm the member and status before calling.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        org_slug: ORG_SLUG_PROPERTY,
+        fixture_id: { type: 'string', description: 'Fixture ID - from list_club_fixtures' },
+        member_id: { type: 'string', description: 'Org member ID the RSVP is for' },
+        status: { type: 'string', enum: ['attending', 'declined', 'maybe'], description: 'RSVP answer' },
+        note: { type: ['string', 'null'], maxLength: 500, description: 'Optional note for the club' },
+      },
+      required: ['org_slug', 'fixture_id', 'member_id', 'status'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        fixtureId: { type: 'string', description: 'Fixture ID' },
+        memberId: { type: 'string', description: 'Org member ID' },
+        status: { type: 'string', enum: ['attending', 'declined', 'maybe'], description: 'Recorded RSVP status' },
+      },
+      required: ['fixtureId', 'memberId', 'status'],
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'RSVP to Club Fixture',
+    },
+  },
   // --- Family benefits info (#5448) ---
   // Static canada.ca content, Canada region only. Read-only, no personal
   // data: the schemas carry only an item id and a locale.

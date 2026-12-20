@@ -17,6 +17,7 @@ interface BackendCall {
   method: string;
   path: string;
   query: URLSearchParams;
+  body: unknown;
 }
 
 const calls: BackendCall[] = [];
@@ -105,7 +106,11 @@ const clubBackend = {
   async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
     const req = typeof request === 'string' ? new Request(request, init) : request;
     const url = new URL(req.url);
-    calls.push({ method: req.method, path: url.pathname, query: url.searchParams });
+    const body = await req
+      .clone()
+      .json()
+      .catch(() => undefined);
+    calls.push({ method: req.method, path: url.pathname, query: url.searchParams, body });
 
     if (url.pathname === '/api/users/me/context' || url.pathname === '/internal/auth/verify') {
       return mockBackend.fetch(req);
@@ -116,9 +121,10 @@ const clubBackend = {
     if (url.pathname === '/api/orgs/club-one/members') {
       return json({ members: [MEMBER], total: 1, limit: 50, offset: 0 });
     }
-    if (url.pathname === '/api/orgs/club-one/seasons') return json([{ ...SEASON, registrations: [REGISTRATION] }]);
+    if (req.method === 'GET' && url.pathname === '/api/orgs/club-one/seasons')
+      return json([{ ...SEASON, registrations: [REGISTRATION] }]);
     if (url.pathname === '/api/orgs/club-one/seasons/season-1/registrations') return json([REGISTRATION]);
-    if (url.pathname === '/api/orgs/club-one/seasons/season-1/teams') {
+    if (req.method === 'GET' && url.pathname === '/api/orgs/club-one/seasons/season-1/teams') {
       return json([
         {
           id: 'team-1',
@@ -133,7 +139,7 @@ const clubBackend = {
         },
       ]);
     }
-    if (url.pathname === '/api/orgs/club-one/teams/team-1') {
+    if (req.method === 'GET' && url.pathname === '/api/orgs/club-one/teams/team-1') {
       return json({
         id: 'team-1',
         schoolSlug: 'club-one',
@@ -280,6 +286,68 @@ const clubBackend = {
           },
         ],
       });
+    }
+    // Club write routes (#5538): echo the backend's success shapes.
+    if (req.method === 'POST' && url.pathname === '/api/orgs/club-one/seasons') {
+      return json({ id: 'season-2', schoolSlug: 'club-one', name: 'Winter 2027' });
+    }
+    if (req.method === 'PATCH' && url.pathname === '/api/orgs/club-one/seasons/season-1') {
+      return json({ id: 'season-1' });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/orgs/club-one/seasons/season-1/teams') {
+      return json({ id: 'team-2', schoolSlug: 'club-one', seasonId: 'season-1', name: 'U14 Team' });
+    }
+    if (req.method === 'PATCH' && url.pathname === '/api/orgs/club-one/teams/team-1') {
+      return json({ id: 'team-1' });
+    }
+    if (req.method === 'DELETE' && url.pathname === '/api/orgs/club-one/teams/team-1') {
+      return json({ id: 'team-1', deleted: true });
+    }
+    if (req.method === 'PUT' && url.pathname === '/api/orgs/club-one/teams/team-1/staff') {
+      return json({
+        id: 'team-1',
+        staff: [
+          {
+            id: 'staff-1',
+            teamId: 'team-1',
+            memberId: 'member-1',
+            role: 'coach',
+            memberName: 'Fixture Member',
+            createdAt: '2026-09-01T10:00:00Z',
+            internalNote: 'stripped',
+          },
+        ],
+      });
+    }
+    if (req.method === 'PUT' && url.pathname === '/api/orgs/club-one/teams/team-1/roster') {
+      return json({ id: 'team-1', rosterCount: 2 });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/orgs/club-one/teams/team-1/fixtures') {
+      return json({
+        id: 'fixture-1',
+        schoolSlug: 'club-one',
+        teamId: 'team-1',
+        seasonId: 'season-1',
+        kind: 'game',
+        title: 'vs Rivals',
+        fixtureDate: '2026-10-10',
+        startsAt: '10:00',
+        endsAt: '11:30',
+        location: 'Fixture Park',
+        opponent: 'Rivals',
+        homeAway: 'home',
+        status: 'scheduled',
+        notes: null,
+        createdByUserId: 'user-9',
+        createdAt: '2026-09-20T10:00:00Z',
+        updatedAt: '2026-09-20T10:00:00Z',
+      });
+    }
+    if (req.method === 'PATCH' && url.pathname === '/api/orgs/club-one/fixtures/fixture-1') {
+      return json({ id: 'fixture-1' });
+    }
+    if (req.method === 'PUT' && url.pathname === '/api/orgs/club-one/fixtures/fixture-1/rsvp') {
+      return json({ fixtureId: 'fixture-1', memberId: 'member-1', status: 'attending' });
     }
     return new Response(JSON.stringify({ data: { ok: true } }), {
       status: 200,
@@ -429,6 +497,200 @@ describe('club tools', () => {
           id: 1,
           method: 'tools/call',
           params: { name: 'list_club_members', arguments: { org_slug: 'club-one' } },
+        }),
+      },
+      ENV,
+    );
+    const json = (await res.json()) as {
+      result?: { isError?: boolean; structuredContent?: { error?: { code?: string } } };
+    };
+    expect(json.result?.isError).toBe(true);
+    expect(json.result?.structuredContent?.error?.code).toBe('FORBIDDEN');
+  });
+
+  it('create_club_season posts the camelCase body to the org seasons route', async () => {
+    const result = await callTool('create_club_season', {
+      org_slug: 'club-one',
+      name: 'Winter 2027',
+      description: 'Indoor season',
+      start_date: '2027-01-10',
+      end_date: '2027-06-30',
+      price_cents: 12000,
+      capacity: 18,
+      sibling_discount_percent: 15,
+    });
+    const call = backendCall();
+    expect(call.method).toBe('POST');
+    expect(call.path).toBe('/api/orgs/club-one/seasons');
+    expect(call.body).toEqual({
+      name: 'Winter 2027',
+      description: 'Indoor season',
+      startDate: '2027-01-10',
+      endDate: '2027-06-30',
+      priceCents: 12000,
+      capacity: 18,
+      siblingDiscountPercent: 15,
+    });
+    expect(result?.structuredContent).toMatchObject({ id: 'season-2', schoolSlug: 'club-one', name: 'Winter 2027' });
+  });
+
+  it('update_club_season patches only provided fields and passes null clears through', async () => {
+    await callTool('update_club_season', {
+      org_slug: 'club-one',
+      season_id: 'season-1',
+      capacity: null,
+      is_active: false,
+    });
+    const call = backendCall();
+    expect(call.method).toBe('PATCH');
+    expect(call.path).toBe('/api/orgs/club-one/seasons/season-1');
+    expect(call.body).toEqual({ capacity: null, isActive: false });
+  });
+
+  it('create_club_team posts under the season route', async () => {
+    await callTool('create_club_team', {
+      org_slug: 'club-one',
+      season_id: 'season-1',
+      name: 'U14 Team',
+      sort_order: 2,
+    });
+    const call = backendCall();
+    expect(call.method).toBe('POST');
+    expect(call.path).toBe('/api/orgs/club-one/seasons/season-1/teams');
+    expect(call.body).toEqual({ name: 'U14 Team', sortOrder: 2 });
+  });
+
+  it('delete_club_team issues DELETE on the team route', async () => {
+    const result = await callTool('delete_club_team', { org_slug: 'club-one', team_id: 'team-1' });
+    const call = backendCall();
+    expect(call.method).toBe('DELETE');
+    expect(call.path).toBe('/api/orgs/club-one/teams/team-1');
+    expect(result?.structuredContent).toMatchObject({ id: 'team-1', deleted: true });
+  });
+
+  it('set_club_team_staff PUTs the replace-set body and strips staff extras', async () => {
+    const result = await callTool('set_club_team_staff', {
+      org_slug: 'club-one',
+      team_id: 'team-1',
+      staff: [
+        { member_id: 'member-1', role: 'coach' },
+        { member_id: 'member-2', role: 'manager' },
+      ],
+    });
+    const call = backendCall();
+    expect(call.method).toBe('PUT');
+    expect(call.path).toBe('/api/orgs/club-one/teams/team-1/staff');
+    expect(call.body).toEqual({
+      staff: [
+        { memberId: 'member-1', role: 'coach' },
+        { memberId: 'member-2', role: 'manager' },
+      ],
+    });
+    const staff = (result?.structuredContent as { staff: Record<string, unknown>[] }).staff;
+    expect(staff[0]).toMatchObject({ memberId: 'member-1', role: 'coach', memberName: 'Fixture Member' });
+    expect(staff[0]).not.toHaveProperty('internalNote');
+  });
+
+  it('set_club_team_roster PUTs memberId/playerNumber entries', async () => {
+    const result = await callTool('set_club_team_roster', {
+      org_slug: 'club-one',
+      team_id: 'team-1',
+      roster: [{ member_id: 'member-1', player_number: '7' }, { member_id: 'member-2' }],
+    });
+    const call = backendCall();
+    expect(call.method).toBe('PUT');
+    expect(call.path).toBe('/api/orgs/club-one/teams/team-1/roster');
+    expect(call.body).toEqual({
+      roster: [
+        { memberId: 'member-1', playerNumber: '7' },
+        { memberId: 'member-2', playerNumber: undefined },
+      ],
+    });
+    expect(result?.structuredContent).toMatchObject({ id: 'team-1', rosterCount: 2 });
+  });
+
+  it('create_club_fixture posts the fixture body and strips createdByUserId', async () => {
+    const result = await callTool('create_club_fixture', {
+      org_slug: 'club-one',
+      team_id: 'team-1',
+      kind: 'game',
+      title: 'vs Rivals',
+      fixture_date: '2026-10-10',
+      starts_at: '10:00',
+      ends_at: '11:30',
+      location: 'Fixture Park',
+      opponent: 'Rivals',
+      home_away: 'home',
+      notes: 'Bring water',
+    });
+    const call = backendCall();
+    expect(call.method).toBe('POST');
+    expect(call.path).toBe('/api/orgs/club-one/teams/team-1/fixtures');
+    expect(call.body).toEqual({
+      kind: 'game',
+      title: 'vs Rivals',
+      fixtureDate: '2026-10-10',
+      startsAt: '10:00',
+      endsAt: '11:30',
+      location: 'Fixture Park',
+      opponent: 'Rivals',
+      homeAway: 'home',
+      notes: 'Bring water',
+    });
+    const fixture = result?.structuredContent as Record<string, unknown>;
+    expect(fixture).toMatchObject({ id: 'fixture-1', kind: 'game', status: 'scheduled' });
+    expect(fixture).not.toHaveProperty('createdByUserId');
+  });
+
+  it('update_club_fixture patches fields including the status cancel affordance', async () => {
+    await callTool('update_club_fixture', {
+      org_slug: 'club-one',
+      fixture_id: 'fixture-1',
+      status: 'postponed',
+      location: null,
+    });
+    const call = backendCall();
+    expect(call.method).toBe('PATCH');
+    expect(call.path).toBe('/api/orgs/club-one/fixtures/fixture-1');
+    expect(call.body).toMatchObject({ status: 'postponed', location: null });
+    expect(call.body).not.toHaveProperty('kind');
+  });
+
+  it('rsvp_club_fixture PUTs the answer and is not pac_cordinator-gated', async () => {
+    const result = await callTool(
+      'rsvp_club_fixture',
+      {
+        org_slug: 'club-one',
+        fixture_id: 'fixture-1',
+        member_id: 'member-1',
+        status: 'attending',
+        note: 'See you there',
+      },
+      EVENT_COORDINATOR_TOKEN,
+    );
+    const call = backendCall();
+    expect(call.method).toBe('PUT');
+    expect(call.path).toBe('/api/orgs/club-one/fixtures/fixture-1/rsvp');
+    expect(call.body).toEqual({ memberId: 'member-1', status: 'attending', note: 'See you there' });
+    expect(result?.structuredContent).toMatchObject({
+      fixtureId: 'fixture-1',
+      memberId: 'member-1',
+      status: 'attending',
+    });
+  });
+
+  it('staff writes refuse a caller without pac_cordinator on the club', async () => {
+    const res = await request(
+      app,
+      'https://mcp.paxaver.test/mcp',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${EVENT_COORDINATOR_TOKEN}` },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name: 'create_club_team', arguments: { org_slug: 'club-one', season_id: 'season-1', name: 'U14' } },
         }),
       },
       ENV,

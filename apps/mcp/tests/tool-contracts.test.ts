@@ -169,6 +169,9 @@ describe('tool → backend contract', () => {
       'pay_lunch_order_draft',
       'change_lunch_order',
       'archive_restaurant_menu_item',
+      'delete_club_team',
+      'set_club_team_staff',
+      'set_club_team_roster',
     ]);
 
     const toolNames = new Set(ALL_TOOLS.map((tool) => tool.name));
@@ -268,7 +271,7 @@ describe('tool → backend contract', () => {
       public_school_events: true,
       school_food_programs: true,
       how_to_join: true,
-      // Clubs (#5538) — reads only in this slice; writes land separately.
+      // Clubs (#5538).
       list_my_club_memberships: true,
       list_club_seasons: true,
       list_club_season_registrations: true,
@@ -281,6 +284,17 @@ describe('tool → backend contract', () => {
       list_club_race_entries: true,
       get_club_race_results: true,
       list_club_members: true,
+      // Club writes (#5538).
+      create_club_season: false,
+      update_club_season: true,
+      create_club_team: false,
+      update_club_team: true,
+      delete_club_team: false,
+      set_club_team_staff: true,
+      set_club_team_roster: true,
+      create_club_fixture: false,
+      update_club_fixture: true,
+      rsvp_club_fixture: true,
     };
     expect(Object.fromEntries(ALL_TOOLS.map((tool) => [tool.name, tool.annotations?.idempotentHint]))).toEqual(
       expected,

@@ -17,7 +17,7 @@
 import type { Env, AuthContext, McpCountry } from '../env.js';
 
 export interface ApiCallOptions {
-  method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   path: string;
   body?: unknown;
   query?: Record<string, string | undefined>;

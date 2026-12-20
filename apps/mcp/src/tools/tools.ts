@@ -427,6 +427,23 @@ function mapClubRace(raw: unknown): unknown {
   return out;
 }
 
+// Shared snake_case → camelCase body for create/update club fixture; the
+// backend zod schema drops undefined keys, so partial updates send only
+// the provided fields (update adds status separately).
+function clubFixtureBody(args: Args): Record<string, unknown> {
+  return {
+    kind: args.kind,
+    title: args.title,
+    fixtureDate: args.fixture_date,
+    startsAt: args.starts_at,
+    endsAt: args.ends_at,
+    location: args.location,
+    opponent: args.opponent,
+    homeAway: args.home_away,
+    notes: args.notes,
+  };
+}
+
 const TOOL_SPECS: Record<string, ToolSpec> = {
   // User
   get_my_context: {
@@ -1586,6 +1603,103 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
           members: Array.isArray(body.members) ? body.members.map(mapClubMember) : body.members,
         };
       }),
+  },
+
+  // Club writes (#5538): snake_case args map to the backend's camelCase
+  // zod fields; org_slug stays in the path. Staff writes are
+  // pac_cordinator-gated; rsvp is member-facing.
+  create_club_season: {
+    method: 'POST',
+    path: '/api/orgs/:org_slug/seasons',
+    required: ['org_slug', 'name'],
+    body: (args) => ({
+      name: args.name,
+      description: args.description,
+      startDate: args.start_date,
+      endDate: args.end_date,
+      priceCents: args.price_cents,
+      capacity: args.capacity,
+      siblingDiscountPercent: args.sibling_discount_percent,
+    }),
+  },
+  update_club_season: {
+    method: 'PATCH',
+    path: '/api/orgs/:org_slug/seasons/:season_id',
+    required: ['org_slug', 'season_id'],
+    body: (args) => ({
+      name: args.name,
+      description: args.description,
+      startDate: args.start_date,
+      endDate: args.end_date,
+      priceCents: args.price_cents,
+      capacity: args.capacity,
+      siblingDiscountPercent: args.sibling_discount_percent,
+      isActive: args.is_active,
+    }),
+  },
+  create_club_team: {
+    method: 'POST',
+    path: '/api/orgs/:org_slug/seasons/:season_id/teams',
+    required: ['org_slug', 'season_id', 'name'],
+    body: (args) => ({ name: args.name, sortOrder: args.sort_order }),
+  },
+  update_club_team: {
+    method: 'PATCH',
+    path: '/api/orgs/:org_slug/teams/:team_id',
+    required: ['org_slug', 'team_id'],
+    body: (args) => ({ name: args.name, sortOrder: args.sort_order }),
+  },
+  delete_club_team: {
+    method: 'DELETE',
+    path: '/api/orgs/:org_slug/teams/:team_id',
+    required: ['org_slug', 'team_id'],
+  },
+  set_club_team_staff: {
+    method: 'PUT',
+    path: '/api/orgs/:org_slug/teams/:team_id/staff',
+    required: ['org_slug', 'team_id', 'staff'],
+    body: (args) => ({
+      staff: (args.staff as Record<string, unknown>[]).map((s) => ({ memberId: s.member_id, role: s.role })),
+    }),
+    after: (result) =>
+      mapPayload(result, (p) => {
+        const body = p as Record<string, unknown> | null;
+        if (!body || typeof body !== 'object') return p;
+        return {
+          ...body,
+          staff: Array.isArray(body.staff) ? body.staff.map((s) => pickFields(s, CLUB_STAFF_KEYS)) : body.staff,
+        };
+      }),
+  },
+  set_club_team_roster: {
+    method: 'PUT',
+    path: '/api/orgs/:org_slug/teams/:team_id/roster',
+    required: ['org_slug', 'team_id', 'roster'],
+    body: (args) => ({
+      roster: (args.roster as Record<string, unknown>[]).map((r) => ({
+        memberId: r.member_id,
+        playerNumber: r.player_number,
+      })),
+    }),
+  },
+  create_club_fixture: {
+    method: 'POST',
+    path: '/api/orgs/:org_slug/teams/:team_id/fixtures',
+    required: ['org_slug', 'team_id', 'kind', 'title', 'fixture_date'],
+    body: clubFixtureBody,
+    after: (result) => mapPayload(result, mapClubFixture),
+  },
+  update_club_fixture: {
+    method: 'PATCH',
+    path: '/api/orgs/:org_slug/fixtures/:fixture_id',
+    required: ['org_slug', 'fixture_id'],
+    body: (args) => ({ ...clubFixtureBody(args), status: args.status }),
+  },
+  rsvp_club_fixture: {
+    method: 'PUT',
+    path: '/api/orgs/:org_slug/fixtures/:fixture_id/rsvp',
+    required: ['org_slug', 'fixture_id', 'member_id', 'status'],
+    body: (args) => ({ memberId: args.member_id, status: args.status, note: args.note }),
   },
 };
 

@@ -250,6 +250,12 @@ export const UNTRUSTED_FIELDS: Record<string, readonly string[]> = {
   list_club_race_entries: ['entries[].memberName'],
   get_club_race_results: ['race.name', 'results[].name', 'results[].category', 'results[].ageGroup'],
   list_club_members: ['members[].firstName', 'members[].lastName', 'members[].knownAs'],
+  // Club write echoes (#5538): the write tools return the stored free
+  // text they were given (or the staff roster's member names).
+  create_club_season: ['name'],
+  create_club_team: ['name'],
+  create_club_fixture: ['title', 'location', 'opponent', 'notes'],
+  set_club_team_staff: ['staff[].memberName'],
 };
 
 // Invisible and control characters that can hide or reorder text:
