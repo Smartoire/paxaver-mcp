@@ -444,6 +444,89 @@ function clubFixtureBody(args: Args): Record<string, unknown> {
   };
 }
 
+// --- Announcements (#5108 backend surface) ---
+// The backend audience is a discriminated union; the MCP args stay flat —
+// `audience` picks the type and the matching arg carries its id.
+function announcementAudience(args: Args): Record<string, unknown> {
+  switch (args.audience) {
+    case 'all_families':
+      return { type: 'families' };
+    case 'grade_division': {
+      if (args.grade === undefined || args.grade === null || args.grade === '') {
+        throw new InvalidParamsError('grade is required when audience is grade_division');
+      }
+      return {
+        type: 'grade',
+        grade: args.grade,
+        ...(args.division ? { division: args.division } : {}),
+      };
+    }
+    case 'event_registrants': {
+      if (args.event_id === undefined || args.event_id === null || args.event_id === '') {
+        throw new InvalidParamsError('event_id is required when audience is event_registrants');
+      }
+      return { type: 'event', eventId: args.event_id };
+    }
+    case 'volunteers':
+      return { type: 'volunteer' };
+    default:
+      throw new InvalidParamsError(`Invalid audience: ${String(args.audience)}`);
+  }
+}
+
+// Translation items arrive as {language, title, body}; the backend reads
+// {lang, title, body} and requires a translated title, not only the text.
+function announcementTranslations(raw: unknown): unknown {
+  if (!Array.isArray(raw)) return undefined;
+  return (raw as Record<string, unknown>[]).map((t) => ({
+    lang: t.language,
+    title: t.title,
+    body: t.body,
+  }));
+}
+
+function announcementDraftBody(args: Args): Record<string, unknown> {
+  return {
+    title: args.title,
+    body: args.body,
+    sourceLang: args.source_lang,
+    audience: announcementAudience(args),
+    channels: args.channels,
+    translations: announcementTranslations(args.translations),
+  };
+}
+
+// The backend returns the stored announcement row (camelCase). The MCP
+// surface renames id → operation_id — the poll key for
+// get_operation_status — and drops account ids a client does not need.
+function mapAnnouncement(raw: unknown, approvalUrl?: string): unknown {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  const row = raw as Record<string, unknown>;
+  const out: Record<string, unknown> = {
+    operation_id: row.id,
+    status: row.status,
+    requires_approval: row.requiresApproval,
+    title: row.title,
+    body: row.body,
+    source_lang: row.sourceLang,
+    audience: row.audience,
+    channels: row.channels,
+    scheduled_at: row.scheduledAt ?? null,
+    sent_at: row.sentAt ?? null,
+  };
+  if (approvalUrl) out.approval_url = approvalUrl;
+  if (Array.isArray(row.translations)) {
+    out.translations = row.translations.map((t) => pickFields(t, ['lang', 'title', 'body']));
+  }
+  return out;
+}
+
+// Agent drafts are approved on the school's announcements page in Paxaver.
+function announcementApprovalUrl(args: Args, ctx: AppVariables, env: Env): string {
+  const slug = (args.school_slug as string | undefined) ?? ctx.schoolSlug;
+  return new URL(`/${slug}/announcements`, regionBaseUrl(env, ctx.country)).toString();
+}
+
 const TOOL_SPECS: Record<string, ToolSpec> = {
   // User
   get_my_context: {
@@ -1371,26 +1454,27 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
     }),
   },
 
-  // Announcements: the backend stores the draft and returns its preview and
-  // approval link. No send route exists on the MCP side (#5110).
+  // Announcements (#5108): the backend stores the draft under
+  // /api/schools/:slug/announcements and returns the row. An agent draft
+  // always carries requires_approval — a coordinator approves it in
+  // Paxaver, and only that approval can send. No send or schedule route
+  // exists on the MCP side (#5110).
   draft_announcement: {
     method: 'POST',
-    path: '/api/announcements/drafts',
-    required: ['audience', 'message'],
-    body: (args, ctx) => ({
-      schoolSlug: (args.school_slug as string | undefined) ?? ctx.schoolSlug,
-      audience: args.audience,
-      gradeOrDivision: args.grade_or_division,
-      eventId: args.event_id,
-      message: args.message,
-      translations: args.translations,
-      scheduledAt: args.schedule,
-    }),
+    path: (args, ctx) =>
+      `/api/schools/${validatePathId((args.school_slug as string | undefined) ?? ctx.schoolSlug, 'school_slug')}/announcements`,
+    required: ['title', 'body', 'audience'],
+    body: announcementDraftBody,
+    after: (result, args, ctx, env) => {
+      mapPayload(result, (payload) => mapAnnouncement(payload, announcementApprovalUrl(args, ctx, env)));
+    },
   },
   get_operation_status: {
     method: 'GET',
-    path: '/api/announcements/drafts/:operation_id',
+    path: (args, ctx) =>
+      `/api/schools/${validatePathId((args.school_slug as string | undefined) ?? ctx.schoolSlug, 'school_slug')}/announcements/${validatePathId(args.operation_id, 'operation_id')}`,
     required: ['operation_id'],
+    after: (result) => mapPayload(result, (payload) => mapAnnouncement(payload)),
   },
 
   // Menu

@@ -3973,25 +3973,39 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     name: 'draft_announcement',
     title: 'Draft Announcement (Admin)',
     description:
-      'ADMIN: Drafts a school announcement for families and returns the stored preview and approval_url. Only school news - no ads or sales pitches. Nothing is sent by this call: a PAC coordinator must approve the draft in the Paxaver panel, and only that approval sends it. Show the user the exact message, translations, audience and schedule and get their confirmation before calling. Check the result with get_operation_status. Requires pac_cordinator or pac_member role. WRITE - confirm with the user.',
+      "ADMIN: Creates a draft announcement for school families and returns the stored draft. Only school news - no ads or sales pitches. Nothing is sent by this call: the draft always needs approval, and a PAC coordinator approves it on the school's announcements page in Paxaver (see approval_url) before anything is sent. Show the user the exact title, message, translations and audience and get their confirmation before calling. Check progress with get_operation_status using the operation_id from this result. Scheduling and sending happen in Paxaver, not through MCP. Requires the pac_cordinator role. WRITE - confirm with the user.",
     inputSchema: {
       type: 'object',
       properties: {
         school_slug: { type: 'string', description: 'School slug - defaults to the active school' },
+        title: { type: 'string', description: 'Announcement title shown to families' },
+        body: { type: 'string', description: 'Announcement text, in the language the PAC wrote it' },
+        source_lang: {
+          type: 'string',
+          description: 'Language the announcement is written in (default en)',
+        },
         audience: {
           type: 'string',
           enum: ['all_families', 'grade_division', 'event_registrants', 'volunteers'],
           description: 'Who receives it',
         },
-        grade_or_division: {
+        grade: {
           type: 'string',
-          description: 'Required when audience is grade_division: the grade or division name',
+          description: 'Required when audience is grade_division: the grade',
+        },
+        division: {
+          type: 'string',
+          description: 'Optional division within the grade, when audience is grade_division',
         },
         event_id: {
           type: 'string',
           description: 'Required when audience is event_registrants: event ID from list_school_events',
         },
-        message: { type: 'string', description: 'Announcement text, in the language the PAC wrote it' },
+        channels: {
+          type: 'array',
+          items: { type: 'string', enum: ['in_app', 'push', 'email'] },
+          description: 'Delivery channels; defaults to all three when omitted',
+        },
         translations: {
           type: 'array',
           maxItems: 8,
@@ -4001,18 +4015,15 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
             type: 'object',
             properties: {
               language: { type: 'string', description: 'Language code, e.g. fr' },
-              message: { type: 'string', description: 'Translated announcement text' },
+              title: { type: 'string', description: 'Translated announcement title' },
+              body: { type: 'string', description: 'Translated announcement text' },
             },
-            required: ['language', 'message'],
+            required: ['language', 'title', 'body'],
             additionalProperties: false,
           },
         },
-        schedule: {
-          type: 'string',
-          description: 'Optional ISO 8601 date-time to send at. Approval is still required.',
-        },
       },
-      required: ['audience', 'message'],
+      required: ['audience', 'title', 'body'],
       additionalProperties: false,
     },
     outputSchema: {
@@ -4021,13 +4032,30 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         operation_id: { type: 'string', description: 'Draft ID - pass to get_operation_status' },
         status: {
           type: 'string',
-          description: 'pending_approval until a PAC coordinator approves it in Paxaver',
+          description: 'draft until a PAC coordinator approves it in Paxaver, then scheduled, sending or sent',
         },
-        preview: {
-          type: 'object',
-          description: 'The stored draft exactly as it will be sent',
+        requires_approval: {
+          type: 'boolean',
+          description: 'True while the draft waits for coordinator approval in Paxaver',
         },
-        approval_url: { type: 'string', description: 'Paxaver panel link where a coordinator approves the draft' },
+        title: { type: 'string' },
+        body: { type: 'string' },
+        audience: { type: 'object', description: 'The stored audience' },
+        channels: { type: 'array', items: { type: 'string' } },
+        scheduled_at: { type: ['string', 'null'], description: 'ISO 8601 send time when scheduled' },
+        sent_at: { type: ['string', 'null'], description: 'ISO 8601 send time once sent' },
+        approval_url: { type: 'string', description: 'Paxaver page where a coordinator approves the draft' },
+        translations: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              lang: { type: 'string' },
+              title: { type: 'string' },
+              body: { type: 'string' },
+            },
+          },
+        },
       },
     },
     annotations: {
@@ -4042,11 +4070,12 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     name: 'get_operation_status',
     title: 'Get Operation Status (Admin)',
     description:
-      'ADMIN: Reports the state of an announcement draft from draft_announcement: pending_approval, sent or declined. Read-only. Requires pac_cordinator or pac_member role. Use the operation_id from draft_announcement.',
+      'ADMIN: Reports the state of an announcement draft from draft_announcement: draft (with requires_approval while it waits for a coordinator), scheduled, sending, sent, cancelled or failed. Read-only. Requires the pac_cordinator role. Use the operation_id from draft_announcement; school_slug defaults to the active school.',
     inputSchema: {
       type: 'object',
       properties: {
         operation_id: { type: 'string', description: 'Draft ID from draft_announcement' },
+        school_slug: { type: 'string', description: 'School slug - defaults to the active school' },
       },
       required: ['operation_id'],
       additionalProperties: false,
@@ -4057,8 +4086,16 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         operation_id: { type: 'string', description: 'Draft ID' },
         status: {
           type: 'string',
-          description: 'pending_approval, sent or declined',
+          description: 'draft, scheduled, sending, sent, cancelled or failed',
         },
+        requires_approval: {
+          type: 'boolean',
+          description: 'True while the draft waits for coordinator approval in Paxaver',
+        },
+        title: { type: 'string' },
+        body: { type: 'string' },
+        scheduled_at: { type: ['string', 'null'] },
+        sent_at: { type: ['string', 'null'] },
       },
     },
     annotations: {
