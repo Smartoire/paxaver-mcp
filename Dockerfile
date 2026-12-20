@@ -8,7 +8,7 @@
 # MCP endpoint: http://localhost:8787/mcp
 FROM node:26-slim
 
-RUN npm install -g pnpm@10.25.0
+RUN npm install -g pnpm@10.34.10
 WORKDIR /app
 RUN chown node:node /app
 
