@@ -223,6 +223,33 @@ export const UNTRUSTED_FIELDS: Record<string, readonly string[]> = {
   find_school: ['schools[].name'],
   school_profile: ['name', 'address'],
   public_school_events: ['events[].name', 'events[].location'],
+  // Clubs (#5538): member names and every staff/parent-authored label —
+  // season and team names, fixture titles and notes, race names, RSVP
+  // notes and result-board names are all user-entered text.
+  list_my_club_memberships: ['members[].firstName', 'members[].lastName', 'members[].knownAs'],
+  list_club_seasons: [
+    'seasons[].name',
+    'seasons[].description',
+    'seasons[].registrations[].memberName',
+    'seasons[].registrations[].notes',
+  ],
+  list_club_season_registrations: ['registrations[].memberName', 'registrations[].notes'],
+  list_club_teams: ['teams[].name', 'teams[].staff[].memberName'],
+  get_club_team: [
+    'name',
+    'staff[].memberName',
+    'roster[].memberName',
+    'roster[].member.firstName',
+    'roster[].member.lastName',
+    'roster[].member.knownAs',
+  ],
+  list_club_fixtures: ['fixtures[].title', 'fixtures[].location', 'fixtures[].opponent', 'fixtures[].notes'],
+  get_club_fixture: ['title', 'location', 'opponent', 'notes', 'teamName', 'rsvps[].memberName', 'rsvps[].note'],
+  list_club_races: ['races[].name', 'races[].location', 'races[].entries[].memberName'],
+  get_club_race: ['name', 'location', 'entries[].memberName'],
+  list_club_race_entries: ['entries[].memberName'],
+  get_club_race_results: ['race.name', 'results[].name', 'results[].category', 'results[].ageGroup'],
+  list_club_members: ['members[].firstName', 'members[].lastName', 'members[].knownAs'],
 };
 
 // Invisible and control characters that can hide or reorder text:

@@ -368,7 +368,7 @@ async function handleJsonRpcRequest(
         return toolRefused(
           id,
           'VALIDATION_ERROR',
-          'No active school is set for this account. Name the school in school_slug.',
+          'No active school is set for this account. Name the school in school_slug (or the club in org_slug).',
         );
       }
       if (school !== c.var.schoolSlug) {

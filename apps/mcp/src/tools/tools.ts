@@ -171,6 +171,262 @@ function addCurrency(result: ApiCallResult, country: string | undefined): void {
   (payload as Record<string, unknown>).currency = REGION_CURRENCY[country ?? 'ca'] ?? 'CAD';
 }
 
+// --- Clubs (#5538) payload mappers ---
+// The backend rows carry fields the AI client must never see: payerUserId,
+// stripe/checkout internals, birthYear, createdByUserId and responded-by
+// account ids. Every club after-mapper is an explicit allowlist.
+
+/** Apply fn to the backend `data` payload (or the bare body) in place. */
+function mapPayload(result: ApiCallResult, fn: (payload: unknown) => unknown): void {
+  if (!result.ok) return;
+  const envelope = result.data as { data?: unknown } | undefined;
+  if (envelope && typeof envelope === 'object' && 'data' in envelope) {
+    envelope.data = fn(envelope.data);
+  } else {
+    result.data = fn(result.data);
+  }
+}
+
+/** Copy the listed keys of an object row; non-objects pass through. */
+function pickFields(raw: unknown, keys: readonly string[]): unknown {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  const src = raw as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const key of keys) if (key in src) out[key] = src[key];
+  return out;
+}
+
+const CLUB_MEMBER_KEYS = [
+  'id',
+  'schoolSlug',
+  'firstName',
+  'lastName',
+  'knownAs',
+  'role',
+  'isMinor',
+  'status',
+  'relationship',
+  'orgSlug',
+  'createdAt',
+  'updatedAt',
+] as const;
+
+function mapClubMember(raw: unknown): unknown {
+  return pickFields(raw, CLUB_MEMBER_KEYS);
+}
+
+const CLUB_REGISTRATION_KEYS = [
+  'id',
+  'seasonId',
+  'memberId',
+  'memberName',
+  'status',
+  'amountCents',
+  'paymentStatus',
+  'paymentMethod',
+  'paidAt',
+  'notes',
+  'siblingDiscountCents',
+  'aidDiscountCents',
+  'instalmentCount',
+  'instalmentIntervalDays',
+  'createdAt',
+  'updatedAt',
+] as const;
+
+const CLUB_INSTALMENT_KEYS = [
+  'id',
+  'registrationId',
+  'seq',
+  'amountCents',
+  'dueDate',
+  'status',
+  'paymentMethod',
+  'paidAt',
+  'createdAt',
+  'updatedAt',
+] as const;
+
+function mapClubRegistration(raw: unknown): unknown {
+  const out = pickFields(raw, CLUB_REGISTRATION_KEYS) as Record<string, unknown> | null;
+  if (!out || typeof out !== 'object') return out;
+  const src = raw as Record<string, unknown>;
+  if (Array.isArray(src.instalments)) {
+    out.instalments = src.instalments.map((i) => pickFields(i, CLUB_INSTALMENT_KEYS));
+  }
+  return out;
+}
+
+const CLUB_SEASON_KEYS = [
+  'id',
+  'schoolSlug',
+  'name',
+  'description',
+  'startDate',
+  'endDate',
+  'priceCents',
+  'capacity',
+  'enrolledCount',
+  'siblingDiscountPercent',
+  'isActive',
+  'createdAt',
+  'updatedAt',
+] as const;
+
+function mapClubSeason(raw: unknown): unknown {
+  const out = pickFields(raw, CLUB_SEASON_KEYS) as Record<string, unknown> | null;
+  if (!out || typeof out !== 'object') return out;
+  const src = raw as Record<string, unknown>;
+  if (Array.isArray(src.registrations)) out.registrations = src.registrations.map(mapClubRegistration);
+  return out;
+}
+
+const CLUB_STAFF_KEYS = ['id', 'teamId', 'memberId', 'role', 'memberName', 'createdAt'] as const;
+
+const CLUB_TEAM_KEYS = [
+  'id',
+  'schoolSlug',
+  'seasonId',
+  'name',
+  'sortOrder',
+  'staff',
+  'rosterCount',
+  'createdAt',
+  'updatedAt',
+] as const;
+
+function mapClubStaffList(raw: unknown): unknown {
+  return Array.isArray(raw) ? raw.map((s) => pickFields(s, CLUB_STAFF_KEYS)) : raw;
+}
+
+function mapClubTeamSummary(raw: unknown): unknown {
+  const out = pickFields(raw, CLUB_TEAM_KEYS) as Record<string, unknown> | null;
+  if (!out || typeof out !== 'object') return out;
+  const src = raw as Record<string, unknown>;
+  if ('staff' in src) out.staff = mapClubStaffList(src.staff);
+  return out;
+}
+
+const CLUB_ROSTER_KEYS = [
+  'id',
+  'teamId',
+  'seasonId',
+  'registrationId',
+  'memberId',
+  'playerNumber',
+  'registrationStatus',
+  'memberName',
+  'member',
+  'createdAt',
+] as const;
+
+function mapClubRosterEntry(raw: unknown): unknown {
+  const out = pickFields(raw, CLUB_ROSTER_KEYS) as Record<string, unknown> | null;
+  if (!out || typeof out !== 'object') return out;
+  if ('member' in out) out.member = mapClubMember(out.member);
+  return out;
+}
+
+function mapClubTeamDetail(raw: unknown): unknown {
+  const out = mapClubTeamSummary(raw) as Record<string, unknown> | null;
+  if (!out || typeof out !== 'object') return out;
+  const src = raw as Record<string, unknown>;
+  if (Array.isArray(src.roster)) out.roster = src.roster.map(mapClubRosterEntry);
+  return out;
+}
+
+const CLUB_FIXTURE_KEYS = [
+  'id',
+  'schoolSlug',
+  'teamId',
+  'seasonId',
+  'kind',
+  'title',
+  'fixtureDate',
+  'startsAt',
+  'endsAt',
+  'location',
+  'opponent',
+  'homeAway',
+  'status',
+  'notes',
+  'createdAt',
+  'updatedAt',
+] as const;
+
+const CLUB_RSVP_KEYS = ['memberId', 'status', 'note', 'memberName', 'respondedAt'] as const;
+
+function mapClubFixture(raw: unknown): unknown {
+  return pickFields(raw, CLUB_FIXTURE_KEYS);
+}
+
+function mapClubFixtureDetail(raw: unknown): unknown {
+  const out = pickFields(raw, [...CLUB_FIXTURE_KEYS, 'teamName', 'rsvpCounts', 'rsvps']) as Record<
+    string,
+    unknown
+  > | null;
+  if (!out || typeof out !== 'object') return out;
+  const src = raw as Record<string, unknown>;
+  const counts = src.rsvpCounts as Record<string, unknown> | null | undefined;
+  if (counts && typeof counts === 'object') {
+    out.rsvpCounts = pickFields(counts, ['attending', 'declined', 'maybe']);
+  }
+  if (Array.isArray(src.rsvps)) out.rsvps = src.rsvps.map((r) => pickFields(r, CLUB_RSVP_KEYS));
+  return out;
+}
+
+const CLUB_RACE_KEYS = [
+  'id',
+  'schoolSlug',
+  'seasonId',
+  'name',
+  'raceDate',
+  'startTime',
+  'location',
+  'status',
+  'registrationOpensAt',
+  'registrationClosesAt',
+  'waiverRequired',
+  'donationUrl',
+  'categories',
+  'ageGroups',
+  'waves',
+  'entries',
+  'createdAt',
+  'updatedAt',
+] as const;
+
+const CLUB_RACE_ENTRY_KEYS = [
+  'id',
+  'raceId',
+  'memberId',
+  'categoryId',
+  'ageGroupId',
+  'waveId',
+  'bibNumber',
+  'status',
+  'paymentStatus',
+  'paymentMethod',
+  'amountCents',
+  'paidAt',
+  'showNameOnPublicResults',
+  'memberName',
+  'createdAt',
+  'updatedAt',
+] as const;
+
+function mapClubRaceEntry(raw: unknown): unknown {
+  return pickFields(raw, CLUB_RACE_ENTRY_KEYS);
+}
+
+function mapClubRace(raw: unknown): unknown {
+  const out = pickFields(raw, CLUB_RACE_KEYS) as Record<string, unknown> | null;
+  if (!out || typeof out !== 'object') return out;
+  const src = raw as Record<string, unknown>;
+  if (Array.isArray(src.entries)) out.entries = src.entries.map(mapClubRaceEntry);
+  return out;
+}
+
 const TOOL_SPECS: Record<string, ToolSpec> = {
   // User
   get_my_context: {
@@ -1211,6 +1467,125 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
         }),
       };
     },
+  },
+
+  // --- Clubs (#5538, S11 of #5447) ---
+  // org_slug names the club organization; the backend is the membership
+  // authority on every /api/orgs route. Each after-mapper is a field
+  // allowlist: payer ids, stripe/checkout internals, birth years and
+  // creator account ids never reach the AI client.
+  list_my_club_memberships: {
+    method: 'GET',
+    path: '/api/users/me/org-members',
+    after: (result) => mapPayload(result, (p) => (Array.isArray(p) ? { members: p.map(mapClubMember) } : p)),
+  },
+  list_club_seasons: {
+    method: 'GET',
+    path: '/api/orgs/:org_slug/seasons',
+    required: ['org_slug'],
+    after: (result) => mapPayload(result, (p) => (Array.isArray(p) ? { seasons: p.map(mapClubSeason) } : p)),
+  },
+  list_club_season_registrations: {
+    method: 'GET',
+    path: '/api/orgs/:org_slug/seasons/:season_id/registrations',
+    required: ['org_slug', 'season_id'],
+    after: (result) =>
+      mapPayload(result, (p) => (Array.isArray(p) ? { registrations: p.map(mapClubRegistration) } : p)),
+  },
+  list_club_teams: {
+    method: 'GET',
+    path: '/api/orgs/:org_slug/seasons/:season_id/teams',
+    required: ['org_slug', 'season_id'],
+    after: (result) => mapPayload(result, (p) => (Array.isArray(p) ? { teams: p.map(mapClubTeamSummary) } : p)),
+  },
+  get_club_team: {
+    method: 'GET',
+    path: '/api/orgs/:org_slug/teams/:team_id',
+    required: ['org_slug', 'team_id'],
+    after: (result) => mapPayload(result, mapClubTeamDetail),
+  },
+  list_club_fixtures: {
+    method: 'GET',
+    path: '/api/orgs/:org_slug/fixtures',
+    required: ['org_slug'],
+    query: (args) => ({
+      seasonId: args.season_id as string | undefined,
+      teamId: args.team_id as string | undefined,
+      from: args.from as string | undefined,
+      to: args.to as string | undefined,
+    }),
+    after: (result) => mapPayload(result, (p) => (Array.isArray(p) ? { fixtures: p.map(mapClubFixture) } : p)),
+  },
+  get_club_fixture: {
+    method: 'GET',
+    path: '/api/orgs/:org_slug/fixtures/:fixture_id',
+    required: ['org_slug', 'fixture_id'],
+    after: (result) => mapPayload(result, mapClubFixtureDetail),
+  },
+  list_club_races: {
+    method: 'GET',
+    path: '/api/orgs/:org_slug/races',
+    required: ['org_slug'],
+    after: (result) => mapPayload(result, (p) => (Array.isArray(p) ? { races: p.map(mapClubRace) } : p)),
+  },
+  get_club_race: {
+    method: 'GET',
+    path: '/api/orgs/:org_slug/races/:race_id',
+    required: ['org_slug', 'race_id'],
+    after: (result) => mapPayload(result, mapClubRace),
+  },
+  list_club_race_entries: {
+    method: 'GET',
+    path: '/api/orgs/:org_slug/races/:race_id/entries',
+    required: ['org_slug', 'race_id'],
+    after: (result) => mapPayload(result, (p) => (Array.isArray(p) ? { entries: p.map(mapClubRaceEntry) } : p)),
+  },
+  get_club_race_results: {
+    method: 'GET',
+    path: '/api/public/orgs/:org_slug/races/:race_id/results',
+    required: ['org_slug', 'race_id'],
+    after: (result) =>
+      mapPayload(result, (p) => {
+        const body = p as Record<string, unknown> | null;
+        if (!body || typeof body !== 'object') return p;
+        return {
+          race: pickFields(body.race, ['id', 'name', 'raceDate', 'status']),
+          results: Array.isArray(body.results)
+            ? body.results.map((r) =>
+                pickFields(r, [
+                  'bibNumber',
+                  'name',
+                  'category',
+                  'ageGroup',
+                  'chipTimeMs',
+                  'gunTimeMs',
+                  'placeOverall',
+                  'placeCategory',
+                ]),
+              )
+            : body.results,
+        };
+      }),
+  },
+  list_club_members: {
+    method: 'GET',
+    path: '/api/orgs/:org_slug/members',
+    required: ['org_slug'],
+    query: (args) => ({
+      status: args.status as string | undefined,
+      role: args.role as string | undefined,
+      limit: args.limit !== undefined ? String(args.limit) : undefined,
+      offset: args.offset !== undefined ? String(args.offset) : undefined,
+    }),
+    after: (result) =>
+      mapPayload(result, (p) => {
+        const body = p as Record<string, unknown> | null;
+        if (!body || typeof body !== 'object') return p;
+        return {
+          ...body,
+          members: Array.isArray(body.members) ? body.members.map(mapClubMember) : body.members,
+        };
+      }),
   },
 };
 

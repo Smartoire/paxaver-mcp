@@ -12,9 +12,14 @@ import type { AppVariables, Env } from '../env.js';
 
 export type SchoolPermissions = { ok: true; permissions: string[] } | { ok: false };
 
-/** The school a tool call acts on: its school_slug argument, else the active school. */
+/**
+ * The organization a tool call acts on: its org_slug argument (club
+ * tools, #5538), else its school_slug argument, else the active school.
+ * A club can never be the active school, so org_slug is checked first —
+ * the two never appear on the same tool.
+ */
 export function targetSchoolFor(args: Record<string, unknown>, ctx: Pick<AppVariables, 'schoolSlug'>): string {
-  const explicit = args.school_slug;
+  const explicit = args.org_slug ?? args.school_slug;
   return typeof explicit === 'string' && explicit ? explicit : ctx.schoolSlug || '';
 }
 

@@ -609,6 +609,107 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     requiresConfirmation: true,
   },
 
+  // --- Clubs (#5538, S11 of #5447) ---
+  // Reads carry no requiredRoles: org membership and staff-vs-member
+  // narrowing are enforced per-route by the backend. list_club_members is
+  // the staff roster view and stays role-gated.
+  list_my_club_memberships: {
+    capability: 'view_account',
+    requiresEntitlement: false,
+    classifications: ['READ'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  list_club_seasons: {
+    capability: 'view_events',
+    requiresEntitlement: false,
+    classifications: ['READ', 'PRIVACY_SENSITIVE'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  list_club_season_registrations: {
+    capability: 'view_events',
+    requiresEntitlement: false,
+    classifications: ['READ', 'PRIVACY_SENSITIVE'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  list_club_teams: {
+    capability: 'view_events',
+    requiresEntitlement: false,
+    classifications: ['READ'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  get_club_team: {
+    capability: 'view_events',
+    requiresEntitlement: false,
+    classifications: ['READ', 'PRIVACY_SENSITIVE'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  list_club_fixtures: {
+    capability: 'view_events',
+    requiresEntitlement: false,
+    classifications: ['READ'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  get_club_fixture: {
+    capability: 'view_events',
+    requiresEntitlement: false,
+    classifications: ['READ', 'PRIVACY_SENSITIVE'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  list_club_races: {
+    capability: 'view_events',
+    requiresEntitlement: false,
+    classifications: ['READ'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  get_club_race: {
+    capability: 'view_events',
+    requiresEntitlement: false,
+    classifications: ['READ', 'PRIVACY_SENSITIVE'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  list_club_race_entries: {
+    capability: 'view_events',
+    requiresEntitlement: false,
+    classifications: ['READ', 'PRIVACY_SENSITIVE'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  get_club_race_results: {
+    capability: 'view_events',
+    requiresEntitlement: false,
+    classifications: ['READ'],
+    requiredRoles: [],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+  list_club_members: {
+    capability: null,
+    requiresEntitlement: false,
+    classifications: ['READ', 'ADMIN', 'PRIVACY_SENSITIVE'],
+    requiredRoles: ['pac_cordinator'],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+
   // --- Family benefits info (#5448) ---
   // Read-only static canada.ca content for CA callers; no backend route,
   // no personal data, no eligibility verdicts.

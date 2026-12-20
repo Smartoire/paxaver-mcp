@@ -121,7 +121,7 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) for the full development setup.
 
 ## Tools
 
-The server exposes 73 tools grouped into categories. Visibility in
+The server exposes 87 tools grouped into categories. Visibility in
 `tools/list` is filtered by the caller's roles and granted scopes (see
 [Scopes](#scopes)); every call is re-authorized before dispatch, and the backend
 re-checks data-level access (defense-in-depth).
@@ -140,6 +140,14 @@ re-checks data-level access (defense-in-depth).
 | Reports                  | `get_reconciliation_summary`, `get_sales_stats`, `get_meal_counts`                                                                                                                                                                                                                                                                                                                                                            |
 | Family benefits (Canada) | `list_family_benefits_info`, `get_family_benefit_info`                                                                                                                                                                                                                                                                                                                                                                        |
 | Public directory         | `find_school`, `school_profile`, `public_school_events`, `school_food_programs`, `how_to_join`                                                                                                                                                                                                                                                                                                                                |
+| Clubs                    | `list_my_club_memberships`, `list_club_seasons`, `list_club_season_registrations`, `list_club_teams`, `get_club_team`, `list_club_fixtures`, `get_club_fixture`, `list_club_races`, `get_club_race`, `list_club_race_entries`, `get_club_race_results`, `list_club_members`                                                                                                            |
+
+Club tools name the organization with `org_slug` — call
+`list_my_club_memberships` first to discover the clubs the account belongs
+to. The backend checks membership on every call and narrows staff vs member
+rows itself; `list_club_members` is the staff roster view and needs the
+`pac_cordinator` role on that club. Payment and checkout internals, member
+birthdates and account ids are stripped before results reach the client.
 
 ### Scopes
 

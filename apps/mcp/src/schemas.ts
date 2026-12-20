@@ -89,6 +89,310 @@ const BENEFIT_LOCALE_PROPERTY = {
   description: "Language of the returned text - 'en' (default) or 'fr'",
 } as const;
 
+// --- Clubs (#5538, S11 of #5447) ---
+// Club tools name the organization with org_slug, never school_slug: a
+// club is not a school and cannot be the caller's active school, so the
+// school_slug ownership check would refuse every member-facing call. The
+// backend stays the membership authority on every org route.
+const ORG_SLUG_PROPERTY = {
+  type: 'string',
+  description:
+    'Club organization slug. Call list_my_club_memberships first: each row carries the orgSlug of a club the account belongs to.',
+} as const;
+
+// The public org-member shape the backend sends tool tokens: name, role
+// and status only — birthdate, email and phone are stripped server-side
+// (member-fields.ts), and createdByUserId never leaves the route.
+const CLUB_MEMBER_SCHEMA = {
+  type: 'object',
+  properties: {
+    id: { type: 'string', description: 'Org member ID' },
+    schoolSlug: { type: 'string', description: 'Club organization slug this member belongs to' },
+    firstName: { type: 'string', description: 'Member first name' },
+    lastName: { type: ['string', 'null'], description: 'Member last name' },
+    knownAs: { type: ['string', 'null'], description: 'Preferred name, when set' },
+    role: {
+      type: 'string',
+      enum: ['member', 'player', 'coach', 'manager', 'official'],
+      description: 'Member record role - a label, not a permission',
+    },
+    isMinor: { type: 'boolean', description: 'Whether the member is under 18' },
+    status: { type: 'string', enum: ['active', 'inactive'], description: 'Member record status' },
+    relationship: {
+      type: 'string',
+      enum: ['self', 'guardian'],
+      description: 'list_my_club_memberships only: how the caller account is linked to this member',
+    },
+    orgSlug: {
+      type: 'string',
+      description: 'list_my_club_memberships only: the club this member belongs to',
+    },
+    createdAt: { type: 'string', description: 'ISO timestamp the member record was created' },
+    updatedAt: { type: 'string', description: 'ISO timestamp the member record was last updated' },
+  },
+} as const;
+
+// A season registration as the MCP adapter forwards it: the payment and
+// checkout internals (payerUserId, stripe ids, checkout expiry, aid code
+// id) are stripped by the after-mapper before this reaches the client.
+const CLUB_REGISTRATION_SCHEMA = {
+  type: 'object',
+  properties: {
+    id: { type: 'string', description: 'Registration ID' },
+    seasonId: { type: 'string', description: 'Season the registration belongs to' },
+    memberId: { type: 'string', description: 'Org member ID of the registrant' },
+    memberName: { type: ['string', 'null'], description: 'Display name of the registrant' },
+    status: {
+      type: 'string',
+      enum: ['registered', 'cancelled', 'waitlist'],
+      description: 'Registration status - waitlisted rows took no payment',
+    },
+    amountCents: { type: 'integer', description: 'Amount charged, in cents, after discounts' },
+    paymentStatus: {
+      type: ['string', 'null'],
+      enum: ['not_required', 'pending', 'paid', 'refunded', 'failed', null],
+      description: 'Payment status of the registration',
+    },
+    paymentMethod: {
+      type: ['string', 'null'],
+      enum: ['wallet', 'card', null],
+      description: 'How the registration was paid',
+    },
+    paidAt: { type: ['string', 'null'], description: 'ISO timestamp the registration was paid' },
+    notes: { type: ['string', 'null'], description: 'Registration notes' },
+    siblingDiscountCents: { type: 'integer', description: 'Sibling discount applied, in cents' },
+    aidDiscountCents: { type: 'integer', description: 'Aid-code discount applied, in cents' },
+    instalmentCount: {
+      type: ['integer', 'null'],
+      description: 'Number of instalments when the registration is on a payment plan',
+    },
+    instalmentIntervalDays: {
+      type: ['integer', 'null'],
+      description: 'Days between instalments on a payment plan',
+    },
+    instalments: {
+      type: 'array',
+      items: { type: 'object' },
+      description: 'Instalment schedule rows (id, seq, amountCents, dueDate, status, ...) on a plan',
+    },
+    createdAt: { type: 'string', description: 'ISO timestamp the registration was created' },
+    updatedAt: { type: 'string', description: 'ISO timestamp the registration was last updated' },
+  },
+} as const;
+
+const CLUB_SEASON_SCHEMA = {
+  type: 'object',
+  properties: {
+    id: { type: 'string', description: 'Season ID' },
+    schoolSlug: { type: 'string', description: 'Club organization slug' },
+    name: { type: 'string', description: 'Season name' },
+    description: { type: ['string', 'null'], description: 'Season description' },
+    startDate: { type: ['string', 'null'], description: 'Season start date, YYYY-MM-DD' },
+    endDate: { type: ['string', 'null'], description: 'Season end date, YYYY-MM-DD' },
+    priceCents: { type: 'integer', description: 'Season registration price, in cents' },
+    capacity: { type: ['integer', 'null'], description: 'Seat capacity; null means unlimited' },
+    enrolledCount: { type: 'integer', description: 'Number of registered (not waitlisted) members' },
+    siblingDiscountPercent: {
+      type: ['integer', 'null'],
+      description: 'Sibling discount percent, 0-100; null or 0 means off',
+    },
+    isActive: { type: 'boolean', description: 'Whether the season is active (staff also see archived seasons)' },
+    registrations: {
+      type: 'array',
+      items: CLUB_REGISTRATION_SCHEMA,
+      description:
+        "Registrations on this season visible to the caller - staff see every row, members only their own linked members'",
+    },
+    createdAt: { type: 'string', description: 'ISO timestamp the season was created' },
+    updatedAt: { type: 'string', description: 'ISO timestamp the season was last updated' },
+  },
+} as const;
+
+const CLUB_STAFF_SCHEMA = {
+  type: 'object',
+  properties: {
+    id: { type: 'string', description: 'Staff assignment ID' },
+    teamId: { type: 'string', description: 'Team ID' },
+    memberId: { type: 'string', description: 'Org member ID of the staff member' },
+    role: { type: 'string', enum: ['coach', 'manager'], description: 'Team staff role' },
+    memberName: { type: ['string', 'null'], description: 'Display name of the staff member' },
+    createdAt: { type: 'string', description: 'ISO timestamp the assignment was created' },
+  },
+} as const;
+
+const CLUB_TEAM_SCHEMA = {
+  type: 'object',
+  properties: {
+    id: { type: 'string', description: 'Team ID' },
+    schoolSlug: { type: 'string', description: 'Club organization slug' },
+    seasonId: { type: 'string', description: 'Season the team belongs to' },
+    name: { type: 'string', description: 'Team name' },
+    sortOrder: { type: 'integer', description: 'Display order within the season' },
+    staff: {
+      type: 'array',
+      items: CLUB_STAFF_SCHEMA,
+      description: 'Coach and manager assignments',
+    },
+    rosterCount: { type: 'integer', description: 'Number of rostered members' },
+    createdAt: { type: 'string', description: 'ISO timestamp the team was created' },
+    updatedAt: { type: 'string', description: 'ISO timestamp the team was last updated' },
+  },
+} as const;
+
+const CLUB_ROSTER_ENTRY_SCHEMA = {
+  type: 'object',
+  properties: {
+    id: { type: 'string', description: 'Roster entry ID' },
+    teamId: { type: 'string', description: 'Team ID' },
+    seasonId: { type: 'string', description: 'Season ID' },
+    registrationId: { type: 'string', description: 'Season registration the roster seat came from' },
+    memberId: { type: 'string', description: 'Org member ID' },
+    playerNumber: { type: ['string', 'null'], description: 'Jersey number, when set' },
+    registrationStatus: {
+      type: ['string', 'null'],
+      description: 'Status of the backing season registration',
+    },
+    memberName: { type: ['string', 'null'], description: 'Display name from the registration' },
+    member: {
+      ...CLUB_MEMBER_SCHEMA,
+      type: ['object', 'null'],
+      description: 'The org member record (name, role, status only), or null when deleted',
+    },
+    createdAt: { type: 'string', description: 'ISO timestamp the entry was created' },
+  },
+} as const;
+
+const CLUB_FIXTURE_SCHEMA = {
+  type: 'object',
+  properties: {
+    id: { type: 'string', description: 'Fixture ID' },
+    schoolSlug: { type: 'string', description: 'Club organization slug' },
+    teamId: { type: 'string', description: 'Team the fixture belongs to' },
+    seasonId: { type: 'string', description: 'Season of the team' },
+    kind: { type: 'string', enum: ['game', 'practice'], description: 'Fixture kind' },
+    title: { type: 'string', description: 'Fixture title' },
+    fixtureDate: { type: 'string', description: 'Fixture date, YYYY-MM-DD' },
+    startsAt: { type: ['string', 'null'], description: 'Start time, HH:MM' },
+    endsAt: { type: ['string', 'null'], description: 'End time, HH:MM' },
+    location: { type: ['string', 'null'], description: 'Venue or address' },
+    opponent: { type: ['string', 'null'], description: 'Opposing team name for a game' },
+    homeAway: { type: ['string', 'null'], enum: ['home', 'away', null], description: 'Home or away for a game' },
+    status: {
+      type: 'string',
+      enum: ['scheduled', 'cancelled', 'postponed'],
+      description: 'Fixture status - cancelled and postponed keep their RSVP history',
+    },
+    notes: { type: ['string', 'null'], description: 'Staff notes on the fixture' },
+    createdAt: { type: 'string', description: 'ISO timestamp the fixture was created' },
+    updatedAt: { type: 'string', description: 'ISO timestamp the fixture was last updated' },
+  },
+} as const;
+
+// get_club_fixture adds the team name, the RSVP rollup and the per-member
+// RSVP rows on top of the list shape.
+const CLUB_FIXTURE_DETAIL_PROPERTIES = {
+  teamName: { type: ['string', 'null'], description: 'The team name' },
+  rsvpCounts: {
+    type: 'object',
+    description: 'RSVP rollup counts',
+    properties: {
+      attending: { type: 'integer' },
+      declined: { type: 'integer' },
+      maybe: { type: 'integer' },
+    },
+  },
+  rsvps: {
+    type: 'array',
+    description: 'Per-member RSVP rows',
+    items: {
+      type: 'object',
+      properties: {
+        memberId: { type: 'string', description: 'Org member ID' },
+        status: { type: 'string', enum: ['attending', 'declined', 'maybe'] },
+        note: { type: ['string', 'null'], description: 'RSVP note - staff only, null for members' },
+        memberName: { type: ['string', 'null'], description: 'Display name of the respondent' },
+        respondedAt: { type: 'string', description: 'ISO timestamp of the last response' },
+      },
+    },
+  },
+} as const;
+
+// A race entry as forwarded: birthYear, payerUserId, checkoutGroupId and
+// every stripe/checkout field are stripped by the after-mapper — member
+// birthdates are first-party only (#5538).
+const CLUB_RACE_ENTRY_SCHEMA = {
+  type: 'object',
+  properties: {
+    id: { type: 'string', description: 'Entry ID' },
+    raceId: { type: 'string', description: 'Race ID' },
+    memberId: { type: 'string', description: 'Org member ID of the entrant' },
+    categoryId: { type: 'string', description: 'Race category ID' },
+    ageGroupId: { type: ['string', 'null'], description: 'Age group ID, when assigned' },
+    waveId: { type: ['string', 'null'], description: 'Start wave ID, when assigned' },
+    bibNumber: { type: ['integer', 'null'], description: 'Bib number, when assigned' },
+    status: { type: 'string', enum: ['registered', 'cancelled'], description: 'Entry status' },
+    paymentStatus: {
+      type: ['string', 'null'],
+      enum: ['not_required', 'pending', 'paid', 'refunded', 'failed', null],
+      description: 'Payment status of the entry',
+    },
+    paymentMethod: { type: ['string', 'null'], enum: ['card', null], description: 'Race entries are card-only' },
+    amountCents: { type: 'integer', description: 'Entry price charged, in cents' },
+    paidAt: { type: ['string', 'null'], description: 'ISO timestamp the entry was paid' },
+    showNameOnPublicResults: {
+      type: 'boolean',
+      description: 'Whether the registrant opted in to a name on the public results board',
+    },
+    memberName: { type: ['string', 'null'], description: 'Display name of the entrant' },
+    createdAt: { type: 'string', description: 'ISO timestamp the entry was created' },
+    updatedAt: { type: 'string', description: 'ISO timestamp the entry was last updated' },
+  },
+} as const;
+
+const CLUB_RACE_SCHEMA = {
+  type: 'object',
+  properties: {
+    id: { type: 'string', description: 'Race ID' },
+    schoolSlug: { type: 'string', description: 'Club organization slug' },
+    seasonId: { type: ['string', 'null'], description: 'Linked season ID, when set' },
+    name: { type: 'string', description: 'Race name' },
+    raceDate: { type: 'string', description: 'Race date, YYYY-MM-DD' },
+    startTime: { type: ['string', 'null'], description: 'Start time, HH:MM' },
+    location: { type: ['string', 'null'], description: 'Race location' },
+    status: {
+      type: 'string',
+      enum: ['draft', 'open', 'closed', 'published'],
+      description: 'Race status - members never see drafts',
+    },
+    registrationOpensAt: { type: ['string', 'null'], description: 'Registration window open, ISO date or datetime' },
+    registrationClosesAt: { type: ['string', 'null'], description: 'Registration window close, ISO date or datetime' },
+    waiverRequired: { type: 'boolean', description: 'Whether a signed waiver is required to register' },
+    donationUrl: { type: ['string', 'null'], description: 'Optional donation link for the race' },
+    categories: {
+      type: 'array',
+      items: { type: 'object' },
+      description: 'Race categories (id, name, distanceM, priceCents, capacity, sortOrder, ...)',
+    },
+    ageGroups: {
+      type: 'array',
+      items: { type: 'object' },
+      description: 'Age groups (id, name, birthYearMin, birthYearMax, sortOrder, ...)',
+    },
+    waves: {
+      type: 'array',
+      items: { type: 'object' },
+      description: 'Start waves (id, name, startAt, capacity, sortOrder, ...)',
+    },
+    entries: {
+      type: 'array',
+      items: CLUB_RACE_ENTRY_SCHEMA,
+      description: "Entries visible to the caller - staff see the roster, members only their own linked members'",
+    },
+    createdAt: { type: 'string', description: 'ISO timestamp the race was created' },
+    updatedAt: { type: 'string', description: 'ISO timestamp the race was last updated' },
+  },
+} as const;
+
 const TOOL_DEFINITIONS: ToolDefinition[] = [
   // --- User/account ---
   {
@@ -4166,6 +4470,410 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
       idempotentHint: true,
       openWorldHint: false,
       title: 'Schedule Menu Pattern (Admin)',
+    },
+  },
+  // --- Clubs (#5538, S11 of #5447) ---
+  // Reads: requiredRoles stays empty — the backend narrows staff vs member
+  // rows per caller, and the membership check is authoritative there.
+  {
+    name: 'list_my_club_memberships',
+    title: 'List My Club Memberships',
+    description:
+      "Read-only lookup with no side effects - safe to call repeatedly. Requires authentication: returns the org member records the caller's account is linked to across club organizations (self or guardian links), each carrying the member's name, role, status, the link relationship, and the orgSlug of the club. Use it to discover org_slug values for the other club tools. Birthdate, email and phone are never returned. Live account state - call again if links changed.",
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        members: {
+          type: 'array',
+          items: CLUB_MEMBER_SCHEMA,
+          description: 'Org member records linked to the caller account',
+        },
+      },
+      required: ['members'],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'List My Club Memberships',
+    },
+  },
+  {
+    name: 'list_club_seasons',
+    title: 'List Club Seasons',
+    description:
+      "Read-only lookup with no side effects - safe to call repeatedly. Lists a club's seasons, each with the registrations the caller may see: staff see every season (including archived) and every registration; members see active seasons and only their own linked members' registrations. Registration rows carry status, amount and payment fields but never payer ids or checkout internals. Requires org membership on the club - the backend enforces it. Pass org_slug from list_my_club_memberships.",
+    inputSchema: {
+      type: 'object',
+      properties: { org_slug: ORG_SLUG_PROPERTY },
+      required: ['org_slug'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        seasons: {
+          type: 'array',
+          items: CLUB_SEASON_SCHEMA,
+          description: 'Seasons of the club, each with caller-visible registrations',
+        },
+      },
+      required: ['seasons'],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'List Club Seasons',
+    },
+  },
+  {
+    name: 'list_club_season_registrations',
+    title: 'List Club Season Registrations',
+    description:
+      "Read-only lookup with no side effects - safe to call repeatedly. Lists one club season's registrations: staff see the full roster with member names and payment status; members see only their own linked members' rows. Payment and checkout internals (payer id, stripe references, checkout expiry, aid code id) are stripped before the result reaches the client. Requires org membership - the backend enforces it.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        org_slug: ORG_SLUG_PROPERTY,
+        season_id: { type: 'string', description: 'Season ID - from list_club_seasons' },
+      },
+      required: ['org_slug', 'season_id'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        registrations: {
+          type: 'array',
+          items: CLUB_REGISTRATION_SCHEMA,
+          description: 'Registrations on the season visible to the caller',
+        },
+      },
+      required: ['registrations'],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'List Club Season Registrations',
+    },
+  },
+  {
+    name: 'list_club_teams',
+    title: 'List Club Teams',
+    description:
+      "Read-only lookup with no side effects - safe to call repeatedly. Lists a club season's teams with their coach/manager staff assignments (member names) and roster counts. Org staff and linked club members can read; the backend refuses anyone else. Use get_club_team for one team's full roster.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        org_slug: ORG_SLUG_PROPERTY,
+        season_id: { type: 'string', description: 'Season ID - from list_club_seasons' },
+      },
+      required: ['org_slug', 'season_id'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        teams: {
+          type: 'array',
+          items: CLUB_TEAM_SCHEMA,
+          description: 'Teams of the season with staff and roster counts',
+        },
+      },
+      required: ['teams'],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'List Club Teams',
+    },
+  },
+  {
+    name: 'get_club_team',
+    title: 'Get Club Team',
+    description:
+      "Read-only lookup with no side effects - safe to call repeatedly. Returns one club team's detail: staff assignments and the full roster - each entry carries the registration id, member id, player number, registration status and the member's name, role and status only (never birthdate, email or phone). Org staff, the team's own coach/manager, and guardians of rostered members can read; the backend enforces it.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        org_slug: ORG_SLUG_PROPERTY,
+        team_id: { type: 'string', description: 'Team ID - from list_club_teams' },
+      },
+      required: ['org_slug', 'team_id'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        ...CLUB_TEAM_SCHEMA.properties,
+        roster: {
+          type: 'array',
+          items: CLUB_ROSTER_ENTRY_SCHEMA,
+          description: 'Roster entries with member summaries',
+        },
+      },
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Get Club Team',
+    },
+  },
+  {
+    name: 'list_club_fixtures',
+    title: 'List Club Fixtures',
+    description:
+      "Read-only lookup with no side effects - safe to call repeatedly. Lists a club's fixtures (games and practices) ordered by date. Staff see every fixture; members see only fixtures of teams they staff or are rostered on - the backend enforces that scope. Optional filters: season_id, team_id, and a from/to date range on fixture_date (YYYY-MM-DD, inclusive).",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        org_slug: ORG_SLUG_PROPERTY,
+        season_id: { type: 'string', description: 'Only fixtures of this season' },
+        team_id: { type: 'string', description: 'Only fixtures of this team' },
+        from: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'Earliest fixture date, YYYY-MM-DD' },
+        to: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'Latest fixture date, YYYY-MM-DD' },
+      },
+      required: ['org_slug'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        fixtures: {
+          type: 'array',
+          items: CLUB_FIXTURE_SCHEMA,
+          description: 'Fixtures visible to the caller, ordered by date',
+        },
+      },
+      required: ['fixtures'],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'List Club Fixtures',
+    },
+  },
+  {
+    name: 'get_club_fixture',
+    title: 'Get Club Fixture',
+    description:
+      "Read-only lookup with no side effects - safe to call repeatedly. Returns one fixture with its team name, RSVP rollup counts and per-member RSVP rows. A member's RSVP note is shown to staff only; everyone else sees note: null. Read access matches list_club_fixtures - staff, or members of the fixture's team.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        org_slug: ORG_SLUG_PROPERTY,
+        fixture_id: { type: 'string', description: 'Fixture ID - from list_club_fixtures' },
+      },
+      required: ['org_slug', 'fixture_id'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: { ...CLUB_FIXTURE_SCHEMA.properties, ...CLUB_FIXTURE_DETAIL_PROPERTIES },
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Get Club Fixture',
+    },
+  },
+  {
+    name: 'list_club_races',
+    title: 'List Club Races',
+    description:
+      "Read-only lookup with no side effects - safe to call repeatedly. Lists a club's races, each with its categories, age groups, waves and the entries the caller may see. Staff see every race including drafts and the full entry roster; members see non-draft races and only their own linked members' entries. Entry rows never carry birth year, payer ids or checkout internals.",
+    inputSchema: {
+      type: 'object',
+      properties: { org_slug: ORG_SLUG_PROPERTY },
+      required: ['org_slug'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        races: {
+          type: 'array',
+          items: CLUB_RACE_SCHEMA,
+          description: 'Races of the club visible to the caller',
+        },
+      },
+      required: ['races'],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'List Club Races',
+    },
+  },
+  {
+    name: 'get_club_race',
+    title: 'Get Club Race',
+    description:
+      'Read-only lookup with no side effects - safe to call repeatedly. Returns one race with its categories, age groups, waves and caller-visible entries. Members never see draft races (the backend answers not-found); staff see drafts and the full roster. Entries never carry birth year, payer ids or checkout internals.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        org_slug: ORG_SLUG_PROPERTY,
+        race_id: { type: 'string', description: 'Race ID - from list_club_races' },
+      },
+      required: ['org_slug', 'race_id'],
+      additionalProperties: false,
+    },
+    outputSchema: CLUB_RACE_SCHEMA,
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Get Club Race',
+    },
+  },
+  {
+    name: 'list_club_race_entries',
+    title: 'List Club Race Entries',
+    description:
+      "Read-only lookup with no side effects - safe to call repeatedly. Lists one race's entries: staff see the full roster; members see only their own linked members' entries. Each row carries member name, category, wave, bib number, status and payment fields - never birth year, payer ids or checkout internals.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        org_slug: ORG_SLUG_PROPERTY,
+        race_id: { type: 'string', description: 'Race ID - from list_club_races' },
+      },
+      required: ['org_slug', 'race_id'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        entries: {
+          type: 'array',
+          items: CLUB_RACE_ENTRY_SCHEMA,
+          description: 'Entries on the race visible to the caller',
+        },
+      },
+      required: ['entries'],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'List Club Race Entries',
+    },
+  },
+  {
+    name: 'get_club_race_results',
+    title: 'Get Club Race Results',
+    description:
+      'Read-only lookup with no side effects - safe to call repeatedly. Returns the public results board of a published club race: bib number, an opted-in name (first name plus last initial only), category, age group, chip and gun times, and places. Draft, open and closed races answer not-found, and entries with pending payment or a cancelled status are excluded - the backend enforces all of it on this anonymous-safe route.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        org_slug: ORG_SLUG_PROPERTY,
+        race_id: { type: 'string', description: 'Race ID - from list_club_races' },
+      },
+      required: ['org_slug', 'race_id'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        race: {
+          type: 'object',
+          properties: {
+            id: { type: 'string', description: 'Race ID' },
+            name: { type: 'string', description: 'Race name' },
+            raceDate: { type: 'string', description: 'Race date, YYYY-MM-DD' },
+            status: { type: 'string', description: 'Always published on this route' },
+          },
+        },
+        results: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              bibNumber: { type: ['integer', 'null'], description: 'Bib number' },
+              name: {
+                type: ['string', 'null'],
+                description: 'First name plus last initial - only when the registrant opted in',
+              },
+              category: { type: ['string', 'null'], description: 'Category name' },
+              ageGroup: { type: ['string', 'null'], description: 'Age group name' },
+              chipTimeMs: { type: ['integer', 'null'], description: 'Chip time in milliseconds' },
+              gunTimeMs: { type: ['integer', 'null'], description: 'Gun time in milliseconds' },
+              placeOverall: { type: ['integer', 'null'], description: 'Overall place' },
+              placeCategory: { type: ['integer', 'null'], description: 'Place within the category' },
+            },
+          },
+          description: 'Results rows ordered by place',
+        },
+      },
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Get Club Race Results',
+    },
+  },
+  {
+    name: 'list_club_members',
+    title: 'List Club Members (Admin)',
+    description:
+      "ADMIN: Read-only roster of a club's org members - name, role, minor flag and status, with optional status/role filters and limit/offset paging. Requires pac_cordinator role on that club (platform admins pass). Birthdate, email and phone are never returned. Member-facing club reads use the other club tools; this is the staff roster view.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        org_slug: ORG_SLUG_PROPERTY,
+        status: { type: 'string', enum: ['active', 'inactive'], description: 'Filter by member status' },
+        role: {
+          type: 'string',
+          enum: ['member', 'player', 'coach', 'manager', 'official'],
+          description: 'Filter by member record role',
+        },
+        limit: { type: 'integer', minimum: 1, maximum: 100, description: 'Page size (default 50)' },
+        offset: { type: 'integer', minimum: 0, description: 'Rows to skip' },
+      },
+      required: ['org_slug'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        members: {
+          type: 'array',
+          items: CLUB_MEMBER_SCHEMA,
+          description: 'Org members matching the filters',
+        },
+        total: { type: 'integer', description: 'Total matching members before paging' },
+        limit: { type: 'integer', description: 'Page size applied' },
+        offset: { type: 'integer', description: 'Offset applied' },
+      },
+      required: ['members', 'total', 'limit', 'offset'],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'List Club Members (Admin)',
     },
   },
   // --- Family benefits info (#5448) ---

@@ -268,6 +268,19 @@ describe('tool → backend contract', () => {
       public_school_events: true,
       school_food_programs: true,
       how_to_join: true,
+      // Clubs (#5538) — reads only in this slice; writes land separately.
+      list_my_club_memberships: true,
+      list_club_seasons: true,
+      list_club_season_registrations: true,
+      list_club_teams: true,
+      get_club_team: true,
+      list_club_fixtures: true,
+      get_club_fixture: true,
+      list_club_races: true,
+      get_club_race: true,
+      list_club_race_entries: true,
+      get_club_race_results: true,
+      list_club_members: true,
     };
     expect(Object.fromEntries(ALL_TOOLS.map((tool) => [tool.name, tool.annotations?.idempotentHint]))).toEqual(
       expected,
