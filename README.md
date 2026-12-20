@@ -170,6 +170,7 @@ so a client that supports re-authorization can ask for the missing scopes.
 | `school.menu:read` / `school.menu:write`     | Restaurants and menu items / menu administration                                     |
 | `programs:read` / `programs:write`           | Programs and registrations / registering and admitting                               |
 | `volunteer:read` / `volunteer:write`         | Your volunteer sign-ups and shifts / signing up and shift administration             |
+| `school.comms:write`                         | School announcement drafts (approval stays in Paxaver)                               |
 | `students:sensitive:read`                    | One of your students' detail records                                                 |
 
 A connection that asks for `tools` alone keeps every tool it had before, until
@@ -179,7 +180,7 @@ sees only the tools those scopes cover. Calls that debit a wallet also need
 free event or program, because the same tool covers both.
 
 Some tools (`get_reconciliation_summary`, `get_sales_stats`, `get_meal_counts`,
-`list_pending_approvals`, `draft_announcement`, `get_operation_status`) have no
+`list_pending_approvals`, `get_operation_status`) have no
 backend route for MCP tokens. The server does
 not block them with a scope; the backend refuses those calls.
 

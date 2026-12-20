@@ -28,6 +28,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   registration, payment, race, aid-code, waiver and message writes stay
   refused server-side and get no tools.
 
+### Fixed
+
+- `draft_announcement` and `get_operation_status` now call the real backend
+  announcement routes (`POST`/`GET /api/schools/:slug/announcements[/:id]`,
+  #5108) instead of the never-published `/api/announcements/drafts` paths
+  (#5611). `draft_announcement` takes `title`, `body`, `source_lang`,
+  `channels` and per-language `title`/`body` translations, maps the flat
+  `audience`/`grade`/`division`/`event_id` args onto the backend audience
+  union, and returns the stored draft with `operation_id`, `status`,
+  `requires_approval` and the Paxaver `approval_url`. Both tools are now
+  gated on `pac_cordinator` only — the backend refuses every announcement
+  route for other roles. `draft_announcement` requires the
+  `school.comms:write` scope; `get_operation_status` stays ungated until
+  the backend publishes a token route for the GET.
+
 ## [2.7.15] — 2026-12-18
 
 ### Added

@@ -83,10 +83,15 @@ describe('Authorization policy', () => {
     expect(canSeeTool('archive_restaurant_menu_item', ctx)).toBe(true);
   });
 
-  it('announcement drafts are limited to PAC coordinators and members', () => {
+  it('announcement drafts are limited to PAC coordinators', () => {
+    // The backend gates every announcement route on an approved
+    // pac_cordinator (isApprovedPacCoordinator) — pac_member cannot
+    // succeed, so the tools stay hidden from it (#5611).
     const member = { isPlatformAdmin: false, permissions: ['pac_member'] };
     const eventOnly = { isPlatformAdmin: false, permissions: ['event_cordinator'] };
-    expect(checkToolAuthorization('draft_announcement', member)).toBe('ok');
+    expect(checkToolAuthorization('draft_announcement', member)).toBe('forbidden');
+    expect(canSeeTool('draft_announcement', member)).toBe(false);
+    expect(canSeeTool('get_operation_status', member)).toBe(false);
     expect(checkToolAuthorization('draft_announcement', eventOnly)).toBe('forbidden');
     expect(canSeeTool('get_operation_status', eventOnly)).toBe(false);
     expect(getToolPolicy('draft_announcement')?.requiresConfirmation).toBe(true);

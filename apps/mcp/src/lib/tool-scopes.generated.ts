@@ -55,7 +55,7 @@ export const TOOL_REQUIRED_SCOPES: Readonly<Record<string, readonly string[] | n
   delete_club_team: null,
   discard_lunch_order_draft: ['lunch:write'],
   donate_to_campaign: ['wallet:pay'],
-  draft_announcement: null,
+  draft_announcement: ['school.comms:write'],
   find_school: [],
   get_club_fixture: null,
   get_club_race: null,

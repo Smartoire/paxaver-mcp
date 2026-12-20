@@ -533,12 +533,14 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
 
   // --- Admin: announcements ---
   // A draft never sends from this server: a PAC coordinator approves it in
-  // Paxaver, and only that approval queues the send (#5110).
+  // Paxaver, and only that approval queues the send (#5110). The backend
+  // gates every announcement route on an approved pac_cordinator
+  // (isApprovedPacCoordinator), so pac_member is not enough (#5611).
   draft_announcement: {
     capability: null,
     requiresEntitlement: true,
     classifications: ['WRITE', 'ADMIN'],
-    requiredRoles: ['pac_cordinator', 'pac_member'],
+    requiredRoles: ['pac_cordinator'],
     mutates: true,
     requiresConfirmation: true,
   },
@@ -546,7 +548,7 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     capability: null,
     requiresEntitlement: true,
     classifications: ['READ', 'ADMIN'],
-    requiredRoles: ['pac_cordinator', 'pac_member'],
+    requiredRoles: ['pac_cordinator'],
     mutates: false,
     requiresConfirmation: false,
   },

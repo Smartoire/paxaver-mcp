@@ -166,7 +166,8 @@ export const UNTRUSTED_FIELDS: Record<string, readonly string[]> = {
   ],
   create_restaurant_menu_item: ['name', 'description'],
   update_restaurant_menu_item: ['name', 'description'],
-  draft_announcement: ['preview.title', 'preview.message', 'preview.translations[].message'],
+  draft_announcement: ['title', 'body', 'translations[].title', 'translations[].body'],
+  get_operation_status: ['title', 'body'],
   // Fields the output schema does not fully declare (shallow or absent
   // outputSchema): best-effort paths, skipped when the payload lacks
   // them.

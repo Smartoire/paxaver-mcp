@@ -1122,30 +1122,97 @@ describe('tool → backend contract', () => {
     expect(c?.body).toEqual({ shiftId: 's1' });
   });
 
-  it('draft_announcement posts a draft and never a send, with camelCase body and an idempotency key', async () => {
-    await postTool('draft_announcement', {
-      audience: 'event_registrants',
-      event_id: 'e1',
-      message: 'Bake sale moved to Friday',
-      translations: [{ language: 'fr', message: 'La vente part vendredi' }],
-      schedule: '2026-12-20T09:00:00Z',
-    });
+  it('draft_announcement posts the backend draft schema to the school announcements route', async () => {
+    // The backend answers the stored announcement row; the adapter maps
+    // id → operation_id and adds the approval page URL (#5611).
+    const announcementBackend = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        const recorded = await recordingBackend.fetch(req);
+        const url = new URL(req.url);
+        if (req.method === 'POST' && url.pathname === '/api/schools/test-school/announcements') {
+          return Response.json({
+            data: {
+              id: 'ann-1',
+              schoolSlug: 'test-school',
+              title: 'Bake sale',
+              body: 'Bake sale moved to Friday',
+              sourceLang: 'en',
+              audience: { type: 'event', eventId: 'e1' },
+              channels: ['in_app', 'email'],
+              status: 'draft',
+              scheduledAt: null,
+              sentAt: null,
+              requiresApproval: true,
+              createdBy: 'user-full',
+              translations: [{ lang: 'fr', title: 'Vide-grenier', body: 'La vente part vendredi' }],
+            },
+          });
+        }
+        return recorded;
+      },
+    };
+    const env = { ...TEST_ENV, PAXAVER_API_CA: announcementBackend, PAXAVER_API_US: announcementBackend };
+
+    const res = await postTool(
+      'draft_announcement',
+      {
+        title: 'Bake sale',
+        body: 'Bake sale moved to Friday',
+        source_lang: 'en',
+        audience: 'event_registrants',
+        event_id: 'e1',
+        channels: ['in_app', 'email'],
+        translations: [{ language: 'fr', title: 'Vide-grenier', body: 'La vente part vendredi' }],
+      },
+      env,
+    );
     const sent = calls.filter((c) => c.path !== '/api/users/me/context');
-    expect(sent.map((c) => `${c.method} ${c.path}`)).toEqual(['POST /api/announcements/drafts']);
+    expect(sent.map((c) => `${c.method} ${c.path}`)).toEqual(['POST /api/schools/test-school/announcements']);
     expect(sent[0]?.body).toEqual({
-      schoolSlug: 'test-school',
-      audience: 'event_registrants',
-      eventId: 'e1',
-      message: 'Bake sale moved to Friday',
-      translations: [{ language: 'fr', message: 'La vente part vendredi' }],
-      scheduledAt: '2026-12-20T09:00:00Z',
+      title: 'Bake sale',
+      body: 'Bake sale moved to Friday',
+      sourceLang: 'en',
+      audience: { type: 'event', eventId: 'e1' },
+      channels: ['in_app', 'email'],
+      translations: [{ lang: 'fr', title: 'Vide-grenier', body: 'La vente part vendredi' }],
     });
     expect(sent[0]?.idempotencyKey).toMatch(/^mcp-draft_announcement-[0-9a-f]{64}$/);
+
+    const json = (await res.json()) as {
+      result: { structuredContent: Record<string, unknown> };
+    };
+    const out = json.result.structuredContent;
+    expect(out.operation_id).toBe('ann-1');
+    expect(out.status).toBe('draft');
+    expect(out.requires_approval).toBe(true);
+    expect(out.approval_url).toContain('/test-school/announcements');
+    expect(out.createdBy).toBeUndefined();
+    expect(out.created_by).toBeUndefined();
   });
 
-  it('get_operation_status reads one draft by operation_id', async () => {
+  it('draft_announcement maps the grade_division audience and requires its args', async () => {
+    const c = await callTool('draft_announcement', {
+      title: 'Picture day',
+      body: 'Picture day is Friday',
+      audience: 'grade_division',
+      grade: '3',
+      division: 'A',
+    });
+    expect(c?.body?.audience).toEqual({ type: 'grade', grade: '3', division: 'A' });
+
+    const missing = await postTool('draft_announcement', {
+      title: 'Picture day',
+      body: 'Picture day is Friday',
+      audience: 'grade_division',
+    });
+    const json = (await missing.json()) as { error?: { code: number } };
+    expect(json.error?.code).toBe(-32602);
+  });
+
+  it('get_operation_status reads one announcement by operation_id at the active school', async () => {
     const c = await callTool('get_operation_status', { operation_id: 'draft-42' });
-    expect(`${c?.method} ${c?.path}`).toBe('GET /api/announcements/drafts/draft-42');
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/schools/test-school/announcements/draft-42');
     expect(c?.idempotencyKey).toBeNull();
   });
 
