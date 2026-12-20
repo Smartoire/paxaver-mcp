@@ -1,14 +1,21 @@
+confirmModulesPurge: false
+minimumReleaseAge: 10080
+onlyBuiltDependencies:
+  - esbuild
+  - workerd
+  - sharp
+
 catalog:
-  '@cloudflare/workers-types': ^5.20261104.1
+  '@cloudflare/workers-types': 5.20261210.1
   '@eslint/js': ^10.0.1
-  '@types/node': ^26.6.6
-  eslint: ^10.14.0
-  globals: ^17.14.0
+  '@types/node': 26.6.12
+  eslint: 10.17.0
+  globals: 17.15.0
   hono: ^4.13.7
-  jose: ^6.2.15
-  prettier: ^3.9.10
+  jose: 6.3.1
+  prettier: 3.10.2
   '@typescript/native': npm:typescript@^7.0.2
   typescript: npm:@typescript/typescript6@^6.0.2
-  typescript-eslint: ^8.72.1
+  typescript-eslint: 8.75.0
   vitest: ^5.0.3
-  wrangler: ^4.158.0
+  wrangler: 4.173.1

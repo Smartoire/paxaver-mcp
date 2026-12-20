@@ -82,33 +82,29 @@
     "@peculiar/asn1-schema": "^3.0.0",
     "@peculiar/asn1-x509": "^3.0.0",
     "asn1js": "^4.0.0",
-    "jose": "^6.2.15"
+    "jose": "catalog:"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261201.1",
+    "@cloudflare/workers-types": "catalog:",
     "@eslint/js": "catalog:",
     "@modelcontextprotocol/conformance": "0.1.16",
-    "@types/node": "26.6.6",
+    "@types/node": "catalog:",
     "@typescript/native": "catalog:",
     "ajv": "^8.20.0",
-    "eslint": "^10.14.0",
+    "eslint": "catalog:",
     "globals": "catalog:",
-    "prettier": "3.10.1",
+    "prettier": "catalog:",
     "typescript": "catalog:",
-    "typescript-eslint": "8.74.0",
+    "typescript-eslint": "catalog:",
     "vitest": "catalog:",
-    "wrangler": "4.158.0"
+    "wrangler": "catalog:"
   },
   "pnpm": {
-    "onlyBuiltDependencies": [
-      "esbuild",
-      "workerd",
-      "sharp"
-    ],
     "overrides": {
       "sharp": "^0.35.5",
       "vite": "8.3.7",
-      "ws": "8.23.0"
+      "ws": "8.23.0",
+      "semver": "^7.8.6"
     }
   }
 }

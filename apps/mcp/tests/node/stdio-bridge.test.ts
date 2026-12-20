@@ -7,7 +7,9 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { resolve } from 'node:path';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { ALL_TOOLS } from '../../src/schemas.js';
 
 // Override with BRIDGE_TEST_PORT when the default port is in use.
@@ -15,17 +17,23 @@ const PORT = process.env.BRIDGE_TEST_PORT ?? '8320';
 
 describe('stdio bridge', () => {
   let bridge: ChildProcessWithoutNullStreams | undefined;
+  // `wrangler dev` writes logs and a registry entry under ~/.wrangler (or the
+  // XDG config dir). Sandboxed runs can have a read-only $HOME, so the bridge
+  // gets a private writable one — the same workaround scripts/ci.sh applies.
+  const home = mkdtempSync(join(tmpdir(), 'stdio-bridge-'));
 
   // SIGTERM makes the bridge stop its wrangler process group.
   afterAll(async () => {
-    if (!bridge || bridge.exitCode !== null) return;
-    const exited = new Promise((r) => bridge!.once('exit', r));
-    bridge.kill('SIGTERM');
-    await exited;
+    if (bridge && bridge.exitCode === null) {
+      const exited = new Promise((r) => bridge!.once('exit', r));
+      bridge.kill('SIGTERM');
+      await exited;
+    }
+    rmSync(home, { recursive: true, force: true });
   });
 
   it('answers initialize and tools/list without a token', { timeout: 120_000 }, async () => {
-    const env = { ...process.env, PORT };
+    const env = { ...process.env, PORT, HOME: home, XDG_CONFIG_HOME: home };
     delete env.MCP_BEARER_TOKEN;
     bridge = spawn('node', [resolve(process.cwd(), 'scripts/stdio-bridge.mjs')], { env, stdio: 'pipe' });
     bridge.stderr.resume(); // wrangler logs go to stderr
