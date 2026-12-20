@@ -153,6 +153,17 @@ const VALIDATION_MESSAGE_TOOLS = new Set([
   'update_event_contribution_booth',
   'create_campaign',
   'update_campaign',
+  // Club writes (#5538): the backend zod failures are AppError.validation
+  // messages written for end users.
+  'create_club_season',
+  'update_club_season',
+  'create_club_team',
+  'update_club_team',
+  'set_club_team_staff',
+  'set_club_team_roster',
+  'create_club_fixture',
+  'update_club_fixture',
+  'rsvp_club_fixture',
 ]);
 
 /**

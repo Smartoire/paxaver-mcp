@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Club read tools (#5538): twelve tools over the backend's `/api/orgs`
+  routes — `list_my_club_memberships` (the account's member links across
+  clubs, the way to discover `org_slug` values), club seasons with their
+  registrations, season registrations, teams with staff and rosters,
+  fixtures with RSVP detail, races with entries, the public published-race
+  results board, and the staff member roster (`list_club_members`,
+  `pac_cordinator` only). Club tools take `org_slug`, not `school_slug`;
+  the backend enforces membership and narrows staff vs member rows, and
+  the adapter strips payer ids, stripe/checkout internals, birth years and
+  creator account ids from every result.
+- Club write tools (#5538): ten tools over the same `/api/orgs` routes —
+  season and team create/update/delete, whole-set staff and roster
+  replacement (`set_club_team_staff`, `set_club_team_roster`), fixture
+  create/update (status is the cancel/postpone affordance; fixtures are
+  never deleted) and `rsvp_club_fixture` for member answers. Staff writes
+  need `pac_cordinator` on the club and the PAC AI `full` tool level;
+  registration, payment, race, aid-code, waiver and message writes stay
+  refused server-side and get no tools.
+
 ## [2.7.15] — 2026-12-18
 
 ### Added

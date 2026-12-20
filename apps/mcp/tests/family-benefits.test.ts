@@ -157,7 +157,7 @@ describe('family benefits info tools', () => {
     const names = ((await res.json()) as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name);
     expect(names).not.toContain('list_family_benefits_info');
     expect(names).not.toContain('get_family_benefit_info');
-    expect(names.length).toBe(73);
+    expect(names.length).toBe(95);
   });
 
   it('flags an item stale once lastVerified is more than ~6 months old', async () => {

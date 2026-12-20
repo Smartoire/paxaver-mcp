@@ -565,6 +565,377 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
       is_active: 1,
     },
   ],
+  // Clubs (#5538): rows carry the sensitive fields the backend emits
+  // (payerUserId, stripe/checkout internals, birthYear, createdByUserId)
+  // so the adapter's allowlist mappers are exercised.
+  [
+    /^\/api\/users\/me\/org-members$/,
+    [
+      {
+        id: 'member-1',
+        schoolSlug: 'fixture-1',
+        firstName: 'Fixture',
+        lastName: 'Member',
+        knownAs: null,
+        role: 'player',
+        isMinor: true,
+        status: 'active',
+        relationship: 'guardian',
+        orgSlug: 'fixture-1',
+        birthdate: '2015-01-01',
+        email: 'hidden@example.com',
+        createdAt: '2026-09-01T10:00:00Z',
+        updatedAt: '2026-09-01T10:00:00Z',
+      },
+    ],
+  ],
+  [
+    /^\/api\/orgs\/[^/]+\/members$/,
+    {
+      members: [
+        {
+          id: 'member-1',
+          schoolSlug: 'fixture-1',
+          firstName: 'Fixture',
+          lastName: 'Member',
+          knownAs: null,
+          role: 'player',
+          isMinor: true,
+          status: 'active',
+          birthdate: '2015-01-01',
+          createdAt: '2026-09-01T10:00:00Z',
+          updatedAt: '2026-09-01T10:00:00Z',
+        },
+      ],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    },
+  ],
+  [
+    /^\/api\/orgs\/[^/]+\/seasons\/[^/]+\/registrations$/,
+    [
+      {
+        id: 'reg-1',
+        seasonId: 'season-1',
+        memberId: 'member-1',
+        memberName: 'Fixture Member',
+        payerUserId: 'user-9',
+        status: 'registered',
+        amountCents: 15000,
+        paymentStatus: 'paid',
+        paymentMethod: 'wallet',
+        stripePaymentIntentId: 'pi_fixture',
+        stripeCheckoutSessionId: 'cs_fixture',
+        aidCodeId: 'aid-1',
+        checkoutExpiresAt: '2026-09-02T10:00:00Z',
+        paidAt: '2026-09-01T11:00:00Z',
+        notes: null,
+        siblingDiscountCents: 0,
+        aidDiscountCents: 0,
+        instalmentCount: null,
+        instalmentIntervalDays: null,
+        createdAt: '2026-09-01T10:00:00Z',
+        updatedAt: '2026-09-01T11:00:00Z',
+      },
+    ],
+  ],
+  [
+    /^\/api\/orgs\/[^/]+\/seasons$/,
+    [
+      {
+        id: 'season-1',
+        schoolSlug: 'fixture-1',
+        name: 'Fixture season',
+        description: null,
+        startDate: '2026-09-01',
+        endDate: '2027-06-30',
+        priceCents: 15000,
+        capacity: 20,
+        enrolledCount: 1,
+        siblingDiscountPercent: 10,
+        isActive: true,
+        createdAt: '2026-09-01T10:00:00Z',
+        updatedAt: '2026-09-01T10:00:00Z',
+        registrations: [
+          {
+            id: 'reg-1',
+            seasonId: 'season-1',
+            memberId: 'member-1',
+            memberName: 'Fixture Member',
+            payerUserId: 'user-9',
+            status: 'registered',
+            amountCents: 15000,
+            paymentStatus: 'paid',
+            paymentMethod: 'wallet',
+            stripePaymentIntentId: 'pi_fixture',
+            stripeCheckoutSessionId: 'cs_fixture',
+            aidCodeId: 'aid-1',
+            checkoutExpiresAt: '2026-09-02T10:00:00Z',
+            paidAt: '2026-09-01T11:00:00Z',
+            notes: null,
+            siblingDiscountCents: 0,
+            aidDiscountCents: 0,
+            instalmentCount: null,
+            instalmentIntervalDays: null,
+            createdAt: '2026-09-01T10:00:00Z',
+            updatedAt: '2026-09-01T11:00:00Z',
+          },
+        ],
+      },
+    ],
+  ],
+  [
+    /^\/api\/orgs\/[^/]+\/seasons\/[^/]+\/teams$/,
+    [
+      {
+        id: 'team-1',
+        schoolSlug: 'fixture-1',
+        seasonId: 'season-1',
+        name: 'Fixture team',
+        sortOrder: 0,
+        staff: [
+          {
+            id: 'staff-1',
+            teamId: 'team-1',
+            memberId: 'member-2',
+            role: 'coach',
+            memberName: 'Coach Fixture',
+            userId: 'user-8',
+            createdAt: '2026-09-01T10:00:00Z',
+          },
+        ],
+        rosterCount: 1,
+        createdAt: '2026-09-01T10:00:00Z',
+        updatedAt: '2026-09-01T10:00:00Z',
+      },
+    ],
+  ],
+  [
+    /^\/api\/orgs\/[^/]+\/teams\/[^/]+$/,
+    {
+      id: 'team-1',
+      schoolSlug: 'fixture-1',
+      seasonId: 'season-1',
+      name: 'Fixture team',
+      sortOrder: 0,
+      staff: [
+        {
+          id: 'staff-1',
+          teamId: 'team-1',
+          memberId: 'member-2',
+          role: 'coach',
+          memberName: 'Coach Fixture',
+          createdAt: '2026-09-01T10:00:00Z',
+        },
+      ],
+      rosterCount: 1,
+      createdAt: '2026-09-01T10:00:00Z',
+      updatedAt: '2026-09-01T10:00:00Z',
+      roster: [
+        {
+          id: 'roster-1',
+          teamId: 'team-1',
+          seasonId: 'season-1',
+          registrationId: 'reg-1',
+          memberId: 'member-1',
+          playerNumber: '7',
+          registrationStatus: 'registered',
+          memberName: 'Fixture Member',
+          member: {
+            id: 'member-1',
+            firstName: 'Fixture',
+            lastName: 'Member',
+            knownAs: null,
+            role: 'player',
+            isMinor: true,
+            status: 'active',
+            birthdate: '2015-01-01',
+          },
+          createdAt: '2026-09-01T10:00:00Z',
+        },
+      ],
+    },
+  ],
+  [
+    /^\/api\/orgs\/[^/]+\/fixtures\/[^/]+$/,
+    {
+      id: 'fixture-1',
+      schoolSlug: 'fixture-1',
+      teamId: 'team-1',
+      seasonId: 'season-1',
+      kind: 'game',
+      title: 'Fixture game',
+      fixtureDate: '2026-10-10',
+      startsAt: '10:00',
+      endsAt: '11:30',
+      location: 'Fixture Field',
+      opponent: 'Other Club',
+      homeAway: 'home',
+      status: 'scheduled',
+      notes: null,
+      createdByUserId: 'user-9',
+      createdAt: '2026-09-01T10:00:00Z',
+      updatedAt: '2026-09-01T10:00:00Z',
+      teamName: 'Fixture team',
+      rsvpCounts: { attending: 1, declined: 0, maybe: 0 },
+      rsvps: [
+        {
+          memberId: 'member-1',
+          status: 'attending',
+          note: 'Family note',
+          memberName: 'Fixture Member',
+          respondedAt: '2026-09-02T10:00:00Z',
+        },
+      ],
+    },
+  ],
+  [
+    /^\/api\/orgs\/[^/]+\/fixtures$/,
+    [
+      {
+        id: 'fixture-1',
+        schoolSlug: 'fixture-1',
+        teamId: 'team-1',
+        seasonId: 'season-1',
+        kind: 'practice',
+        title: 'Fixture practice',
+        fixtureDate: '2026-10-03',
+        startsAt: '17:00',
+        endsAt: '18:30',
+        location: null,
+        opponent: null,
+        homeAway: null,
+        status: 'scheduled',
+        notes: null,
+        createdByUserId: 'user-9',
+        createdAt: '2026-09-01T10:00:00Z',
+        updatedAt: '2026-09-01T10:00:00Z',
+      },
+    ],
+  ],
+  [
+    /^\/api\/public\/orgs\/[^/]+\/races\/[^/]+\/results$/,
+    {
+      race: { id: 'race-1', name: 'Fixture race', raceDate: '2026-11-01', status: 'published' },
+      results: [
+        {
+          bibNumber: 12,
+          name: 'Fixture M.',
+          category: 'Fixture cat',
+          ageGroup: 'U12',
+          chipTimeMs: 1800000,
+          gunTimeMs: 1805000,
+          placeOverall: 1,
+          placeCategory: 1,
+          birthYear: 2014,
+          entryId: 'entry-1',
+        },
+      ],
+    },
+  ],
+  [
+    /^\/api\/orgs\/[^/]+\/races\/[^/]+\/entries$/,
+    [
+      {
+        id: 'entry-1',
+        raceId: 'race-1',
+        memberId: 'member-1',
+        categoryId: 'cat-1',
+        ageGroupId: 'age-1',
+        waveId: 'wave-1',
+        birthYear: 2014,
+        bibNumber: 12,
+        status: 'registered',
+        paymentStatus: 'paid',
+        paymentMethod: 'card',
+        amountCents: 2500,
+        checkoutGroupId: 'cg-1',
+        stripeCheckoutSessionId: 'cs_fixture',
+        stripePaymentIntentId: 'pi_fixture',
+        checkoutExpiresAt: '2026-10-01T10:00:00Z',
+        payerUserId: 'user-9',
+        paidAt: '2026-09-20T10:00:00Z',
+        showNameOnPublicResults: true,
+        createdAt: '2026-09-20T10:00:00Z',
+        updatedAt: '2026-09-20T10:00:00Z',
+        memberName: 'Fixture Member',
+      },
+    ],
+  ],
+  [
+    /^\/api\/orgs\/[^/]+\/races\/[^/]+$/,
+    {
+      id: 'race-1',
+      schoolSlug: 'fixture-1',
+      seasonId: 'season-1',
+      name: 'Fixture race',
+      raceDate: '2026-11-01',
+      startTime: '09:00',
+      location: 'Fixture Park',
+      status: 'published',
+      registrationOpensAt: '2026-09-01',
+      registrationClosesAt: '2026-10-15',
+      waiverRequired: true,
+      donationUrl: null,
+      createdAt: '2026-09-01T10:00:00Z',
+      updatedAt: '2026-09-01T10:00:00Z',
+      categories: [{ id: 'cat-1', name: 'Fixture cat', distanceM: 5000, priceCents: 2500 }],
+      ageGroups: [{ id: 'age-1', name: 'U12', birthYearMin: 2013, birthYearMax: 2014 }],
+      waves: [{ id: 'wave-1', name: 'Wave 1', startAt: '09:00', capacity: 50 }],
+      entries: [
+        {
+          id: 'entry-1',
+          raceId: 'race-1',
+          memberId: 'member-1',
+          categoryId: 'cat-1',
+          ageGroupId: 'age-1',
+          waveId: 'wave-1',
+          birthYear: 2014,
+          bibNumber: 12,
+          status: 'registered',
+          paymentStatus: 'paid',
+          paymentMethod: 'card',
+          amountCents: 2500,
+          checkoutGroupId: 'cg-1',
+          stripeCheckoutSessionId: 'cs_fixture',
+          stripePaymentIntentId: 'pi_fixture',
+          checkoutExpiresAt: '2026-10-01T10:00:00Z',
+          payerUserId: 'user-9',
+          paidAt: '2026-09-20T10:00:00Z',
+          showNameOnPublicResults: true,
+          createdAt: '2026-09-20T10:00:00Z',
+          updatedAt: '2026-09-20T10:00:00Z',
+          memberName: 'Fixture Member',
+        },
+      ],
+    },
+  ],
+  [
+    /^\/api\/orgs\/[^/]+\/races$/,
+    [
+      {
+        id: 'race-1',
+        schoolSlug: 'fixture-1',
+        seasonId: 'season-1',
+        name: 'Fixture race',
+        raceDate: '2026-11-01',
+        startTime: '09:00',
+        location: 'Fixture Park',
+        status: 'published',
+        registrationOpensAt: '2026-09-01',
+        registrationClosesAt: '2026-10-15',
+        waiverRequired: true,
+        donationUrl: null,
+        createdAt: '2026-09-01T10:00:00Z',
+        updatedAt: '2026-09-01T10:00:00Z',
+        categories: [],
+        ageGroups: [],
+        waves: [],
+        entries: [],
+      },
+    ],
+  ],
 ];
 
 // GET /api/confirmations/:id answers the caller's own confirmation status
@@ -814,6 +1185,79 @@ const fixtureBackend = {
         .json()
         .catch(() => ({}))) as { amount_cents?: number };
       return Response.json({ data: { donationId: 'don-1', amountCents: body.amount_cents ?? 0 } }, { status: 201 });
+    }
+    // Club writes (#5538): echo the backend's success shapes.
+    if (req.method === 'POST' && /^\/api\/orgs\/[^/]+\/seasons$/.test(url.pathname)) {
+      return Response.json(
+        { data: { id: 'season-1', schoolSlug: 'fixture-1', name: 'Fixture season' } },
+        { status: 201 },
+      );
+    }
+    if (req.method === 'PATCH' && /^\/api\/orgs\/[^/]+\/seasons\/[^/]+$/.test(url.pathname)) {
+      return Response.json({ data: { id: 'season-1' } });
+    }
+    if (req.method === 'POST' && /^\/api\/orgs\/[^/]+\/seasons\/[^/]+\/teams$/.test(url.pathname)) {
+      return Response.json(
+        { data: { id: 'team-1', schoolSlug: 'fixture-1', seasonId: 'season-1', name: 'Fixture team' } },
+        { status: 201 },
+      );
+    }
+    if (req.method === 'PATCH' && /^\/api\/orgs\/[^/]+\/teams\/[^/]+$/.test(url.pathname)) {
+      return Response.json({ data: { id: 'team-1' } });
+    }
+    if (req.method === 'DELETE' && /^\/api\/orgs\/[^/]+\/teams\/[^/]+$/.test(url.pathname)) {
+      return Response.json({ data: { id: 'team-1', deleted: true } });
+    }
+    if (req.method === 'PUT' && /^\/api\/orgs\/[^/]+\/teams\/[^/]+\/staff$/.test(url.pathname)) {
+      return Response.json({
+        data: {
+          id: 'team-1',
+          staff: [
+            {
+              id: 'staff-1',
+              teamId: 'team-1',
+              memberId: 'member-1',
+              role: 'coach',
+              memberName: 'Fixture Coach',
+              createdAt: '2026-01-01T00:00:00Z',
+            },
+          ],
+        },
+      });
+    }
+    if (req.method === 'PUT' && /^\/api\/orgs\/[^/]+\/teams\/[^/]+\/roster$/.test(url.pathname)) {
+      return Response.json({ data: { id: 'team-1', rosterCount: 1 } });
+    }
+    if (req.method === 'POST' && /^\/api\/orgs\/[^/]+\/teams\/[^/]+\/fixtures$/.test(url.pathname)) {
+      return Response.json(
+        {
+          data: {
+            id: 'fixture-1',
+            schoolSlug: 'fixture-1',
+            teamId: 'team-1',
+            seasonId: 'season-1',
+            kind: 'game',
+            title: 'Fixture fixture',
+            fixtureDate: '2026-01-05',
+            startsAt: null,
+            endsAt: null,
+            location: null,
+            opponent: null,
+            homeAway: null,
+            status: 'scheduled',
+            notes: null,
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-01T00:00:00Z',
+          },
+        },
+        { status: 201 },
+      );
+    }
+    if (req.method === 'PATCH' && /^\/api\/orgs\/[^/]+\/fixtures\/[^/]+$/.test(url.pathname)) {
+      return Response.json({ data: { id: 'fixture-1' } });
+    }
+    if (req.method === 'PUT' && /^\/api\/orgs\/[^/]+\/fixtures\/[^/]+\/rsvp$/.test(url.pathname)) {
+      return Response.json({ data: { fixtureId: 'fixture-1', memberId: 'member-1', status: 'attending' } });
     }
     if (req.method === 'GET') {
       const match = LIST_FIXTURES.find(([pattern]) => pattern.test(url.pathname));

@@ -26,7 +26,7 @@ interface Reconciler {
   /** Pick the resource out of the read payload; null when the read cannot show it. */
   select: (payload: unknown, args: Args) => State | null;
   /** True when the selected state already matches the write's desired end state. */
-  isDone: (state: State) => boolean;
+  isDone: (state: State, args: Args) => boolean;
 }
 
 const isObject = (v: unknown): v is State => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -76,6 +76,22 @@ const RECONCILERS: Record<string, Reconciler> = {
     select: findRow((r, args) => r.eventId === String(args.event_id)),
     isDone: (s) => s.status !== 'cancelled',
   },
+  // A 409 on rsvp_club_fixture is a CLASH (the member already has a
+  // conflicting commitment) — the write did not land. Re-reading the
+  // fixture still shows whether the RSVP actually recorded (a retry
+  // after an unknown outcome), so 'already_done' is reachable; a clash
+  // reads back as 'conflict'.
+  rsvp_club_fixture: {
+    path: (args) =>
+      `/api/orgs/${validatePathId(args.org_slug, 'org_slug')}/fixtures/${validatePathId(args.fixture_id, 'fixture_id')}`,
+    select: (payload, args) => {
+      const rsvps = (payload as { rsvps?: unknown[] } | null)?.rsvps;
+      if (!Array.isArray(rsvps)) return null;
+      const row = rsvps.find((r): r is State => isObject(r) && r.memberId === String(args.member_id));
+      return row ?? null;
+    },
+    isDone: (s, args) => s.status === args.status,
+  },
 };
 
 export type Reconciliation =
@@ -113,7 +129,7 @@ export async function reconcileConflict(
   const state = reconciler.select(body?.data ?? body, args);
   if (!state) return { outcome: 'unconfirmed' };
 
-  return reconciler.isDone(state) ? { outcome: 'already_done', state } : { outcome: 'conflict', state };
+  return reconciler.isDone(state, args) ? { outcome: 'already_done', state } : { outcome: 'conflict', state };
 }
 
 /** The compact state the model sees: identifiers and status only, no raw backend body. */
@@ -129,6 +145,8 @@ export function compactState(state: State): State {
     'cancelReason',
     'menuDate',
     'finalizedAt',
+    'memberId',
+    'fixtureId',
   ] as const;
   const out: State = {};
   for (const key of keep) if (state[key] !== undefined) out[key] = state[key];
