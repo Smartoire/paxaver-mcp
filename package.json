@@ -85,7 +85,7 @@
     "jose": "^6.2.15"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261201.1",
+    "@cloudflare/workers-types": "5.20261214.1",
     "@eslint/js": "catalog:",
     "@modelcontextprotocol/conformance": "0.1.16",
     "@types/node": "26.6.6",
