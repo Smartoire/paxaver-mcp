@@ -14,8 +14,8 @@ import {
 } from '../src/lib/policies.js';
 
 describe('Authorization policy', () => {
-  it('canonical catalog exposes exactly 97 tools, 53 parent-visible', () => {
-    expect(ALL_TOOLS.length).toBe(97);
+  it('canonical catalog exposes exactly 99 tools, 53 parent-visible', () => {
+    expect(ALL_TOOLS.length).toBe(99);
     const parent = { isPlatformAdmin: false, permissions: [] };
     const parentVisible = ALL_TOOLS.filter((t) => canSeeTool(t.name, parent));
     expect(parentVisible.length).toBe(53);
@@ -96,6 +96,27 @@ describe('Authorization policy', () => {
     expect(canSeeTool('get_operation_status', eventOnly)).toBe(false);
     expect(getToolPolicy('draft_announcement')?.requiresConfirmation).toBe(true);
     expect(getToolPolicy('get_operation_status')?.mutates).toBe(false);
+  });
+
+  it('publish tools are limited to the two publish roles (#5099)', () => {
+    // The backend gates both publish routes on pac_cordinator or
+    // lunch_cordinator — every other member role stays hidden.
+    for (const role of ['pac_cordinator', 'lunch_cordinator']) {
+      const ctx = { isPlatformAdmin: false, permissions: [role] };
+      expect(canSeeTool('publish_school_menu', ctx), role).toBe(true);
+      expect(canSeeTool('get_publish_status', ctx), role).toBe(true);
+      expect(checkToolAuthorization('publish_school_menu', ctx), role).toBe('ok');
+    }
+    for (const permissions of [[], ['pac_member'], ['event_cordinator'], ['treasurer']]) {
+      const ctx = { isPlatformAdmin: false, permissions };
+      expect(canSeeTool('publish_school_menu', ctx), permissions.join(',')).toBe(false);
+      expect(canSeeTool('get_publish_status', ctx), permissions.join(',')).toBe(false);
+      expect(checkToolAuthorization('publish_school_menu', ctx), permissions.join(',')).toBe('forbidden');
+      expect(checkToolAuthorization('get_publish_status', ctx), permissions.join(',')).toBe('forbidden');
+    }
+    expect(getToolPolicy('publish_school_menu')?.mutates).toBe(true);
+    expect(getToolPolicy('publish_school_menu')?.requiresConfirmation).toBe(true);
+    expect(getToolPolicy('get_publish_status')?.mutates).toBe(false);
   });
 
   it('list_pending_approvals is visible to the two sign-off roles only', () => {

@@ -287,6 +287,27 @@ const LIST_FIXTURES: Array<[RegExp, unknown]> = [
     /^\/api\/schools\/[^/]+\/restaurants$/,
     [{ restaurantId: 'restaurant-1', name: 'Fixture kitchen', description: null, isActive: 1, logoUrl: null }],
   ],
+  // GET /api/schools/:slug/publish/operations/:id — the publish operation
+  // row in the camelCase shape the backend returns (#5099).
+  [
+    /^\/api\/schools\/[^/]+\/publish\/operations\/[^/]+$/,
+    {
+      operationId: 'op-1',
+      schoolSlug: 'test-school',
+      day: '2026-11-02',
+      status: 'succeeded',
+      attempts: 1,
+      steps: {
+        reports: { status: 'ok', result: { generated: 1, errors: [] } },
+        labels: { status: 'ok', result: { marked: 0 } },
+        cleanup: { status: 'ok', result: { cancelled: 0 } },
+        calendar: { status: 'ok', result: { events: 0, menuDays: 0, cdnMonths: 0 } },
+        caches: { status: 'ok', result: { userCalendarsInvalidated: 0 } },
+      },
+      createdAt: '2026-11-02T10:00:00Z',
+      updatedAt: '2026-11-02T10:01:00Z',
+    },
+  ],
   [
     /^\/api\/schools\/[^/]+\/reconciliation$/,
     {
@@ -1176,6 +1197,23 @@ const fixtureBackend = {
     }
     if (req.method === 'POST' && /^\/api\/schools\/[^/]+\/menu\/daily$/.test(url.pathname)) {
       return Response.json({ data: { id: 'daily-1' } });
+    }
+    // POST /api/schools/:slug/publish — the literal success payload of
+    // routes/schools/publish.ts (#5099).
+    if (req.method === 'POST' && /^\/api\/schools\/[^/]+\/publish$/.test(url.pathname)) {
+      return Response.json({
+        data: {
+          schoolSlug: 'test-school',
+          publishedAt: '2026-11-02T10:00:00Z',
+          operationId: 'op-1',
+          operationStatus: 'succeeded',
+          reports: { generated: 1, errors: [] },
+          labels: { marked: 0 },
+          cleanup: { cancelled: 0 },
+          calendar: { events: 0, menuDays: 0, cdnMonths: 0 },
+          caches: { userCalendarsInvalidated: 0 },
+        },
+      });
     }
     // donate_to_campaign always debits, so it only completes after the
     // confirmation round-trip its dedicated test performs (#5105).

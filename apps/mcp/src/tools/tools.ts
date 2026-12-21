@@ -19,6 +19,7 @@ import { signOut } from './sign-out.js';
 import { copyMenuMonth } from './menu-setup.js';
 import { FAMILY_BENEFITS_TOOLS } from '../content/family-benefits.js';
 import { familyBenefitsResult } from './family-benefits.js';
+import { mapOperationStatus } from './operation-results.js';
 
 type Args = Record<string, unknown>;
 
@@ -525,6 +526,51 @@ function mapAnnouncement(raw: unknown, approvalUrl?: string): unknown {
 function announcementApprovalUrl(args: Args, ctx: AppVariables, env: Env): string {
   const slug = (args.school_slug as string | undefined) ?? ctx.schoolSlug;
   return new URL(`/${slug}/announcements`, regionBaseUrl(env, ctx.country)).toString();
+}
+
+// --- Publish operations (#5098 backend, #5099 MCP) ---
+// The backend publish run records one step per PUBLISH_STEPS entry
+// (apps/backend lib/publish-operations.ts). The status read carries the
+// raw steps map; the MCP surface reports a per-step ok/error/pending
+// summary — step error text stays server-side.
+const PUBLISH_STEP_NAMES = ['reports', 'labels', 'cleanup', 'calendar', 'caches'] as const;
+
+function publishProgress(steps: unknown): Record<string, string> {
+  const state = (steps && typeof steps === 'object' && !Array.isArray(steps) ? steps : {}) as Record<string, unknown>;
+  const progress: Record<string, string> = {};
+  for (const name of new Set([...PUBLISH_STEP_NAMES, ...Object.keys(state)])) {
+    const step = state[name] as { status?: unknown } | null | undefined;
+    progress[name] = step?.status === 'ok' ? 'ok' : step?.status === 'error' ? 'error' : step ? 'unknown' : 'pending';
+  }
+  return progress;
+}
+
+// GET /publish/operations/:id answers the camelCase operation row; the MCP
+// surface reports the public snake_case shape. An absent or unrecognized
+// status is a tool error — never a guessed state.
+function mapPublishOperation(payload: unknown): unknown {
+  const p = (payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {}) as Record<
+    string,
+    unknown
+  >;
+  const status = mapOperationStatus(p.status);
+  if (!status) {
+    throw new ToolRefusedError(
+      'UPSTREAM_UNAVAILABLE',
+      'The publish operation status could not be read. Try again later.',
+    );
+  }
+  return {
+    operation_id: p.operationId,
+    school_slug: p.schoolSlug,
+    kind: 'publish',
+    day: p.day ?? null,
+    status,
+    progress: publishProgress(p.steps),
+    attempts: p.attempts,
+    created_at: p.createdAt,
+    updated_at: p.updatedAt,
+  };
 }
 
 const TOOL_SPECS: Record<string, ToolSpec> = {
@@ -1475,6 +1521,23 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
       `/api/schools/${validatePathId((args.school_slug as string | undefined) ?? ctx.schoolSlug, 'school_slug')}/announcements/${validatePathId(args.operation_id, 'operation_id')}`,
     required: ['operation_id'],
     after: (result) => mapPayload(result, (payload) => mapAnnouncement(payload)),
+  },
+
+  // Publish (#5099): POST starts the run — synchronous on the backend, so
+  // the response carries operationId/operationStatus and the dispatcher
+  // adds the public `operation` block. A 'running' status means the cron
+  // resumes the run; get_publish_status follows it.
+  publish_school_menu: {
+    method: 'POST',
+    path: (args, ctx) =>
+      `/api/schools/${validatePathId((args.school_slug as string | undefined) ?? ctx.schoolSlug, 'school_slug')}/publish`,
+  },
+  get_publish_status: {
+    method: 'GET',
+    path: (args, ctx) =>
+      `/api/schools/${validatePathId((args.school_slug as string | undefined) ?? ctx.schoolSlug, 'school_slug')}/publish/operations/${validatePathId(args.operation_id, 'operation_id')}`,
+    required: ['operation_id'],
+    after: (result) => mapPayload(result, mapPublishOperation),
   },
 
   // Menu

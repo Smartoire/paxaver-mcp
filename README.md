@@ -121,7 +121,7 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) for the full development setup.
 
 ## Tools
 
-The server exposes 87 tools grouped into categories. Visibility in
+The server exposes 99 tools grouped into categories. Visibility in
 `tools/list` is filtered by the caller's roles and granted scopes (see
 [Scopes](#scopes)); every call is re-authorized before dispatch, and the backend
 re-checks data-level access (defense-in-depth).
@@ -136,6 +136,7 @@ re-checks data-level access (defense-in-depth).
 | Programs                 | `list_school_programs`, `register_for_program`, `cancel_program_registration`, `list_program_registrations`, `admit_program_registration`                                                                                                                                                                                                                                                                                                                                                             |
 | Fundraising              | `list_fundraising_campaigns`, `donate_to_campaign`, `create_campaign`, `update_campaign`                                                                                                                                                                                                                                                                                                                                                                                                              |
 | Announcements (admin)    | `draft_announcement`, `get_operation_status`                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Menu publishing (admin)  | `publish_school_menu`, `get_publish_status`                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | Restaurant / menu admin  | `list_school_restaurants`, `create_school_restaurant`, `list_restaurant_menu_items`, `create_restaurant_menu_item`, `update_restaurant_menu_item`, `archive_restaurant_menu_item`, `schedule_lunch_menu_item`, `copy_menu_month`, `schedule_menu_pattern`                                                                                                                                                                                                                                             |
 | Reports                  | `get_reconciliation_summary`, `get_sales_stats`, `get_meal_counts`                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | Family benefits (Canada) | `list_family_benefits_info`, `get_family_benefit_info`                                                                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -211,6 +212,17 @@ new write. Use a new value for a deliberate repeat, or keep the same value
 to retry safely after the window. Do not reuse a `request_id` for a
 different write: the backend rejects the request with a conflict error. The
 server never sends `request_id` to the backend.
+
+### Confirmed state of writes
+
+Every write tool result carries an `operation` block:
+`{ "id"?, "status", "confirmed" }`. `status` is the state the server
+confirmed — `completed` or `failed` for a finished write, `pending` while
+the operation continues in the background, `awaiting_confirmation` while a
+charge waits for approval — and `confirmed` is `true` only for a final
+state. `id` is the backend operation id when the write started a tracked
+operation; pass it to the matching status tool (for example
+`get_publish_status` for `publish_school_menu`) to follow the run.
 
 ### Tool errors
 

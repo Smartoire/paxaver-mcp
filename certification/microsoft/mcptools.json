@@ -1047,9 +1047,29 @@
         "itemTotalCents": {
           "type": "integer",
           "description": "Item total in cents - charged on finalize"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["orderId", "itemTotalCents"]
+      "required": ["orderId", "itemTotalCents", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -1103,9 +1123,29 @@
         "tipCents": {
           "type": "integer",
           "description": "PAC donation added, in cents"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["orderId", "status", "itemTotalCents"]
+      "required": ["orderId", "status", "itemTotalCents", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -1199,9 +1239,29 @@
         "status": {
           "type": "string",
           "description": "Order status (draft)"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["orderId", "status"]
+      "required": ["orderId", "status", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -1242,9 +1302,29 @@
         "status": {
           "type": "string",
           "description": "Order status (discarded)"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["orderId", "status"]
+      "required": ["orderId", "status", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -1289,8 +1369,29 @@
         "orderId": {
           "type": "string",
           "description": "Cancelled order ID"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
-      }
+      },
+      "required": ["operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -1404,8 +1505,29 @@
         "unchanged": {
           "type": "boolean",
           "description": "True when the submitted list matches the current order"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
-      }
+      },
+      "required": ["operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -1818,9 +1940,29 @@
         "eventDate": {
           "type": "string",
           "description": "Event date, YYYY-MM-DD"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["ids", "name", "eventDate"]
+      "required": ["ids", "name", "eventDate", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -1898,9 +2040,29 @@
         "eventId": {
           "type": "string",
           "description": "Event ID"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["updated", "eventId"]
+      "required": ["updated", "eventId", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -1941,9 +2103,29 @@
         "eventId": {
           "type": "string",
           "description": "Event ID"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["cancelled", "eventId"]
+      "required": ["cancelled", "eventId", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -1988,9 +2170,29 @@
         "status": {
           "type": "string",
           "description": "Ticket status ('checked_in')"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["id", "status"]
+      "required": ["id", "status", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -2054,9 +2256,29 @@
         "totalCents": {
           "type": "integer",
           "description": "Total charged for the registration, in cents (0 for a free event)"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["id", "eventId", "quantity", "status", "totalCents"]
+      "required": ["id", "eventId", "quantity", "status", "totalCents", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -2163,9 +2385,29 @@
         "status": {
           "type": "string",
           "description": "Ticket status (cancelled)"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["id", "status"]
+      "required": ["id", "status", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -2251,9 +2493,29 @@
         "status": {
           "type": "string",
           "description": "Signup status (cancelled)"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["id", "status"]
+      "required": ["id", "status", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -2298,9 +2560,29 @@
         "status": {
           "type": "string",
           "description": "Signup status"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["id", "shiftId", "status"]
+      "required": ["id", "shiftId", "status", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -2394,9 +2676,29 @@
         "status": {
           "type": "string",
           "description": "Shift status ('open')"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["id", "schoolSlug", "title", "shiftDate", "startTime", "endTime", "slots", "status"]
+      "required": ["id", "schoolSlug", "title", "shiftDate", "startTime", "endTime", "slots", "status", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -2532,8 +2834,29 @@
         "status": {
           "type": "string",
           "description": "Signup status ('checked_in')"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
-      }
+      },
+      "required": ["operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -2662,8 +2985,29 @@
         "status": {
           "type": "string",
           "description": "Request status after the decision ('approved' or 'rejected')"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
-      }
+      },
+      "required": ["operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -3045,9 +3389,29 @@
         "status": {
           "type": "string",
           "description": "Pledge status (pledged)"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["id", "itemId", "eventId", "quantity", "status"]
+      "required": ["id", "itemId", "eventId", "quantity", "status", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -3096,9 +3460,29 @@
         "status": {
           "type": "string",
           "description": "Pledge status (cancelled)"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["id", "status"]
+      "required": ["id", "status", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -3201,6 +3585,26 @@
         "status": {
           "type": "string",
           "description": "Item status ('open')"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
       "required": [
@@ -3213,7 +3617,8 @@
         "quantityNeeded",
         "pledgedQty",
         "sortOrder",
-        "status"
+        "status",
+        "operation"
       ]
     },
     "annotations": {
@@ -3294,9 +3699,29 @@
         "itemId": {
           "type": "string",
           "description": "Updated item ID"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["updated", "itemId"]
+      "required": ["updated", "itemId", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -3362,9 +3787,29 @@
         "status": {
           "type": "string",
           "description": "Booth status ('active')"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["id", "eventId", "name", "sortOrder", "status"]
+      "required": ["id", "eventId", "name", "sortOrder", "status", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -3427,9 +3872,29 @@
         "boothId": {
           "type": "string",
           "description": "Updated booth ID"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["updated", "boothId"]
+      "required": ["updated", "boothId", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -3872,9 +4337,29 @@
         "paymentUrl": {
           "type": ["string", "null"],
           "description": "Stripe Checkout URL for a card payment - present it to the user to complete payment; absent for wallet and free registrations"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["id", "programId", "status", "amountCents", "paymentStatus", "paymentMethod"]
+      "required": ["id", "programId", "status", "amountCents", "paymentStatus", "paymentMethod", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -4036,9 +4521,29 @@
             }
           },
           "description": "Waitlisted registration automatically promoted to the freed seat, if any"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["id", "status"]
+      "required": ["id", "status", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -4083,9 +4588,29 @@
         "status": {
           "type": "string",
           "description": "Registration status ('registered')"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["id", "status"]
+      "required": ["id", "status", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -4201,8 +4726,29 @@
         "amountCents": {
           "type": "integer",
           "description": "Amount debited from the wallet, in cents"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
-      }
+      },
+      "required": ["operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -4275,9 +4821,29 @@
         "goalCents": {
           "type": "integer",
           "description": "Fundraising goal in cents, when one was set"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["id", "schoolSlug", "name"]
+      "required": ["id", "schoolSlug", "name", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -4350,9 +4916,29 @@
         "updated": {
           "type": "boolean",
           "description": "Whether the campaign was updated"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["id", "updated"]
+      "required": ["id", "updated", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -4713,9 +5299,29 @@
         "id": {
           "type": "string",
           "description": "Restaurant ID"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["id"]
+      "required": ["id", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -4866,8 +5472,29 @@
               }
             }
           }
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
-      }
+      },
+      "required": ["operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -4931,6 +5558,172 @@
       "idempotentHint": true,
       "openWorldHint": false,
       "title": "Get Operation Status (Admin)"
+    }
+  },
+  {
+    "name": "publish_school_menu",
+    "title": "Publish School Menu (Admin)",
+    "description": "ADMIN: Finalizes the school menu for today: generates the cutoff reports and order labels, cancels expired unpaid orders, and rebuilds the school calendar caches. Each school can publish once per day - a second call the same day is refused. This is a hard-to-reverse action: show the user exactly what publishing does and get their confirmation before calling. The run can finish inline or continue in the background; the result carries operation.id and operation.status - pending means the run is still going, so follow it with get_publish_status. Requires pac_cordinator or lunch_cordinator role. WRITE - confirm with the user. Collect each required input one at a time and confirm the details with the user before calling.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "school_slug": {
+          "type": "string",
+          "description": "School slug - defaults to the active school"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "schoolSlug": {
+          "type": "string",
+          "description": "School that published"
+        },
+        "publishedAt": {
+          "type": "string",
+          "description": "ISO 8601 time the publish call completed"
+        },
+        "operationId": {
+          "type": "string",
+          "description": "Publish operation ID - pass to get_publish_status"
+        },
+        "operationStatus": {
+          "type": "string",
+          "enum": ["succeeded", "running", "failed"],
+          "description": "Backend run state: succeeded when every step finished, running when a step is unfinished and the scheduler resumes it, failed when the run gave up"
+        },
+        "reports": {
+          "type": "object",
+          "description": "Cutoff report generation result (generated count and errors)"
+        },
+        "labels": {
+          "type": "object",
+          "description": "Order-label marking result"
+        },
+        "cleanup": {
+          "type": "object",
+          "description": "Expired unpaid order cleanup result"
+        },
+        "calendar": {
+          "type": "object",
+          "description": "School calendar rebuild result"
+        },
+        "caches": {
+          "type": "object",
+          "description": "User calendar cache invalidation result"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
+        }
+      },
+      "required": ["schoolSlug", "publishedAt", "operationId", "operationStatus", "operation"]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "title": "Publish School Menu (Admin)"
+    }
+  },
+  {
+    "name": "get_publish_status",
+    "title": "Get Publish Status (Admin)",
+    "description": "ADMIN: Reports the state of a school menu publish started by publish_school_menu: pending while the run continues in the background, completed with per-step progress once done, failed when the run gave up. Read-only. Requires pac_cordinator or lunch_cordinator role. Use the operation_id (the publish operationId) from the publish_school_menu result; school_slug defaults to the active school.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "operation_id": {
+          "type": "string",
+          "description": "Publish operation ID from publish_school_menu"
+        },
+        "school_slug": {
+          "type": "string",
+          "description": "School slug - defaults to the active school"
+        }
+      },
+      "required": ["operation_id"],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "operation_id": {
+          "type": "string",
+          "description": "Publish operation ID"
+        },
+        "school_slug": {
+          "type": "string",
+          "description": "School that owns the operation"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["publish"],
+          "description": "Operation kind - always publish"
+        },
+        "day": {
+          "type": ["string", "null"],
+          "description": "The calendar day (YYYY-MM-DD) this publish finalized"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+          "description": "pending while the run continues, completed or failed once the server confirmed the outcome"
+        },
+        "progress": {
+          "type": "object",
+          "description": "Per publish step state: ok, error, pending (not started yet) or unknown",
+          "additionalProperties": {
+            "type": "string",
+            "enum": ["ok", "error", "pending", "unknown"]
+          }
+        },
+        "attempts": {
+          "type": "integer",
+          "description": "How many times the scheduler has claimed this run"
+        },
+        "created_at": {
+          "type": "string",
+          "description": "ISO 8601 time the operation was created"
+        },
+        "updated_at": {
+          "type": "string",
+          "description": "ISO 8601 time of the last state change"
+        }
+      },
+      "required": ["operation_id", "school_slug", "kind", "status", "progress", "attempts", "created_at", "updated_at"]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "title": "Get Publish Status (Admin)"
     }
   },
   {
@@ -5057,9 +5850,29 @@
         "id": {
           "type": "string",
           "description": "Menu item ID"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["id"]
+      "required": ["id", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -5131,9 +5944,29 @@
         "updated": {
           "type": "boolean",
           "description": "Whether the item was updated"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["updated"]
+      "required": ["updated", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -5174,9 +6007,29 @@
         "deleted": {
           "type": "boolean",
           "description": "Whether the item was soft-deleted"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["deleted"]
+      "required": ["deleted", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -5233,9 +6086,29 @@
         "updated": {
           "type": "boolean",
           "description": "True when an existing entry for the date was updated"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["id"]
+      "required": ["id", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -5376,8 +6249,29 @@
               "description": "Clone calls that failed"
             }
           }
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
-      }
+      },
+      "required": ["operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -5515,8 +6409,29 @@
           "items": {
             "type": "object"
           }
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
-      }
+      },
+      "required": ["operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -7251,9 +8166,29 @@
         "name": {
           "type": "string",
           "description": "Season name"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["id", "schoolSlug", "name"]
+      "required": ["id", "schoolSlug", "name", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -7335,9 +8270,29 @@
         "id": {
           "type": "string",
           "description": "Season ID"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["id"]
+      "required": ["id", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -7401,9 +8356,29 @@
         "name": {
           "type": "string",
           "description": "Team name"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["id", "schoolSlug", "seasonId", "name"]
+      "required": ["id", "schoolSlug", "seasonId", "name", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -7455,9 +8430,29 @@
         "id": {
           "type": "string",
           "description": "Team ID"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["id"]
+      "required": ["id", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -7502,9 +8497,29 @@
         "deleted": {
           "type": "boolean",
           "description": "Always true on success"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["id", "deleted"]
+      "required": ["id", "deleted", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -7600,9 +8615,29 @@
             }
           },
           "description": "The staff set after the write"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["id", "staff"]
+      "required": ["id", "staff", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -7668,9 +8703,29 @@
         "rosterCount": {
           "type": "integer",
           "description": "Number of roster entries after the write"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["id", "rosterCount"]
+      "required": ["id", "rosterCount", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -7820,8 +8875,29 @@
         "updatedAt": {
           "type": "string",
           "description": "ISO timestamp the fixture was last updated"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
-      }
+      },
+      "required": ["operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -7913,9 +8989,29 @@
         "id": {
           "type": "string",
           "description": "Fixture ID"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["id"]
+      "required": ["id", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -7979,9 +9075,29 @@
           "type": "string",
           "enum": ["attending", "declined", "maybe"],
           "description": "Recorded RSVP status"
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
         }
       },
-      "required": ["fixtureId", "memberId", "status"]
+      "required": ["fixtureId", "memberId", "status", "operation"]
     },
     "annotations": {
       "readOnlyHint": false,
