@@ -6,7 +6,7 @@
  * snake_case args through verbatim 400s or silently drops fields.
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import Ajv from 'ajv';
 import app from '../src/index.js';
 import { request } from './request.js';
@@ -1362,6 +1362,36 @@ describe('tool → backend contract', () => {
     const res = await postTool('create_restaurant_menu_item', { restaurant_id: 'r1', name: 'Soup' });
     const json = (await res.json()) as { result: { structuredContent: Record<string, unknown> } };
     expect(json.result.structuredContent.operation).toEqual({ status: 'completed', confirmed: true });
+  });
+
+  it('a write result emits no output_schema_mismatch for the attached operation field', async () => {
+    const logged: string[] = [];
+    const spy = vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
+      logged.push(args.map(String).join(' '));
+    });
+    try {
+      const res = await postTool('create_restaurant_menu_item', { restaurant_id: 'r1', name: 'Soup' });
+      expect(res.status).toBe(200);
+      const publish = await postTool('publish_school_menu', {}, publishEnv('running'));
+      expect(publish.status).toBe(200);
+    } finally {
+      spy.mockRestore();
+    }
+    const mismatches = logged
+      .map((line) => {
+        try {
+          return JSON.parse(line) as { event?: string; tool?: string; path?: string };
+        } catch {
+          return null;
+        }
+      })
+      .filter((entry) => entry?.event === 'mcp.output_schema_mismatch');
+    // The mock backend answers {ok:true} for the menu-item write, so its
+    // own required fields can mismatch — what must never mismatch is the
+    // dispatcher-attached `operation` block. publish_school_menu's mock
+    // payload is complete, so it must not mismatch at all.
+    expect(mismatches.filter((entry) => String(entry?.path).startsWith('operation'))).toEqual([]);
+    expect(mismatches.filter((entry) => entry?.tool === 'publish_school_menu')).toEqual([]);
   });
 
   it('read tools and sign_out carry no operation field', async () => {

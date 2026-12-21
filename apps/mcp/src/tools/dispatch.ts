@@ -473,11 +473,33 @@ function hasCardPaymentLink(data: unknown): boolean {
  * wallet-only guard on pay_lunch_order_draft.
  */
 function shapeToolResult(id: RpcId, name: string, env: Env, ctx: AppVariables, result: ApiCallResult): Response {
-  // Extract the backend's `data` envelope if present, then match the
-  // declared outputSchema (0/1 flags become booleans; values matching no
-  // declared type of a nullable union become null).
+  // Extract the backend's `data` envelope if present.
   const raw = (result.data as { data?: unknown })?.data ?? result.data;
-  let data = coerceOutput(raw, ALL_TOOLS.find((t) => t.name === name)?.outputSchema, (mismatch) =>
+
+  // Confirmed-state reporting (#5099): every mutating backend tool gains
+  // `operation: {id?, status, confirmed}` — additive, no existing field
+  // moves. sign_out is exempt: it is a session call, not a backend write.
+  // An unrecognized backend operation status fails the call rather than
+  // guessing at the outcome. The field attaches before output coercion so
+  // the declared `required` does not log a false schema mismatch.
+  let data = raw;
+  if (name !== 'sign_out' && getToolPolicy(name)?.mutates) {
+    const attached = attachOperation(data);
+    if (!attached.ok) {
+      return toolFailure(
+        id,
+        toolRefusal(
+          'INTERNAL_SERVER_ERROR',
+          'The operation status could not be confirmed. Check the result in Paxaver before trying again.',
+        ),
+      );
+    }
+    data = attached.data;
+  }
+
+  // Match the declared outputSchema (0/1 flags become booleans; values
+  // matching no declared type of a nullable union become null).
+  data = coerceOutput(data, ALL_TOOLS.find((t) => t.name === name)?.outputSchema, (mismatch) =>
     console.error(JSON.stringify({ event: 'mcp.output_schema_mismatch', tool: name, ...mismatch })),
   );
 
@@ -498,25 +520,6 @@ function shapeToolResult(id: RpcId, name: string, env: Env, ctx: AppVariables, r
         'A card payment for this order change is pending. Finish or cancel it in the Paxaver app, then try again.',
       ),
     );
-  }
-
-  // Confirmed-state reporting (#5099): every mutating backend tool gains
-  // `operation: {id?, status, confirmed}` — additive, no existing field
-  // moves. sign_out is exempt: it is a session call, not a backend write.
-  // An unrecognized backend operation status fails the call rather than
-  // guessing at the outcome.
-  if (name !== 'sign_out' && getToolPolicy(name)?.mutates) {
-    const attached = attachOperation(data);
-    if (!attached.ok) {
-      return toolFailure(
-        id,
-        toolRefusal(
-          'INTERNAL_SERVER_ERROR',
-          'The operation status could not be confirmed. Check the result in Paxaver before trying again.',
-        ),
-      );
-    }
-    data = attached.data;
   }
 
   return toolResult(id, name, data);
