@@ -4107,6 +4107,105 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     },
   },
 
+  // --- Admin: publish (#5099) ---
+  {
+    name: 'publish_school_menu',
+    title: 'Publish School Menu (Admin)',
+    description:
+      'ADMIN: Finalizes the school menu for today: generates the cutoff reports and order labels, cancels expired unpaid orders, and rebuilds the school calendar caches. Each school can publish once per day - a second call the same day is refused. This is a hard-to-reverse action: show the user exactly what publishing does and get their confirmation before calling. The run can finish inline or continue in the background; the result carries operation.id and operation.status - pending means the run is still going, so follow it with get_publish_status. Requires pac_cordinator or lunch_cordinator role. WRITE - confirm with the user.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        school_slug: { type: 'string', description: 'School slug - defaults to the active school' },
+      },
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        schoolSlug: { type: 'string', description: 'School that published' },
+        publishedAt: { type: 'string', description: 'ISO 8601 time the publish call completed' },
+        operationId: {
+          type: 'string',
+          description: 'Publish operation ID - pass to get_publish_status',
+        },
+        operationStatus: {
+          type: 'string',
+          enum: ['succeeded', 'running', 'failed'],
+          description:
+            'Backend run state: succeeded when every step finished, running when a step is unfinished and the scheduler resumes it, failed when the run gave up',
+        },
+        reports: {
+          type: 'object',
+          description: 'Cutoff report generation result (generated count and errors)',
+        },
+        labels: { type: 'object', description: 'Order-label marking result' },
+        cleanup: { type: 'object', description: 'Expired unpaid order cleanup result' },
+        calendar: { type: 'object', description: 'School calendar rebuild result' },
+        caches: { type: 'object', description: 'User calendar cache invalidation result' },
+      },
+      required: ['schoolSlug', 'publishedAt', 'operationId', 'operationStatus'],
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: 'Publish School Menu (Admin)',
+    },
+  },
+  {
+    name: 'get_publish_status',
+    title: 'Get Publish Status (Admin)',
+    description:
+      'ADMIN: Reports the state of a school menu publish started by publish_school_menu: pending while the run continues in the background, completed with per-step progress once done, failed when the run gave up. Read-only. Requires pac_cordinator or lunch_cordinator role. Use the operation_id (the publish operationId) from the publish_school_menu result; school_slug defaults to the active school.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        operation_id: { type: 'string', description: 'Publish operation ID from publish_school_menu' },
+        school_slug: { type: 'string', description: 'School slug - defaults to the active school' },
+      },
+      required: ['operation_id'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        operation_id: { type: 'string', description: 'Publish operation ID' },
+        school_slug: { type: 'string', description: 'School that owns the operation' },
+        kind: { type: 'string', enum: ['publish'], description: 'Operation kind - always publish' },
+        day: {
+          type: ['string', 'null'],
+          description: 'The calendar day (YYYY-MM-DD) this publish finalized',
+        },
+        status: {
+          type: 'string',
+          enum: ['pending', 'completed', 'failed', 'awaiting_confirmation'],
+          description: 'pending while the run continues, completed or failed once the server confirmed the outcome',
+        },
+        progress: {
+          type: 'object',
+          description: 'Per publish step state: ok, error, pending (not started yet) or unknown',
+          additionalProperties: { type: 'string', enum: ['ok', 'error', 'pending', 'unknown'] },
+        },
+        attempts: {
+          type: 'integer',
+          description: 'How many times the scheduler has claimed this run',
+        },
+        created_at: { type: 'string', description: 'ISO 8601 time the operation was created' },
+        updated_at: { type: 'string', description: 'ISO 8601 time of the last state change' },
+      },
+      required: ['operation_id', 'school_slug', 'kind', 'status', 'progress', 'attempts', 'created_at', 'updated_at'],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: 'Get Publish Status (Admin)',
+    },
+  },
+
   // --- Admin: menu ---
   {
     name: 'list_restaurant_menu_items',
@@ -5731,6 +5830,37 @@ const REQUEST_ID_PROPERTY = {
     'Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation.',
 };
 
+/**
+ * Confirmed-state block on every write tool's result (#5099): `id` is the
+ * backend operation id when the write started a tracked operation (the
+ * school publish run), `status` is the state the server confirmed, and
+ * `confirmed` is false only while the outcome is still open. The
+ * dispatcher adds it to every mutating tool result; sign_out is exempt.
+ */
+const OPERATION_RESULT_PROPERTY = {
+  type: 'object',
+  properties: {
+    id: {
+      type: 'string',
+      description:
+        'Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)',
+    },
+    status: {
+      type: 'string',
+      enum: ['pending', 'completed', 'failed', 'awaiting_confirmation'],
+      description:
+        'pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval',
+    },
+    confirmed: {
+      type: 'boolean',
+      description:
+        'True when the server confirmed a final state (completed or failed); false while the outcome is still open',
+    },
+  },
+  required: ['status', 'confirmed'],
+  description: 'Confirmed state of this write, reported by the server',
+} as const;
+
 // A write tool is one annotated readOnlyHint: false (sign_out takes no input).
 const isWriteTool = (tool: ToolDefinition) => tool.annotations?.readOnlyHint === false && tool.name !== 'sign_out';
 
@@ -5743,6 +5873,15 @@ export const ALL_TOOLS: ToolDefinition[] = TOOL_DEFINITIONS.map((tool) => {
       ...tool.inputSchema,
       properties: { ...tool.inputSchema.properties, request_id: REQUEST_ID_PROPERTY },
     },
+    // The dispatcher attaches `operation` to every mutating result
+    // (dispatch.ts shapeToolResult), so the advertised contract declares it.
+    outputSchema: tool.outputSchema
+      ? {
+          ...tool.outputSchema,
+          properties: { ...tool.outputSchema.properties, operation: OPERATION_RESULT_PROPERTY },
+          required: [...new Set([...(tool.outputSchema.required ?? []), 'operation'])],
+        }
+      : tool.outputSchema,
   };
 });
 

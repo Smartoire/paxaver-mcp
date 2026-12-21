@@ -553,6 +553,29 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     requiresConfirmation: false,
   },
 
+  // --- Admin: publish (#5099) ---
+  // The backend gates both publish routes on pac_cordinator or
+  // lunch_cordinator (publishRoles in routes/schools/publish.ts). Publish
+  // finalizes the menu, cancels expired orders and runs once per school
+  // per day — destructive-adjacent, so it carries the confirmation label
+  // and the DESTRUCTIVE class like the other hard-to-reverse writes.
+  publish_school_menu: {
+    capability: null,
+    requiresEntitlement: true,
+    classifications: ['WRITE', 'ADMIN', 'DESTRUCTIVE'],
+    requiredRoles: ['pac_cordinator', 'lunch_cordinator'],
+    mutates: true,
+    requiresConfirmation: true,
+  },
+  get_publish_status: {
+    capability: null,
+    requiresEntitlement: true,
+    classifications: ['READ', 'ADMIN'],
+    requiredRoles: ['pac_cordinator', 'lunch_cordinator'],
+    mutates: false,
+    requiresConfirmation: false,
+  },
+
   // --- Admin: menu ---
   list_restaurant_menu_items: {
     capability: null,

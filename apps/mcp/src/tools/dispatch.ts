@@ -32,6 +32,7 @@ import type { ApiCallResult } from '../api/client.js';
 import type { DispatchContext, RpcId } from './shared.js';
 import { InvalidParamsError, ToolRefusedError, validatePathId } from './shared.js';
 import { coerceOutput } from './coerce.js';
+import { attachOperation } from './operation-results.js';
 import { cleanUntrusted } from '../lib/untrusted.js';
 import { handleTool, requiredArgsFor, REGION_CURRENCY } from './tools.js';
 import { compactState, reconcileConflict, type Reconciliation } from './reconcile.js';
@@ -79,11 +80,19 @@ export function toolFailure(id: RpcId, error: PublicToolError): Response {
  */
 function reconciledResponse(id: RpcId, name: string, args: Record<string, unknown>, r: Reconciliation): Response {
   if (r.outcome === 'already_done') {
-    return toolResult(id, name, {
+    const data: Record<string, unknown> = {
       outcome: 'already_done',
       ...(args.order_id !== undefined ? { orderId: String(args.order_id) } : {}),
       state: compactState(r.state),
-    });
+    };
+    // The confirmed current state is a completed write — report it like
+    // any other mutating result (#5099). No operationStatus can appear
+    // here, so the attach cannot fail.
+    if (name !== 'sign_out' && getToolPolicy(name)?.mutates) {
+      const attached = attachOperation(data);
+      if (attached.ok) return toolResult(id, name, attached.data);
+    }
+    return toolResult(id, name, data);
   }
   if (r.outcome === 'conflict') {
     return Response.json(
@@ -468,7 +477,7 @@ function shapeToolResult(id: RpcId, name: string, env: Env, ctx: AppVariables, r
   // declared outputSchema (0/1 flags become booleans; values matching no
   // declared type of a nullable union become null).
   const raw = (result.data as { data?: unknown })?.data ?? result.data;
-  const data = coerceOutput(raw, ALL_TOOLS.find((t) => t.name === name)?.outputSchema, (mismatch) =>
+  let data = coerceOutput(raw, ALL_TOOLS.find((t) => t.name === name)?.outputSchema, (mismatch) =>
     console.error(JSON.stringify({ event: 'mcp.output_schema_mismatch', tool: name, ...mismatch })),
   );
 
@@ -489,6 +498,25 @@ function shapeToolResult(id: RpcId, name: string, env: Env, ctx: AppVariables, r
         'A card payment for this order change is pending. Finish or cancel it in the Paxaver app, then try again.',
       ),
     );
+  }
+
+  // Confirmed-state reporting (#5099): every mutating backend tool gains
+  // `operation: {id?, status, confirmed}` — additive, no existing field
+  // moves. sign_out is exempt: it is a session call, not a backend write.
+  // An unrecognized backend operation status fails the call rather than
+  // guessing at the outcome.
+  if (name !== 'sign_out' && getToolPolicy(name)?.mutates) {
+    const attached = attachOperation(data);
+    if (!attached.ok) {
+      return toolFailure(
+        id,
+        toolRefusal(
+          'INTERNAL_SERVER_ERROR',
+          'The operation status could not be confirmed. Check the result in Paxaver before trying again.',
+        ),
+      );
+    }
+    data = attached.data;
   }
 
   return toolResult(id, name, data);

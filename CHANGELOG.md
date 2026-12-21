@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- School menu publish tools (#5099): `publish_school_menu` runs the
+  backend's publish operation for the active school
+  (`POST /api/schools/:slug/publish`) and `get_publish_status` reports a
+  running operation (`GET /api/schools/:slug/publish/operations/:id`). Both
+  require `pac_cordinator` or `lunch_cordinator`, matching the backend
+  route guards. Every mutating tool result now also carries an additive
+  `operation` block — `{id?, status, confirmed}` — reporting the state the
+  server confirmed (`pending`, `completed`, `failed`,
+  `awaiting_confirmation`); synchronous writes report `completed` with no
+  id, and `sign_out` is exempt.
 - Club read tools (#5538): twelve tools over the backend's `/api/orgs`
   routes — `list_my_club_memberships` (the account's member links across
   clubs, the way to discover `org_slug` values), club seasons with their

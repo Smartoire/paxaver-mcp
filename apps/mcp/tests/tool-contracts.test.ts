@@ -172,6 +172,7 @@ describe('tool → backend contract', () => {
       'delete_club_team',
       'set_club_team_staff',
       'set_club_team_roster',
+      'publish_school_menu',
     ]);
 
     const toolNames = new Set(ALL_TOOLS.map((tool) => tool.name));
@@ -257,6 +258,8 @@ describe('tool → backend contract', () => {
       create_school_restaurant: false,
       draft_announcement: false,
       get_operation_status: true,
+      publish_school_menu: false,
+      get_publish_status: true,
       list_restaurant_menu_items: true,
       create_restaurant_menu_item: false,
       update_restaurant_menu_item: true,
@@ -1214,6 +1217,171 @@ describe('tool → backend contract', () => {
     const c = await callTool('get_operation_status', { operation_id: 'draft-42' });
     expect(`${c?.method} ${c?.path}`).toBe('GET /api/schools/test-school/announcements/draft-42');
     expect(c?.idempotencyKey).toBeNull();
+  });
+
+  // Publish tools (#5099): the backend answers the literal publish
+  // payloads (apps/backend routes/schools/publish.ts).
+  const PUBLISH_STEPS = {
+    reports: { status: 'ok', result: { generated: 1, errors: [] } },
+    labels: { status: 'ok', result: { marked: 0 } },
+    cleanup: { status: 'ok', result: { cancelled: 0 } },
+    calendar: { status: 'ok', result: { events: 0, menuDays: 0, cdnMonths: 0 } },
+    caches: { status: 'ok', result: { userCalendarsInvalidated: 0 } },
+  };
+
+  function publishBackend(operationStatus: string) {
+    return {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        const recorded = await recordingBackend.fetch(req);
+        const url = new URL(req.url);
+        if (req.method === 'POST' && /^\/api\/schools\/[^/]+\/publish$/.test(url.pathname)) {
+          return Response.json({
+            data: {
+              schoolSlug: 'test-school',
+              publishedAt: '2026-12-20T10:00:00Z',
+              operationId: 'op-1',
+              operationStatus,
+              reports: { generated: 1, errors: [] },
+              labels: { marked: 0 },
+              cleanup: { cancelled: 0 },
+              calendar: { events: 0, menuDays: 0, cdnMonths: 0 },
+              caches: { userCalendarsInvalidated: 0 },
+            },
+          });
+        }
+        if (req.method === 'GET' && /^\/api\/schools\/[^/]+\/publish\/operations\/[^/]+$/.test(url.pathname)) {
+          return Response.json({
+            data: {
+              operationId: 'op-1',
+              schoolSlug: 'test-school',
+              day: '2026-12-20',
+              status: operationStatus,
+              attempts: 1,
+              steps: PUBLISH_STEPS,
+              createdAt: '2026-12-20T10:00:00Z',
+              updatedAt: '2026-12-20T10:01:00Z',
+            },
+          });
+        }
+        return recorded;
+      },
+    };
+  }
+
+  function publishEnv(operationStatus: string) {
+    const backend = publishBackend(operationStatus);
+    return { ...TEST_ENV, PAXAVER_API_CA: backend, PAXAVER_API_US: backend };
+  }
+
+  it('publish_school_menu posts to the school publish route with no body and an idempotency key', async () => {
+    const c = await callTool('publish_school_menu', {}, {}, publishEnv('succeeded'));
+    expect(`${c?.method} ${c?.path}`).toBe('POST /api/schools/test-school/publish');
+    expect(c?.body).toBeUndefined();
+    expect(c?.idempotencyKey).toMatch(/^mcp-publish_school_menu-[0-9a-f]{64}$/);
+  });
+
+  it('publish_school_menu honors an explicit school_slug', async () => {
+    const c = await callTool('publish_school_menu', { school_slug: 'test-school' }, {}, publishEnv('succeeded'));
+    expect(c?.path).toBe('/api/schools/test-school/publish');
+  });
+
+  it('publish_school_menu keeps every backend field and reports operation pending while running', async () => {
+    const res = await postTool('publish_school_menu', {}, publishEnv('running'));
+    const json = (await res.json()) as { result: { structuredContent: Record<string, unknown> } };
+    const out = json.result.structuredContent;
+    expect(out.operationId).toBe('op-1');
+    expect(out.operationStatus).toBe('running');
+    expect(out.reports).toEqual({ generated: 1, errors: [] });
+    expect(out.operation).toEqual({ id: 'op-1', status: 'pending', confirmed: false });
+  });
+
+  it('publish_school_menu reports operation completed once the run succeeded', async () => {
+    const res = await postTool('publish_school_menu', {}, publishEnv('succeeded'));
+    const json = (await res.json()) as { result: { structuredContent: Record<string, unknown> } };
+    expect(json.result.structuredContent.operation).toEqual({ id: 'op-1', status: 'completed', confirmed: true });
+  });
+
+  it('publish_school_menu fails the call on an unrecognized operationStatus', async () => {
+    const res = await postTool('publish_school_menu', {}, publishEnv('exploded'));
+    const json = (await res.json()) as { result?: { isError?: boolean } };
+    expect(json.result?.isError).toBe(true);
+  });
+
+  it('get_publish_status reads the operation and maps the backend state to the public shape', async () => {
+    const c = await callTool('get_publish_status', { operation_id: 'op-1' }, {}, publishEnv('running'));
+    expect(`${c?.method} ${c?.path}`).toBe('GET /api/schools/test-school/publish/operations/op-1');
+    expect(c?.idempotencyKey).toBeNull();
+
+    const res = await postTool('get_publish_status', { operation_id: 'op-1' }, publishEnv('running'));
+    const json = (await res.json()) as { result: { structuredContent: Record<string, unknown> } };
+    expect(json.result.structuredContent).toEqual({
+      operation_id: 'op-1',
+      school_slug: 'test-school',
+      kind: 'publish',
+      day: '2026-12-20',
+      status: 'pending',
+      progress: { reports: 'ok', labels: 'ok', cleanup: 'ok', calendar: 'ok', caches: 'ok' },
+      attempts: 1,
+      created_at: '2026-12-20T10:00:00Z',
+      updated_at: '2026-12-20T10:01:00Z',
+    });
+  });
+
+  it('get_publish_status maps succeeded to completed and failed to failed', async () => {
+    for (const [backend, expected] of [
+      ['succeeded', 'completed'],
+      ['failed', 'failed'],
+    ] as const) {
+      const res = await postTool('get_publish_status', { operation_id: 'op-1' }, publishEnv(backend));
+      const json = (await res.json()) as { result: { structuredContent: { status: string } } };
+      expect(json.result.structuredContent.status).toBe(expected);
+    }
+  });
+
+  it('get_publish_status rejects unsafe ids locally without a backend call', async () => {
+    for (const args of [
+      { operation_id: 'a/b' },
+      { operation_id: '../x' },
+      { operation_id: 'op-1', school_slug: 'bad slug!' },
+    ]) {
+      const res = await postTool('get_publish_status', args, publishEnv('succeeded'));
+      const json = (await res.json()) as { error?: { code: number } };
+      expect(json.error?.code).toBe(-32602);
+    }
+    expect(calls.filter((c) => c.path !== '/api/users/me/context')).toEqual([]);
+  });
+
+  it('get_publish_status fails the call on an unrecognized backend status', async () => {
+    const res = await postTool('get_publish_status', { operation_id: 'op-1' }, publishEnv('melted'));
+    const json = (await res.json()) as { result?: { isError?: boolean } };
+    expect(json.result?.isError).toBe(true);
+  });
+
+  it('an ordinary synchronous write gains operation completed with no fabricated id', async () => {
+    const res = await postTool('create_restaurant_menu_item', { restaurant_id: 'r1', name: 'Soup' });
+    const json = (await res.json()) as { result: { structuredContent: Record<string, unknown> } };
+    expect(json.result.structuredContent.operation).toEqual({ status: 'completed', confirmed: true });
+  });
+
+  it('read tools and sign_out carry no operation field', async () => {
+    const menu = await postTool('get_lunch_menu', {});
+    const menuJson = (await menu.json()) as { result: { structuredContent: Record<string, unknown> } };
+    expect(menuJson.result.structuredContent.operation).toBeUndefined();
+
+    const out = await postTool('sign_out', {}, { ...ENV });
+    const outJson = (await out.json()) as { result?: { structuredContent?: Record<string, unknown> } };
+    expect(outJson.result?.structuredContent?.operation).toBeUndefined();
+  });
+
+  it('every mutating tool outputSchema declares the operation field; sign_out is exempt', () => {
+    for (const tool of ALL_TOOLS) {
+      const mutates = getToolPolicy(tool.name)?.mutates === true && tool.name !== 'sign_out';
+      if (!mutates) continue;
+      expect(tool.outputSchema?.properties.operation, tool.name).toBeDefined();
+      expect(tool.outputSchema?.required, tool.name).toContain('operation');
+    }
+    expect(ALL_TOOLS.find((t) => t.name === 'sign_out')?.outputSchema?.properties.operation).toBeUndefined();
   });
 
   it('create_school_restaurant uses the active school in path and body by default', async () => {

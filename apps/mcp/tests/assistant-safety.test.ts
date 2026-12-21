@@ -1078,7 +1078,11 @@ describe('paid campaign donation confirmation (#5105)', () => {
     expect(res.status).toBe(200);
     const json = (await res.json()) as { result?: { resultType?: string; structuredContent?: unknown } };
     expect(json.result?.resultType).toBe('complete');
-    expect(json.result?.structuredContent).toEqual({ donationId: 'don-1', amountCents: 2500 });
+    expect(json.result?.structuredContent).toEqual({
+      donationId: 'don-1',
+      amountCents: 2500,
+      operation: { status: 'completed', confirmed: true },
+    });
     expect(donated()).toBe(1);
     const call = donationCalls.at(-1);
     expect(call?.body).toEqual({ school_slug: 'test-school', campaign_id: 'camp-1', amount_cents: 2500 });
