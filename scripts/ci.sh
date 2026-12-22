@@ -70,8 +70,11 @@ fi
 
 # pnpm moves its store to <mount>/.pnpm-store when $HOME and the checkout sit on
 # different filesystems (always true in the gate container); pin it under $HOME
-# so whole-repo lint/format never scan a store inside the checkout.
+# so whole-repo lint/format never scan a store inside the checkout. pnpm 12
+# reads pnpm_config_store_dir; pnpm 10 reads npm_config_store_dir — export both
+# while the fleet is on either version.
 export npm_config_store_dir="${PNPM_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/pnpm}/store"
+export pnpm_config_store_dir="$npm_config_store_dir"
 
 echo "==> install"
 pnpm install --frozen-lockfile
