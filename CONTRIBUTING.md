@@ -69,8 +69,7 @@ pnpm smoke:prod
 
 ## Continuous integration
 
-Two workflows remain. Both run on each `v*` tag (or manual dispatch) and
-do not run checks:
+Two workflows remain. Both run on each `v*` tag (or manual dispatch):
 
 - `publish-registry.yml` validates `server.json` and publishes it to the
   public MCP registry.
