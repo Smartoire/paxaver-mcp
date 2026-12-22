@@ -69,9 +69,22 @@ pnpm smoke:prod
 
 ## Continuous integration
 
-One workflow remains: `publish-registry.yml`. It does not run checks: on each
-`v*` tag (or manual dispatch) it validates `server.json` and publishes it to
-the public MCP registry.
+Two workflows remain. Both run on each `v*` tag (or manual dispatch):
+
+- `publish-registry.yml` validates `server.json` and publishes it to the
+  public MCP registry.
+- `publish-npm.yml` asserts the tag matches the `package.json` version, runs
+  typecheck, lint, tests and build, packs the tarball and verifies its file
+  list, then publishes `@paxaver/mcp` to npm with npm trusted publishing
+  (OIDC — no stored token). A version already on npm is skipped, so
+  re-running a tag is safe. A manual dispatch of this workflow runs every
+  step except `npm publish`, so it doubles as the release dry run. A failed
+  npm publish does not affect the registry publish or the deploy.
+
+Before the first npm publish, a maintainer must add a trusted publisher for
+this repository on npmjs.com: GitHub Actions, organization `Smartoire`,
+repository `paxaver-mcp`, workflow file `publish-npm.yml`, with `npm publish`
+allowed. Until then the publish step fails with an authentication error.
 
 PR checks do not run in GitHub Actions. The DevForge pull gate runs
 `scripts/ci.sh` on each pull request to `main` in the pinned
@@ -137,8 +150,8 @@ open a pull request.
   `apps/mcp/src/server/json-rpc.ts` for the one justified exception).
 - **ESM only.** The project uses `"type": "module"` and `.js` import specifiers
   (TypeScript's `verbatimModuleSyntax`).
-- **Hono for routing.** Keep route handlers thin; business logic belongs in the
-  backend.
+- **Native `fetch` routing.** Keep route handlers thin; business logic belongs
+  in the backend.
 - **No business logic in the MCP server.** It is an adapter. If you find
   yourself writing domain rules, they belong in the private backend, not here.
 - **Vendored names.** `apps/mcp/src/lib/policies.ts` mirrors the backend's

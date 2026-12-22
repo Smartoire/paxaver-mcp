@@ -386,7 +386,7 @@ Paxaver monorepo under `docs/paxaver-mcp/` and is intentionally not published.
 ## Tech stack
 
 - **Runtime:** Cloudflare Workers
-- **Framework:** [Hono](https://hono.dev) v4
+- **HTTP:** Native `fetch` handler (Streamable HTTP transport)
 - **JWT:** [jose](https://github.com/panva/jose) v6 (ML-DSA-44 via JWKS)
 - **Protocol:** MCP `2025-06-18` (also `2026-07-28`), Streamable HTTP
 - **Build/deploy:** [Wrangler](https://developers.cloudflare.com/workers/wrangler/) v4
