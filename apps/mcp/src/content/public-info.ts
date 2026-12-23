@@ -26,7 +26,7 @@ export const PUBLIC_LOCALES = ['en', 'fr', 'es', 'zh', 'ar', 'hi', 'pa', 'tl', '
 export type PublicLocale = (typeof PUBLIC_LOCALES)[number];
 
 /** Bump when the content set changes; recorded in reports for review. */
-export const PUBLIC_INFO_CONTENT_VERSION = '2026-12-18';
+export const PUBLIC_INFO_CONTENT_VERSION = '2026-12-22';
 
 /** An item is stale once its asOf date is more than ~6 months old. */
 export const PUBLIC_INFO_STALE_AFTER_DAYS = 183;
@@ -82,7 +82,7 @@ export interface ServedPublicProgramItem extends PublicProgramText {
   stale: boolean;
 }
 
-export const PUBLIC_INFO_AS_OF = '2026-12-18';
+export const PUBLIC_INFO_AS_OF = '2026-12-22';
 const AS_OF = PUBLIC_INFO_AS_OF;
 
 export const PUBLIC_PROGRAM_ITEMS: readonly PublicProgramItem[] = [
@@ -184,7 +184,7 @@ const JOIN_GUIDES: Record<PublicLocale, Record<PublicJoinTopic, JoinGuideText>> 
     parent: {
       heading: 'Join Paxaver as a parent',
       summary:
-        'Paxaver is free for families. One account covers lunch ordering, the school calendar and events, programs, volunteering and the family wallet.',
+        'There is no charge for family services on the web. One account covers lunch ordering, the school calendar and events, programs, volunteering and the family wallet.',
       steps: [
         {
           heading: 'Create your account',
@@ -232,11 +232,11 @@ const JOIN_GUIDES: Record<PublicLocale, Record<PublicJoinTopic, JoinGuideText>> 
     parent: {
       heading: 'Rejoindre Paxaver en tant que parent',
       summary:
-        'Paxaver est gratuit pour les familles. Un seul compte couvre les commandes de repas, le calendrier et les événements de l’école, les programmes, le bénévolat et le portefeuille familial.',
+        'Les services familiaux sur le web sont sans frais. Un seul compte couvre les commandes de repas, le calendrier et les événements de l’école, les programmes, le bénévolat et le portefeuille familial.',
       steps: [
         {
           heading: 'Créez votre compte',
-          text: 'Allez sur paxaver.ca (Canada), paxaver.com (États-Unis) ou paxaver.mx (Mexique) et inscrivez-vous avec votre courriel. Les services familiaux sur le web sont gratuits.',
+          text: 'Allez sur paxaver.ca (Canada), paxaver.com (États-Unis) ou paxaver.mx (Mexique) et inscrivez-vous avec votre courriel. Les services familiaux sur le web sont sans frais.',
         },
         {
           heading: 'Rejoignez votre école',
@@ -259,7 +259,7 @@ const JOIN_GUIDES: Record<PublicLocale, Record<PublicJoinTopic, JoinGuideText>> 
       steps: [
         {
           heading: 'Créez votre compte',
-          text: 'Allez sur paxaver.ca (Canada), paxaver.com (États-Unis) ou paxaver.mx (Mexique) et inscrivez-vous avec votre courriel. Les services familiaux sur le web sont gratuits.',
+          text: 'Allez sur paxaver.ca (Canada), paxaver.com (États-Unis) ou paxaver.mx (Mexique) et inscrivez-vous avec votre courriel. Les services familiaux sur le web sont sans frais.',
         },
         {
           heading: 'Rejoignez votre école',
@@ -280,7 +280,7 @@ const JOIN_GUIDES: Record<PublicLocale, Record<PublicJoinTopic, JoinGuideText>> 
     parent: {
       heading: 'Únete a Paxaver como padre o madre',
       summary:
-        'Paxaver es gratis para las familias. Una sola cuenta cubre los pedidos de almuerzo, el calendario y los eventos de la escuela, los programas, el voluntariado y la billetera familiar.',
+        'Los servicios familiares en la web no tienen costo. Una sola cuenta cubre los pedidos de almuerzo, el calendario y los eventos de la escuela, los programas, el voluntariado y la billetera familiar.',
       steps: [
         {
           heading: 'Crea tu cuenta',
@@ -327,11 +327,11 @@ const JOIN_GUIDES: Record<PublicLocale, Record<PublicJoinTopic, JoinGuideText>> 
   zh: {
     parent: {
       heading: '以家长身份加入 Paxaver',
-      summary: 'Paxaver 对家庭免费。一个账户涵盖午餐订购、学校日历和活动、课程项目、志愿服务和家庭钱包。',
+      summary: '网页版家庭服务不收费。一个账户涵盖午餐订购、学校日历和活动、课程项目、志愿服务和家庭钱包。',
       steps: [
         {
           heading: '创建账户',
-          text: '前往 paxaver.ca（加拿大）、paxaver.com（美国）或 paxaver.mx（墨西哥），使用您的电子邮件注册。网页版家庭服务免费。',
+          text: '前往 paxaver.ca（加拿大）、paxaver.com（美国）或 paxaver.mx（墨西哥），使用您的电子邮件注册。网页版家庭服务不收费。',
         },
         {
           heading: '加入您的学校',
@@ -354,7 +354,7 @@ const JOIN_GUIDES: Record<PublicLocale, Record<PublicJoinTopic, JoinGuideText>> 
       steps: [
         {
           heading: '创建账户',
-          text: '前往 paxaver.ca（加拿大）、paxaver.com（美国）或 paxaver.mx（墨西哥），使用您的电子邮件注册。网页版家庭服务免费。',
+          text: '前往 paxaver.ca（加拿大）、paxaver.com（美国）或 paxaver.mx（墨西哥），使用您的电子邮件注册。网页版家庭服务不收费。',
         },
         {
           heading: '加入您的学校',
@@ -375,11 +375,11 @@ const JOIN_GUIDES: Record<PublicLocale, Record<PublicJoinTopic, JoinGuideText>> 
     parent: {
       heading: 'انضم إلى Paxaver كوالد',
       summary:
-        'Paxaver مجاني للعائلات. حساب واحد يشمل طلبات الغداء وتقويم المدرسة والفعاليات والبرامج والتطوع ومحفظة العائلة.',
+        'لا توجد رسوم على خدمات العائلة على الويب. حساب واحد يشمل طلبات الغداء وتقويم المدرسة والفعاليات والبرامج والتطوع ومحفظة العائلة.',
       steps: [
         {
           heading: 'أنشئ حسابك',
-          text: 'انتقل إلى paxaver.ca (كندا) أو paxaver.com (الولايات المتحدة) أو paxaver.mx (المكسيك) وسجّل ببريدك الإلكتروني. خدمات العائلة على الويب مجانية.',
+          text: 'انتقل إلى paxaver.ca (كندا) أو paxaver.com (الولايات المتحدة) أو paxaver.mx (المكسيك) وسجّل ببريدك الإلكتروني. لا توجد رسوم على خدمات العائلة على الويب.',
         },
         {
           heading: 'انضم إلى مدرستك',
@@ -402,7 +402,7 @@ const JOIN_GUIDES: Record<PublicLocale, Record<PublicJoinTopic, JoinGuideText>> 
       steps: [
         {
           heading: 'أنشئ حسابك',
-          text: 'انتقل إلى paxaver.ca (كندا) أو paxaver.com (الولايات المتحدة) أو paxaver.mx (المكسيك) وسجّل ببريدك الإلكتروني. خدمات العائلة على الويب مجانية.',
+          text: 'انتقل إلى paxaver.ca (كندا) أو paxaver.com (الولايات المتحدة) أو paxaver.mx (المكسيك) وسجّل ببريدك الإلكتروني. لا توجد رسوم على خدمات العائلة على الويب.',
         },
         {
           heading: 'انضم إلى مدرستك',
@@ -423,11 +423,11 @@ const JOIN_GUIDES: Record<PublicLocale, Record<PublicJoinTopic, JoinGuideText>> 
     parent: {
       heading: 'Paxaver से पैरेंट के रूप में जुड़ें',
       summary:
-        'Paxaver परिवारों के लिए मुफ़्त है। एक खाता दोपहर के भोजन का ऑर्डर, स्कूल कैलेंडर और इवेंट, प्रोग्राम, स्वयंसेवा और पारिवारिक वॉलेट कवर करता है।',
+        'वेब पर पारिवारिक सेवाओं के लिए कोई शुल्क नहीं है। एक खाता दोपहर के भोजन का ऑर्डर, स्कूल कैलेंडर और इवेंट, प्रोग्राम, स्वयंसेवा और पारिवारिक वॉलेट कवर करता है।',
       steps: [
         {
           heading: 'अपना खाता बनाएं',
-          text: 'paxaver.ca (कनाडा), paxaver.com (संयुक्त राज्य अमेरिका) या paxaver.mx (मेक्सिको) पर जाएं और अपने ईमेल से साइन अप करें। वेब पर पारिवारिक सेवाएं मुफ़्त हैं।',
+          text: 'paxaver.ca (कनाडा), paxaver.com (संयुक्त राज्य अमेरिका) या paxaver.mx (मेक्सिको) पर जाएं और अपने ईमेल से साइन अप करें। वेब पर पारिवारिक सेवाओं के लिए कोई शुल्क नहीं है।',
         },
         {
           heading: 'अपने स्कूल से जुड़ें',
@@ -450,7 +450,7 @@ const JOIN_GUIDES: Record<PublicLocale, Record<PublicJoinTopic, JoinGuideText>> 
       steps: [
         {
           heading: 'अपना खाता बनाएं',
-          text: 'paxaver.ca (कनाडा), paxaver.com (संयुक्त राज्य अमेरिका) या paxaver.mx (मेक्सिको) पर जाएं और अपने ईमेल से साइन अप करें। वेब पर पारिवारिक सेवाएं मुफ़्त हैं।',
+          text: 'paxaver.ca (कनाडा), paxaver.com (संयुक्त राज्य अमेरिका) या paxaver.mx (मेक्सिको) पर जाएं और अपने ईमेल से साइन अप करें। वेब पर पारिवारिक सेवाओं के लिए कोई शुल्क नहीं है।',
         },
         {
           heading: 'अपने स्कूल से जुड़ें',
@@ -471,11 +471,11 @@ const JOIN_GUIDES: Record<PublicLocale, Record<PublicJoinTopic, JoinGuideText>> 
     parent: {
       heading: 'Paxaver ਨਾਲ ਮਾਪੇ ਵਜੋਂ ਜੁੜੋ',
       summary:
-        'Paxaver ਪਰਿਵਾਰਾਂ ਲਈ ਮੁਫ਼ਤ ਹੈ। ਇੱਕ ਖਾਤਾ ਦੁਪਹਿਰ ਦੇ ਖਾਣੇ ਦੇ ਆਰਡਰ, ਸਕੂਲ ਕੈਲੰਡਰ ਅਤੇ ਇਵੈਂਟ, ਪ੍ਰੋਗਰਾਮ, ਵਲੰਟੀਅਰਿੰਗ ਅਤੇ ਪਰਿਵਾਰਕ ਵਾਲਿਟ ਕਵਰ ਕਰਦਾ ਹੈ।',
+        'ਵੈੱਬ ਤੇ ਪਰਿਵਾਰਕ ਸੇਵਾਵਾਂ ਲਈ ਕੋਈ ਚਾਰਜ ਨਹੀਂ ਹੈ। ਇੱਕ ਖਾਤਾ ਦੁਪਹਿਰ ਦੇ ਖਾਣੇ ਦੇ ਆਰਡਰ, ਸਕੂਲ ਕੈਲੰਡਰ ਅਤੇ ਇਵੈਂਟ, ਪ੍ਰੋਗਰਾਮ, ਵਲੰਟੀਅਰਿੰਗ ਅਤੇ ਪਰਿਵਾਰਕ ਵਾਲਿਟ ਕਵਰ ਕਰਦਾ ਹੈ।',
       steps: [
         {
           heading: 'ਆਪਣਾ ਖਾਤਾ ਬਣਾਓ',
-          text: 'paxaver.ca (ਕੈਨੇਡਾ), paxaver.com (ਸੰਯੁਕਤ ਰਾਜ) ਜਾਂ paxaver.mx (ਮੈਕਸੀਕੋ) ਤੇ ਜਾਓ ਅਤੇ ਆਪਣੇ ਈਮੇਲ ਨਾਲ ਸਾਈਨ ਅੱਪ ਕਰੋ। ਵੈੱਬ ਤੇ ਪਰਿਵਾਰਕ ਸੇਵਾਵਾਂ ਮੁਫ਼ਤ ਹਨ।',
+          text: 'paxaver.ca (ਕੈਨੇਡਾ), paxaver.com (ਸੰਯੁਕਤ ਰਾਜ) ਜਾਂ paxaver.mx (ਮੈਕਸੀਕੋ) ਤੇ ਜਾਓ ਅਤੇ ਆਪਣੇ ਈਮੇਲ ਨਾਲ ਸਾਈਨ ਅੱਪ ਕਰੋ। ਵੈੱਬ ਤੇ ਪਰਿਵਾਰਕ ਸੇਵਾਵਾਂ ਲਈ ਕੋਈ ਚਾਰਜ ਨਹੀਂ ਹੈ।',
         },
         {
           heading: 'ਆਪਣੇ ਸਕੂਲ ਨਾਲ ਜੁੜੋ',
@@ -498,7 +498,7 @@ const JOIN_GUIDES: Record<PublicLocale, Record<PublicJoinTopic, JoinGuideText>> 
       steps: [
         {
           heading: 'ਆਪਣਾ ਖਾਤਾ ਬਣਾਓ',
-          text: 'paxaver.ca (ਕੈਨੇਡਾ), paxaver.com (ਸੰਯੁਕਤ ਰਾਜ) ਜਾਂ paxaver.mx (ਮੈਕਸੀਕੋ) ਤੇ ਜਾਓ ਅਤੇ ਆਪਣੇ ਈਮੇਲ ਨਾਲ ਸਾਈਨ ਅੱਪ ਕਰੋ। ਵੈੱਬ ਤੇ ਪਰਿਵਾਰਕ ਸੇਵਾਵਾਂ ਮੁਫ਼ਤ ਹਨ।',
+          text: 'paxaver.ca (ਕੈਨੇਡਾ), paxaver.com (ਸੰਯੁਕਤ ਰਾਜ) ਜਾਂ paxaver.mx (ਮੈਕਸੀਕੋ) ਤੇ ਜਾਓ ਅਤੇ ਆਪਣੇ ਈਮੇਲ ਨਾਲ ਸਾਈਨ ਅੱਪ ਕਰੋ। ਵੈੱਬ ਤੇ ਪਰਿਵਾਰਕ ਸੇਵਾਵਾਂ ਲਈ ਕੋਈ ਚਾਰਜ ਨਹੀਂ ਹੈ।',
         },
         {
           heading: 'ਆਪਣੇ ਸਕੂਲ ਨਾਲ ਜੁੜੋ',
@@ -519,7 +519,7 @@ const JOIN_GUIDES: Record<PublicLocale, Record<PublicJoinTopic, JoinGuideText>> 
     parent: {
       heading: 'Sumali sa Paxaver bilang magulang',
       summary:
-        'Libre ang Paxaver para sa mga pamilya. Isang account ang sumasaklaw sa pag-order ng tanghalian, sa kalendaryo at mga event ng paaralan, sa mga programa, sa boluntaryo, at sa pitaka ng pamilya.',
+        'Walang bayad ang mga serbisyo ng pamilya sa web. Isang account ang sumasaklaw sa pag-order ng tanghalian, sa kalendaryo at mga event ng paaralan, sa mga programa, sa boluntaryo, at sa pitaka ng pamilya.',
       steps: [
         {
           heading: 'Gumawa ng account',
@@ -567,11 +567,11 @@ const JOIN_GUIDES: Record<PublicLocale, Record<PublicJoinTopic, JoinGuideText>> 
     parent: {
       heading: 'Paxaver میں بطور والد شامل ہوں',
       summary:
-        'Paxaver خاندانوں کے لیے مفت ہے۔ ایک اکاؤنٹ دوپہر کے کھانے کے آرڈر، اسکول کیلنڈر اور تقریبات، پروگراموں، رضاکارانہ خدمات اور خاندانی والیٹ کو احاطہ کرتا ہے۔',
+        'ویب پر خاندانی خدمات کے لیے کوئی چارج نہیں ہے۔ ایک اکاؤنٹ دوپہر کے کھانے کے آرڈر، اسکول کیلنڈر اور تقریبات، پروگراموں، رضاکارانہ خدمات اور خاندانی والیٹ کو احاطہ کرتا ہے۔',
       steps: [
         {
           heading: 'اپنا اکاؤنٹ بنائیں',
-          text: 'paxaver.ca (کینیڈا)، paxaver.com (ریاست ہائے متحدہ) یا paxaver.mx (میکسیکو) پر جائیں اور اپنے ای میل سے سائن اپ کریں۔ ویب پر خاندانی خدمات مفت ہیں۔',
+          text: 'paxaver.ca (کینیڈا)، paxaver.com (ریاست ہائے متحدہ) یا paxaver.mx (میکسیکو) پر جائیں اور اپنے ای میل سے سائن اپ کریں۔ ویب پر خاندانی خدمات کے لیے کوئی چارج نہیں ہے۔',
         },
         {
           heading: 'اپنے اسکول میں شامل ہوں',
@@ -594,7 +594,7 @@ const JOIN_GUIDES: Record<PublicLocale, Record<PublicJoinTopic, JoinGuideText>> 
       steps: [
         {
           heading: 'اپنا اکاؤنٹ بنائیں',
-          text: 'paxaver.ca (کینیڈا)، paxaver.com (ریاست ہائے متحدہ) یا paxaver.mx (میکسیکو) پر جائیں اور اپنے ای میل سے سائن اپ کریں۔ ویب پر خاندانی خدمات مفت ہیں۔',
+          text: 'paxaver.ca (کینیڈا)، paxaver.com (ریاست ہائے متحدہ) یا paxaver.mx (میکسیکو) پر جائیں اور اپنے ای میل سے سائن اپ کریں۔ ویب پر خاندانی خدمات کے لیے کوئی چارج نہیں ہے۔',
         },
         {
           heading: 'اپنے اسکول میں شامل ہوں',

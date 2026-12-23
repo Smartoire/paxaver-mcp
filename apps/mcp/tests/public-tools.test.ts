@@ -272,6 +272,32 @@ describe('anonymous tools/call on the public toolset', () => {
     expect(pacData.siteUrl).toBe('https://paxaver.com/');
   });
 
+  it('how_to_join never says Paxaver is free (#5733)', async () => {
+    // Owner rule: public text says "no charge", never "free"; family
+    // pricing says "on the web" until summer 2027 (D-038).
+    const forbidden: Record<string, RegExp> = {
+      en: /\bfree\b/i,
+      fr: /gratuit/i,
+      es: /gratis/i,
+      zh: /免费/,
+    };
+    for (const [locale, pattern] of Object.entries(forbidden)) {
+      for (const topic of ['parent', 'pac']) {
+        const res = await mcpPost({
+          jsonrpc: '2.0',
+          id: 13,
+          method: 'tools/call',
+          params: { name: 'how_to_join', arguments: { locale, topic } },
+        });
+        const data = await structured(res);
+        const text = [data.summary as string, ...((data.steps as { text: string }[]) ?? []).map((s) => s.text)].join(
+          '\n',
+        );
+        expect(pattern.test(text), `${locale}/${topic}`).toBe(false);
+      }
+    }
+  });
+
   it('reports argument problems as VALIDATION_ERROR tool results', async () => {
     const cases: [string, Record<string, unknown>][] = [
       ['find_school', { q: 'x' }],
