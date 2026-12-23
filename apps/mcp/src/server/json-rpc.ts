@@ -403,11 +403,20 @@ async function handleJsonRpcRequest(
         );
       }
       if (school !== c.var.schoolSlug) {
-        const scoped = await permissionsForSchool(c.env, c.var, school);
-        if (!scoped.ok) {
-          return toolRefused(id, 'UPSTREAM_UNAVAILABLE', 'The request could not be completed. Please try again later.');
+        const known = c.var.schoolPermissions;
+        if (known !== undefined) {
+          roleCtx = { ...c.var, permissions: Object.hasOwn(known, school) ? known[school] : [] };
+        } else {
+          const scoped = await permissionsForSchool(c.env, c.var, school);
+          if (!scoped.ok) {
+            return toolRefused(
+              id,
+              'UPSTREAM_UNAVAILABLE',
+              'The request could not be completed. Please try again later.',
+            );
+          }
+          roleCtx = { ...c.var, permissions: scoped.permissions };
         }
-        roleCtx = { ...c.var, permissions: scoped.permissions };
       }
     }
 

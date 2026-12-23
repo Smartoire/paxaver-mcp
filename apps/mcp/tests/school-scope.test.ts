@@ -39,6 +39,7 @@ const ACTIVE: Record<string, string> = {
 const LEGACY_BACKEND = new Set(['user-coord-legacy']);
 
 const backendRequests: { method: string; path: string; schoolSlug: string | null; body?: unknown }[] = [];
+const scopedContextLookups: string[] = [];
 
 function contextFor(sub: string, schoolQuery: string | null) {
   const active = ACTIVE[sub] ?? '';
@@ -70,6 +71,7 @@ const schoolBackend = {
     const url = new URL(req.url);
     const schoolSlug = url.searchParams.get('schoolSlug');
     if (url.pathname === '/api/users/me/context') {
+      if (schoolSlug) scopedContextLookups.push(schoolSlug);
       const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer /, '');
       const sub = decodeJwt(token).sub ?? '';
       if (!ROLES[sub]) return mockBackend.fetch(req);
@@ -95,6 +97,7 @@ async function callCreateEvent(sub: string, args: Record<string, unknown>) {
 
 async function callTool(sub: string, name: string, args: Record<string, unknown>) {
   backendRequests.length = 0;
+  scopedContextLookups.length = 0;
   const token = await makeToken(sub);
   const res = await request(
     app,
@@ -120,6 +123,23 @@ describe('role-gated tools check the target school (#4128)', () => {
     const json = await callCreateEvent('user-coord', { school_slug: 'school-b' });
     expect(json.error).toBeUndefined();
     expect(json.result).toBeDefined();
+  });
+
+  it('the target school role comes from the auth context: no extra scoped context call', async () => {
+    const json = await callCreateEvent('user-coord', { school_slug: 'school-b' });
+    expect(json.error).toBeUndefined();
+    expect(scopedContextLookups).toEqual([]);
+  });
+
+  it('a school absent from schoolPermissions is refused with no extra scoped context call', async () => {
+    const json = await callCreateEvent('user-coord', { school_slug: 'school-c' });
+    expect(toolErrorOf(json).code).toBe('FORBIDDEN');
+    expect(scopedContextLookups).toEqual([]);
+  });
+
+  it('a backend without schoolPermissions still makes the scoped context call', async () => {
+    await callCreateEvent('user-coord-legacy', { school_slug: 'school-b' });
+    expect(scopedContextLookups).toEqual(['school-b']);
   });
 
   it('the backend write is sent for that school, with the school in the query and body', async () => {
