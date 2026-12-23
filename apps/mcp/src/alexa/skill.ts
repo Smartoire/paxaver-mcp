@@ -11,6 +11,7 @@
 import { decodeJwt } from 'jose';
 import type { Env } from '../env.js';
 import { forwardToRegion } from '../api/client.js';
+import { MAX_BODY_BYTES, readBodyCapped } from '../lib/oauth-relay.js';
 import { regionFromIssuer } from '../lib/regions.js';
 import { verifyAlexaRequest } from './verify-request.js';
 
@@ -50,7 +51,8 @@ export async function alexaSkill(request: Request, env: Env): Promise<Response> 
     return new Response('Method not allowed', { status: 405, headers: { Allow: 'POST' } });
   }
 
-  const raw = new Uint8Array(await request.arrayBuffer());
+  const raw = await readBodyCapped(request, MAX_BODY_BYTES);
+  if (!raw) return new Response(null, { status: 413 });
 
   // Development may skip the Amazon checks; staging and production fail closed.
   const development = env.ENVIRONMENT === 'development';

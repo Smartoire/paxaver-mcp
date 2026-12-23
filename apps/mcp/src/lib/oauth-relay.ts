@@ -65,6 +65,41 @@ export function relay(result: RegionResult, region: McpCountry): Response {
 /** Largest client registration or token body the routers forward. */
 export const MAX_OAUTH_BODY_BYTES = 8 * 1024;
 
+/** Largest body accepted on /mcp and /alexa. Both read it before they know the caller. */
+export const MAX_BODY_BYTES = 256 * 1024;
+
+/**
+ * Read a request body of at most `max` bytes, or return null when it is
+ * larger. Content-Length can be absent or false, so the bytes are counted as
+ * they arrive and the read stops at the cap.
+ */
+export async function readBodyCapped(request: Request, max: number): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (Number(request.headers.get('Content-Length') ?? 0) > max) return null;
+  if (!request.body) return new Uint8Array();
+
+  const reader = (request.body as ReadableStream<Uint8Array>).getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+
+  const body = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return body;
+}
+
 /**
  * True when the caller's client IP has used up the limiter's budget. No
  * binding (local runs, tests) means no limit.
