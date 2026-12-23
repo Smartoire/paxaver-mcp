@@ -1,9 +1,11 @@
 /**
  * MCP JSON-RPC 2.0 handler and tool dispatcher.
  *
- * Auth is re-validated on every request (stateless). Tool authorization
- * is enforced via the capability policy table before dispatch. The actual
- * business logic runs in the backend via the service-binding API client.
+ * Auth is re-validated on every request (stateless). Before dispatch,
+ * checkToolAuthorization checks the tool's required roles, and role-gated
+ * tools with requiresEntitlement also need the full subscription level.
+ * The actual business logic runs in the backend via the service-binding
+ * API client.
  */
 
 import {
