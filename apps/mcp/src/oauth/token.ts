@@ -19,12 +19,14 @@ import { decodeJwt } from 'jose';
 import type { Env, McpCountry } from '../env.js';
 import { issuersFor, regionFromIssuer, regionFromTag } from '../lib/regions.js';
 import {
+  MAX_OAUTH_BODY_BYTES,
   NO_STORE,
   errorCode,
   isInvalidGrant,
   isTransient,
   oauthError,
   overRateLimit,
+  readBodyCapped,
   relay,
   type RegionResult,
 } from '../lib/oauth-relay.js';
@@ -72,7 +74,9 @@ async function readForm(request: Request): Promise<URLSearchParams | Response> {
   if (!contentType.startsWith('application/x-www-form-urlencoded')) {
     return oauthError('invalid_request');
   }
-  return new URLSearchParams(await request.text());
+  const raw = await readBodyCapped(request, MAX_OAUTH_BODY_BYTES);
+  if (!raw) return oauthError('invalid_request', 413);
+  return new URLSearchParams(new TextDecoder().decode(raw));
 }
 
 /** A grant the region does not know, or a client the region does not know. */
@@ -150,6 +154,9 @@ function tokenRegion(env: Env, token: string): { region: McpCountry; token: stri
  * is the answer.
  */
 export async function oauthRevoke(request: Request, env: Env): Promise<Response> {
+  if (await overRateLimit(env.TOKEN_RATE_LIMITER, request)) {
+    return oauthError('temporarily_unavailable', 429);
+  }
   const params = await readForm(request);
   if (params instanceof Response) return params;
 
