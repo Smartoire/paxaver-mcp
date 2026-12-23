@@ -17,7 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A call that repeats after its backend confirmation was declined or expired
   gets a new confirmation (#5869). Before, an identical call in the same
   10-minute window got the old one, which could not be confirmed. A confirmed
-  call is still not repeated.
+  call is still not repeated: to buy the same thing again in that window, send
+  a new `request_id`.
 
 ### Security
 

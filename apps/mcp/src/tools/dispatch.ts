@@ -491,32 +491,27 @@ const MAX_CONFIRMATION_RENEWALS = 5;
  * or null. The backend caches its 202 under the idempotency key, so an
  * identical call gets the same id back after the user declined it or it
  * expired. A confirmed id is not dead: its replay stops a second purchase.
- * An expired row can already be swept and read as 404. That counts as dead
- * only for a bucket key: the backend keeps a confirmed outcome readable for
- * longer than the bucket, but an explicit request_id can outlive it. Any
- * other unreadable status keeps the replay.
+ * Only a status the backend reports counts. A 404 keeps the replay: it can
+ * be an expired row that was swept, but also a confirmed one whose outcome
+ * was not recorded.
  */
 async function deadConfirmationId(
   result: ApiCallResult,
-  args: Record<string, unknown>,
   ctx: AppVariables,
   env: Env,
   correlationId?: string,
 ): Promise<string | null> {
   const confirmation = result.status === 202 ? parseBackendConfirmation(result.data) : null;
   if (!confirmation) return null;
-  const { pendingId, expiresAt } = confirmation;
+  const { pendingId } = confirmation;
   const read = await callPaxaverApi(env, ctx, {
     method: 'GET',
     path: `/api/confirmations/${encodeURIComponent(pendingId)}`,
     correlationId,
   });
-  if (read.ok) {
-    const { status } = confirmationPayload(read.data);
-    return status === 'cancelled' || status === 'expired' ? pendingId : null;
-  }
-  const expired = expiresAt !== null && Date.parse(expiresAt) <= Date.now();
-  return read.status === 404 && expired && !args.request_id ? pendingId : null;
+  if (!read.ok) return null;
+  const { status } = confirmationPayload(read.data);
+  return status === 'cancelled' || status === 'expired' ? pendingId : null;
 }
 
 /**
@@ -684,7 +679,7 @@ export async function dispatchTool(
     // Replace a dead replayed confirmation (#5869). The next key derives
     // from the dead id, so retries of the renewed call stay one operation.
     for (let i = 0; result && idempotencyKey && i < MAX_CONFIRMATION_RENEWALS; i++) {
-      const deadId = await deadConfirmationId(result, args, ctx, env, correlationId);
+      const deadId = await deadConfirmationId(result, ctx, env, correlationId);
       if (!deadId) break;
       idempotencyKey = await makeIdempotencyKey(name, args, ctx, Date.now(), `${idempotencyKey}:${deadId}`);
       result = await handleTool({ env, ctx, name, args, idempotencyKey, correlationId });

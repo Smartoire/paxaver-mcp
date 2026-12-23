@@ -14,25 +14,23 @@ import { FULL_TOKEN, TEST_ENV, mockBackend } from './jwt-auth.js';
 const REGISTER_PATHS = new Set(['/api/events/event-1/register', '/api/programs/registrations']);
 const TTL_MS = 5 * 60 * 1000;
 
-interface Row {
-  status: 'pending' | 'confirmed' | 'cancelled';
-  exp: number;
-}
-
 // The parts of the backend contract that matter here: a keyed 2xx is
-// replayed, a pending row is single-use, and minting sweeps expired rows.
+// replayed, minting sweeps expired pending rows, and a confirm or cancel
+// deletes the pending row first and then records the outcome best-effort.
 let replies: Map<string, { status: number; body: unknown }>;
-let rows: Map<string, Row>;
+let pending: Map<string, { exp: number }>;
+let done: Map<string, { status: 'confirmed' | 'cancelled'; exp: number }>;
+let outcomeWriteFails: boolean;
 let charges: number;
 let minted: number;
 let statusReadCode: number;
 
 function answer(method: string, path: string): { status: number; body: unknown } {
   if (method === 'POST' && REGISTER_PATHS.has(path)) {
-    for (const [id, row] of rows) if (row.status === 'pending' && row.exp <= Date.now()) rows.delete(id);
+    for (const [id, row] of pending) if (row.exp <= Date.now()) pending.delete(id);
     const id = `conf-${++minted}`;
     const exp = Date.now() + TTL_MS;
-    rows.set(id, { status: 'pending', exp });
+    pending.set(id, { exp });
     return {
       status: 202,
       body: {
@@ -47,16 +45,19 @@ function answer(method: string, path: string): { status: number; body: unknown }
     };
   }
   const [, id = '', action] = /^\/api\/confirmations\/([^/]+)(?:\/(confirm|cancel))?$/.exec(path) ?? [];
-  const row = rows.get(id);
+  const row = pending.get(id);
   if (method === 'GET') {
     if (statusReadCode !== 200) return { status: statusReadCode, body: { success: false } };
-    if (!row) return { status: 404, body: { success: false } };
-    const status = row.status === 'pending' && row.exp <= Date.now() ? 'expired' : row.status;
-    return { status: 200, body: { success: true, data: { status, expiresAt: new Date(row.exp).toISOString() } } };
+    const outcome = done.get(id);
+    const found = row ? { status: row.exp <= Date.now() ? 'expired' : 'pending', exp: row.exp } : outcome;
+    if (!found) return { status: 404, body: { success: false } };
+    const data = { status: found.status, expiresAt: new Date(found.exp).toISOString() };
+    return { status: 200, body: { success: true, data } };
   }
-  if (row?.status !== 'pending') return { status: 404, body: { success: false } };
+  if (!row) return { status: 404, body: { success: false } };
+  pending.delete(id);
   if (row.exp <= Date.now()) return { status: 410, body: { success: false } };
-  row.status = action === 'confirm' ? 'confirmed' : 'cancelled';
+  if (!outcomeWriteFails) done.set(id, { status: action === 'confirm' ? 'confirmed' : 'cancelled', exp: row.exp });
   if (action === 'confirm') charges++;
   return { status: 200, body: { success: true, data: { registrationId: 'reg-1', status: 'confirmed' } } };
 }
@@ -121,7 +122,9 @@ async function askAndAnswer(tool: typeof EVENT, action: 'accept' | 'decline') {
 
 beforeEach(() => {
   replies = new Map();
-  rows = new Map();
+  pending = new Map();
+  done = new Map();
+  outcomeWriteFails = false;
   charges = 0;
   minted = 0;
   statusReadCode = 200;
@@ -152,12 +155,9 @@ describe('a dead backend confirmation is not replayed (#5869)', () => {
     expect(charges).toBe(1);
   });
 
-  it('an expired confirmation is replaced, also after its row was swept', async () => {
+  it('an expired confirmation is replaced', async () => {
     expect(await pendingId()).toBe('conf-1');
     vi.setSystemTime(Date.now() + TTL_MS + 1000);
-    expect(await pendingId()).toBe('conf-2');
-    // Minting conf-2 swept conf-1, so its status now reads 404.
-    expect(rows.has('conf-1')).toBe(false);
     expect(await pendingId()).toBe('conf-2');
     expect(minted).toBe(2);
   });
@@ -184,12 +184,13 @@ describe('a dead backend confirmation is not replayed (#5869)', () => {
     expect(minted).toBe(1);
   });
 
-  it('an unknown confirmation is not replaced for an explicit request_id', async () => {
-    const tool = { ...EVENT, arguments: { ...EVENT.arguments, request_id: 'req-1' } };
-    expect(await pendingId(tool)).toBe('conf-1');
+  it('a confirmed registration whose outcome was not recorded is not offered again', async () => {
+    outcomeWriteFails = true;
+    await askAndAnswer(EVENT, 'accept');
     vi.setSystemTime(Date.now() + TTL_MS + 1000);
-    rows.clear();
-    expect(await pendingId(tool)).toBe('conf-1');
+    // The status reads 404 here, the same as an expired row that was swept.
+    expect(await pendingId()).toBe('conf-1');
     expect(minted).toBe(1);
+    expect(charges).toBe(1);
   });
 });
