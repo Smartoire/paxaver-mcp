@@ -1,6 +1,8 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "paxaver-mcp",
+  // Local development only. Keep this name different from every env name below,
+  // so a deploy without --env cannot replace a deployed Worker.
+  "name": "paxaver-mcp-dev",
   "main": "apps/mcp/src/index.ts",
   "compatibility_date": "2026-09-15",
   // ML-DSA-44 access-token verification needs the modern WebCrypto algorithms.
@@ -39,9 +41,9 @@
         { "binding": "PAXAVER_API_MX", "service": "paxaver-api-dev" },
       ],
       "ratelimits": [
-        { "name": "REGISTER_RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 20, "period": 60 } },
-        { "name": "TOKEN_RATE_LIMITER", "namespace_id": "1002", "simple": { "limit": 300, "period": 60 } },
-        { "name": "PUBLIC_TOOL_RATE_LIMITER", "namespace_id": "1005", "simple": { "limit": 60, "period": 60 } },
+        { "name": "REGISTER_RATE_LIMITER", "namespace_id": "4001", "simple": { "limit": 20, "period": 60 } },
+        { "name": "TOKEN_RATE_LIMITER", "namespace_id": "4002", "simple": { "limit": 300, "period": 60 } },
+        { "name": "PUBLIC_TOOL_RATE_LIMITER", "namespace_id": "4003", "simple": { "limit": 60, "period": 60 } },
       ],
       "routes": [{ "pattern": "mcp.paxaver.dev", "zone_name": "paxaver.dev", "custom_domain": true }],
     },
@@ -61,9 +63,9 @@
         { "binding": "PAXAVER_API_MX", "service": "paxaver-api-mx" },
       ],
       "ratelimits": [
-        { "name": "REGISTER_RATE_LIMITER", "namespace_id": "1003", "simple": { "limit": 20, "period": 60 } },
-        { "name": "TOKEN_RATE_LIMITER", "namespace_id": "1004", "simple": { "limit": 300, "period": 60 } },
-        { "name": "PUBLIC_TOOL_RATE_LIMITER", "namespace_id": "1006", "simple": { "limit": 60, "period": 60 } },
+        { "name": "REGISTER_RATE_LIMITER", "namespace_id": "4004", "simple": { "limit": 20, "period": 60 } },
+        { "name": "TOKEN_RATE_LIMITER", "namespace_id": "4005", "simple": { "limit": 300, "period": 60 } },
+        { "name": "PUBLIC_TOOL_RATE_LIMITER", "namespace_id": "4006", "simple": { "limit": 60, "period": 60 } },
       ],
       "routes": [{ "pattern": "mcp.paxaver.com", "zone_name": "paxaver.com", "custom_domain": true }],
     },
