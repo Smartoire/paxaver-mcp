@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Paid `register_for_event` and `register_for_program` calls are confirmed
+  once, by the backend (#5869). The duplicate confirmation in this server is
+  gone. A client without form elicitation now gets a
+  `confirmation_required` result that the user approves in the Paxaver app,
+  not an error. The confirmation states the amount and the currency.
+- A call that repeats after its backend confirmation was declined or expired
+  gets a new confirmation (#5869). Before, an identical call in the same
+  10-minute window got the old one, which could not be confirmed. A confirmed
+  call is still not repeated: to buy the same thing again in that window, send
+  a new `request_id`.
+
 ### Security
 
 - Request bodies have a size limit that applies before authentication

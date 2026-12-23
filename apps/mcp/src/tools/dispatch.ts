@@ -265,8 +265,9 @@ export const IDEMPOTENCY_BUCKET_MS = 10 * 60 * 1000;
  * the same bucket is one operation and a later one is new. A verified paid
  * state (#5876) replaces both: it is the signed identity of the confirmed
  * charge, so every replay of the same accepted state is one operation no
- * matter where the bucket boundary falls. The key is ASCII only, so it is
- * always a valid header value.
+ * matter where the bucket boundary falls. The renewal of a dead confirmation
+ * (#5869) uses the same slot with the previous key and the dead id. The key
+ * is ASCII only, so it is always a valid header value.
  */
 export async function makeIdempotencyKey(
   toolName: string,
@@ -324,104 +325,6 @@ function validateOwnership(args: Record<string, unknown>, ctx: AppVariables, rol
       throw new ToolRefusedError('FORBIDDEN', 'student does not belong to school_slug');
     }
   }
-}
-
-/**
- * Paid-registration gate (#3805): read the event's ticket price from the
- * detail route and, for a paid event, require the user's confirmation of
- * the total before the charging POST. Free events pass straight through.
- * An unreadable price counts as paid. Returns a Response to send instead
- * of registering, or null to go on with the registration.
- */
-async function gatePaidRegistration(
-  id: RpcId,
-  args: Record<string, unknown>,
-  ctx: AppVariables,
-  env: Env,
-  elicitation: ElicitationContext,
-): Promise<PaidGateOutcome> {
-  const quantity = args.quantity ?? 1;
-  if (typeof quantity !== 'number' || !Number.isInteger(quantity) || quantity < 1 || quantity > 20) {
-    throw new InvalidParamsError('quantity must be a whole number from 1 to 20');
-  }
-  const detail = await handleTool({ env, ctx, name: 'get_school_event', args });
-  if (!detail?.ok) return backendFailure(id, detail);
-  const event = ((detail.data as { data?: unknown })?.data ?? detail.data) as Record<string, unknown> | null;
-  const price = event?.ticketPriceCents;
-  if (price === 0) return null;
-  if (typeof price !== 'number' || !Number.isInteger(price) || price < 0) {
-    throw new ToolRefusedError(
-      'UPSTREAM_UNAVAILABLE',
-      'The ticket price of this event could not be read, so the charge cannot be confirmed. Register in the Paxaver app.',
-    );
-  }
-  return confirmPaidRegistration(
-    id,
-    {
-      tool: 'register_for_event',
-      itemId: String(args.event_id),
-      itemName: typeof event?.name === 'string' ? event.name : 'this event',
-      unit: 'ticket',
-      quantity,
-      totalCents: quantity * price,
-    },
-    ctx,
-    env,
-    elicitation,
-  );
-}
-
-/**
- * Paid-program gate (#4634): the same server-side charge confirmation as
- * register_for_event (#3805). A priced program paid from the wallet —
- * the backend default when payment_method is unset — needs the user's
- * confirmed fee before the charging POST. 'card' opens a checkout link
- * instead of debiting the wallet, and free programs pass through. The
- * fee comes from the school program list (the same active set the
- * registration route accepts); a program whose fee cannot be read
- * fails closed. Returns a Response to send instead of registering, or
- * null to go on with the registration.
- */
-async function gatePaidProgramRegistration(
-  id: RpcId,
-  args: Record<string, unknown>,
-  ctx: AppVariables,
-  env: Env,
-  elicitation: ElicitationContext,
-): Promise<PaidGateOutcome> {
-  if (args.payment_method === 'card') return null;
-  const list = await handleTool({ env, ctx, name: 'list_school_programs', args });
-  if (!list?.ok) return backendFailure(id, list);
-  const data = (list.data as { data?: unknown })?.data ?? list.data;
-  const inner = Array.isArray(data) ? data : (data as { programs?: unknown })?.programs;
-  const rows = Array.isArray(inner) ? inner : [];
-  const program = rows.find(
-    (row): row is Record<string, unknown> =>
-      typeof row === 'object' && row !== null && (row as Record<string, unknown>).id === args.program_id,
-  );
-  const price = program?.priceCents;
-  if (price === 0) return null;
-  if (typeof price !== 'number' || !Number.isInteger(price) || price < 0) {
-    throw new ToolRefusedError(
-      'UPSTREAM_UNAVAILABLE',
-      'The program fee could not be read, so the charge cannot be confirmed. Register in the Paxaver app.',
-    );
-  }
-  return confirmPaidRegistration(
-    id,
-    {
-      tool: 'register_for_program',
-      itemId: String(args.program_id),
-      itemName: typeof program?.name === 'string' ? program.name : 'this program',
-      unit: 'registration',
-      quantity: 1,
-      totalCents: price,
-      studentId: args.student_id === undefined ? undefined : String(args.student_id),
-    },
-    ctx,
-    env,
-    elicitation,
-  );
 }
 
 /**
@@ -536,6 +439,28 @@ function confirmationCurrency(country: string | undefined): string {
   return REGION_CURRENCY[country ?? 'ca'] ?? 'CAD';
 }
 
+/** The confirmation fields of a backend 202 body, with or without the `data` envelope. */
+function confirmationPayload(data: unknown): Record<string, unknown> {
+  const envelope = data as { data?: unknown } | null;
+  const inner =
+    envelope && typeof envelope === 'object' && envelope.data && typeof envelope.data === 'object'
+      ? envelope.data
+      : data;
+  return (inner ?? {}) as Record<string, unknown>;
+}
+
+/**
+ * Summary text for a paid event or program registration 202 (#5869): the
+ * backend reports amountCents but no prose. Returns '' when the payload
+ * does not carry it — the generic confirmation message then applies.
+ */
+function registrationConfirmationSummary(data: unknown, ctx: AppVariables): string {
+  const { amountCents } = confirmationPayload(data);
+  if (typeof amountCents !== 'number') return '';
+  const total = `${(amountCents / 100).toFixed(2)} ${confirmationCurrency(ctx.country)}`;
+  return `Confirm the registration: ${total} will be charged to your Paxaver wallet.`;
+}
+
 /**
  * Summary text for a change_lunch_order 202: the backend reports the
  * signed delta as direction + amountCents + newTotalCents. Returns ''
@@ -543,12 +468,7 @@ function confirmationCurrency(country: string | undefined): string {
  * message then applies.
  */
 function orderChangeConfirmationSummary(data: unknown, ctx: AppVariables): string {
-  const envelope = data as { data?: unknown } | null;
-  const inner =
-    envelope && typeof envelope === 'object' && envelope.data && typeof envelope.data === 'object'
-      ? envelope.data
-      : data;
-  const p = (inner ?? {}) as Record<string, unknown>;
+  const p = confirmationPayload(data);
   const amount =
     typeof p.amountCents === 'number'
       ? p.amountCents
@@ -561,6 +481,37 @@ function orderChangeConfirmationSummary(data: unknown, ctx: AppVariables): strin
   const verb = p.direction === 'refund' ? 'be refunded to' : 'be charged to';
   const total = typeof p.newTotalCents === 'number' ? ` The new order total is ${money(p.newTotalCents)}.` : '';
   return `Confirm the order change: ${money(amount)} will ${verb} your Paxaver wallet.${total}`;
+}
+
+/** Dead confirmations one call replaces before it returns what it has. */
+const MAX_CONFIRMATION_RENEWALS = 5;
+
+/**
+ * The id of a replayed confirmation that can no longer be confirmed (#5869),
+ * or null. The backend caches its 202 under the idempotency key, so an
+ * identical call gets the same id back after the user declined it or it
+ * expired. A confirmed id is not dead: its replay stops a second purchase.
+ * Only a status the backend reports counts. A 404 keeps the replay: it can
+ * be an expired row that was swept, but also a confirmed one whose outcome
+ * was not recorded.
+ */
+async function deadConfirmationId(
+  result: ApiCallResult,
+  ctx: AppVariables,
+  env: Env,
+  correlationId?: string,
+): Promise<string | null> {
+  const confirmation = result.status === 202 ? parseBackendConfirmation(result.data) : null;
+  if (!confirmation) return null;
+  const { pendingId } = confirmation;
+  const read = await callPaxaverApi(env, ctx, {
+    method: 'GET',
+    path: `/api/confirmations/${encodeURIComponent(pendingId)}`,
+    correlationId,
+  });
+  if (!read.ok) return null;
+  const { status } = confirmationPayload(read.data);
+  return status === 'cancelled' || status === 'expired' ? pendingId : null;
 }
 
 /**
@@ -615,8 +566,8 @@ async function relayBackendConfirmation(
 }
 
 /**
- * Paid-donation gate (#5105): the same server-side charge confirmation as
- * the paid registrations. The amount is caller-supplied, so the state
+ * Paid-donation gate (#5105): an MCP-side charge confirmation, because the
+ * donation route has no backend one. The amount is caller-supplied, so the state
  * binds campaign_id and amount_cents — the confirmation covers exactly
  * what the wallet would lose. The campaign name only decorates the
  * confirmation text and is resolved best-effort from the active campaign
@@ -701,25 +652,22 @@ export async function dispatchTool(
       return toolError(id, -32602, `Missing required parameter(s): ${missing.join(', ')}`);
     }
 
-    // Paid gates run before the key is derived: an accepted signed state
-    // becomes the idempotency scope, so a retry of the same confirmation
-    // after a bucket rollover stays one backend operation (#5876).
-    const paidOutcome =
-      name === 'register_for_event'
-        ? await gatePaidRegistration(id, args, ctx, env, elicitation)
-        : name === 'register_for_program'
-          ? await gatePaidProgramRegistration(id, args, ctx, env, elicitation)
-          : name === 'donate_to_campaign'
-            ? await gatePaidDonation(id, args, ctx, env, elicitation)
-            : null;
+    // Paid event and program registrations carry no MCP-side gate: the
+    // backend answers a tool-token wallet charge with 202
+    // confirmation_required (#5085) and the relay below surfaces it
+    // (#5086). Donations keep the MCP gate — that route has no backend
+    // confirmation. The gate runs before the key is derived: an accepted
+    // signed state becomes the idempotency scope, so a retry of the same
+    // confirmation after a bucket rollover stays one backend operation
+    // (#5876).
+    const paidOutcome = name === 'donate_to_campaign' ? await gatePaidDonation(id, args, ctx, env, elicitation) : null;
     if (paidOutcome instanceof Response) return paidOutcome;
-    const verifiedState = paidOutcome && 'verifiedState' in paidOutcome ? paidOutcome.verifiedState : undefined;
 
-    const idempotencyKey = policy?.mutates
-      ? await makeIdempotencyKey(name, args, ctx, Date.now(), verifiedState)
+    let idempotencyKey = policy?.mutates
+      ? await makeIdempotencyKey(name, args, ctx, Date.now(), paidOutcome?.verifiedState)
       : undefined;
 
-    const result: ApiCallResult | undefined = await handleTool({
+    let result: ApiCallResult | undefined = await handleTool({
       env,
       ctx,
       name,
@@ -727,6 +675,15 @@ export async function dispatchTool(
       idempotencyKey,
       correlationId,
     });
+
+    // Replace a dead replayed confirmation (#5869). The next key derives
+    // from the dead id, so retries of the renewed call stay one operation.
+    for (let i = 0; result && idempotencyKey && i < MAX_CONFIRMATION_RENEWALS; i++) {
+      const deadId = await deadConfirmationId(result, ctx, env, correlationId);
+      if (!deadId) break;
+      idempotencyKey = await makeIdempotencyKey(name, args, ctx, Date.now(), `${idempotencyKey}:${deadId}`);
+      result = await handleTool({ env, ctx, name, args, idempotencyKey, correlationId });
+    }
 
     if (result === undefined) {
       return toolError(id, -32601, `Unknown tool: ${name}`);
@@ -751,6 +708,11 @@ export async function dispatchTool(
         // confirmation shows what the wallet will do (#5103).
         if (name === 'change_lunch_order' && !confirmation.summary) {
           confirmation.summary = orderChangeConfirmationSummary(result.data, ctx);
+        }
+        // The registration 202s carry the amount but no prose summary
+        // either: the user must see the total before confirming (#5869).
+        if ((name === 'register_for_event' || name === 'register_for_program') && !confirmation.summary) {
+          confirmation.summary = registrationConfirmationSummary(result.data, ctx);
         }
         return buildBackendConfirmation(id, confirmation, name, ctx, env, elicitation);
       }
