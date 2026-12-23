@@ -73,6 +73,11 @@ describe('Regional routing', () => {
     );
   });
 
+  it.each(['staging', 'production'])('a deploy without --env cannot replace the %s Worker', (environment) => {
+    expect(config.name).toBeTruthy();
+    expect(config.name).not.toBe(envs[environment]!.name);
+  });
+
   it('no production-ca or production-us environments exist', () => {
     expect(envs['production-ca']).toBeUndefined();
     expect(envs['production-us']).toBeUndefined();
