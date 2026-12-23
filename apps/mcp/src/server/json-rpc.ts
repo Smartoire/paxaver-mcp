@@ -25,6 +25,7 @@ import { mcpError, toolErrorResult, toolRefusal, type PublicToolErrorCode } from
 import { missingToolScopes } from '../lib/tool-scopes.js';
 import { logToolCall, type ToolCallRecord } from '../lib/tool-log.js';
 import { SERVER_VERSION } from '../lib/version.js';
+import type { AppVariables } from '../env.js';
 
 export const PROTOCOL_VERSION = '2025-06-18';
 const SUPPORTED_VERSIONS = ['2026-07-28', PROTOCOL_VERSION];
@@ -42,6 +43,37 @@ function toolRefused(id: string | number | null, code: PublicToolErrorCode, mess
 function subscriptionRequired(id: string | number | null, asToolResult: boolean): Response {
   if (asToolResult) return toolRefused(id, 'SUBSCRIPTION_REQUIRED', SUBSCRIPTION_REQUIRED);
   return Response.json(mcpError(id, -32002, SUBSCRIPTION_REQUIRED));
+}
+
+/**
+ * Approved roles across every school the caller belongs to (#5730), for
+ * tools/list and initialize visibility only: a coordinator whose active
+ * school lacks the role must still see the PAC tools. Older backends
+ * omit schoolPermissions — fall back to the active-school permissions,
+ * the pre-#5730 behavior. Calls stay authorized per target school.
+ */
+function listingPermissions(ctx: { permissions?: string[]; schoolPermissions?: Record<string, string[]> }): string[] {
+  if (!ctx.schoolPermissions) return ctx.permissions ?? [];
+  return [...new Set(Object.values(ctx.schoolPermissions).flat())];
+}
+
+/**
+ * The tools/call FORBIDDEN text (#5730): when the union shows the caller
+ * holds a required role at another school, tell the assistant to name it
+ * instead of reporting the task impossible. schoolPermissions is absent
+ * on older backends, so the hint only appears when the role is proven.
+ */
+function forbiddenMessage(toolName: string, ctx: AppVariables): string {
+  const required = TOOL_POLICIES[toolName]?.requiredRoles ?? [];
+  const holdsElsewhere =
+    required.length > 0 &&
+    ctx.assistantMode !== 'child' &&
+    !ctx.isPlatformAdmin &&
+    ctx.schoolPermissions !== undefined &&
+    required.some((role) => Object.values(ctx.schoolPermissions ?? {}).some((perms) => perms.includes(role)));
+  return holdsElsewhere
+    ? 'You hold that role at another school. Pass school_slug naming it (org_slug for club tools).'
+    : 'You do not have permission to use this tool.';
 }
 
 /**
@@ -191,7 +223,6 @@ async function handleJsonRpcRequest(
 
   if (method === 'initialize') {
     const ctx = c.var;
-    const permissions = ctx.permissions ?? [];
     // An unauthenticated caller (the always-on public methods, #5450) sees
     // only the public toolset; the development anonymous-discovery flag
     // keeps the full catalog for registry inspectors.
@@ -202,7 +233,7 @@ async function handleJsonRpcRequest(
           (tool) =>
             canSeeTool(tool.name, {
               isPlatformAdmin: ctx.isPlatformAdmin ?? false,
-              permissions,
+              permissions: listingPermissions(ctx),
               assistantMode: ctx.assistantMode,
             }) &&
             // Canada-only tools stay hidden from authenticated US/MX callers
@@ -256,7 +287,7 @@ async function handleJsonRpcRequest(
             (subscribed || SUBSCRIPTION_EXEMPT_TOOLS.has(t.name) || PUBLIC_TOOLS.has(t.name)) &&
             canSeeTool(t.name, {
               isPlatformAdmin: ctx.isPlatformAdmin ?? false,
-              permissions: ctx.permissions ?? [],
+              permissions: listingPermissions(ctx),
               assistantMode: ctx.assistantMode,
             }) &&
             // Canada-only tools (#5448) are not offered to US/MX callers.
@@ -382,7 +413,7 @@ async function handleJsonRpcRequest(
 
     const authResult = checkToolAuthorization(toolName, roleCtx);
     if (authResult === 'forbidden') {
-      return toolRefused(id, 'FORBIDDEN', 'You do not have permission to use this tool.');
+      return toolRefused(id, 'FORBIDDEN', forbiddenMessage(toolName, c.var));
     }
 
     // The grant must cover the tool's scopes (#5078). A missing scope gets the

@@ -88,6 +88,13 @@ export interface AuthContext {
   schoolSlugs?: string[];
   /** Student id to school slug, for the caller's own students (from /me/context). */
   studentSchools?: Record<string, string>;
+  /**
+   * Approved permission names per school slug (from /me/context
+   * schoolPermissions, #5730). Absent on older backends — tools/list
+   * visibility then falls back to `permissions` (the active school).
+   * Never sent for child credentials.
+   */
+  schoolPermissions?: Record<string, string[]>;
   country: McpCountry;
   /**
    * 'child' when the verified token is a parent-issued read-only child
