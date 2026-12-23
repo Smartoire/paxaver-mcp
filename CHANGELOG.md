@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The top-level (development) Wrangler config is now named
+  `paxaver-mcp-dev`. It had the same name as the production Worker, so a
+  `wrangler deploy` without `--env` would replace production with the
+  development config (#5860).
+
 ## [2.7.16] — 2026-12-22
 
 ### Added
