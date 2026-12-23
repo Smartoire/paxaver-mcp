@@ -47,9 +47,6 @@ export const FAMILY_BENEFITS_TOOLS: ReadonlySet<string> = new Set([
   'get_family_benefit_info',
 ]);
 
-/** Bump when the content set changes; recorded in each report for review. */
-export const FAMILY_BENEFITS_CONTENT_VERSION = '2026-12-17';
-
 /** An item is stale once its lastVerified date is more than ~6 months old. */
 export const BENEFIT_STALE_AFTER_DAYS = 183;
 

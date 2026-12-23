@@ -2,7 +2,9 @@
 
 > AI-facing adapter over the [Paxaver](https://paxaver.com) school community platform.
 > Implements the Model Context Protocol (MCP) on Cloudflare Workers with ML-DSA-44
-> JWT validation, capability-first authorization, and Streamable HTTP transport.
+> JWT validation, role and entitlement authorization, and Streamable HTTP transport.
+> The `capability` and `classifications` values in `tools/list` are advertised metadata,
+> not access checks.
 
 [![npm version](https://img.shields.io/npm/v/@paxaver/mcp.svg)](https://www.npmjs.com/package/@paxaver/mcp)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](./LICENSE)
