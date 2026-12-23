@@ -4,8 +4,10 @@
  * Reads the school menu calendar once, maps each source day onto the same
  * weekday in the same week of the target month, and skips closed days and
  * dates past the ordering horizon. Each remaining day is copied with the
- * clone route, which skips items already on a target date, so a retry is
- * safe. Skipped and failed dates are reported per date.
+ * clone route in small parallel groups; every clone carries an
+ * Idempotency-Key derived from the call's key and the source date, so a
+ * retry of the tool call does not copy a day twice. Skipped and failed
+ * dates are reported per date.
  */
 
 import { callPaxaverApi } from '../api/client.js';
@@ -64,6 +66,7 @@ export async function copyMenuMonth(
   ctx: AppVariables,
   args: Args,
   correlationId?: string,
+  idempotencyKey?: string,
 ): Promise<ApiCallResult> {
   requireArgs(args, 'source_month', 'target_month');
   const sourceMonth = String(args.source_month);
@@ -114,6 +117,13 @@ export async function copyMenuMonth(
     .filter((d) => DATE_RE.test(d) && d >= source.start && d <= source.end)
     .sort();
 
+  interface CloneJob {
+    sourceDate: string;
+    targetDate: string;
+    key?: string;
+  }
+  const jobs: CloneJob[] = [];
+
   for (const sourceDate of sourceDates) {
     const targetDate = mapToTargetMonth(sourceDate, target.start, target.end);
     if (!targetDate) {
@@ -128,39 +138,60 @@ export async function copyMenuMonth(
       skipped.push({ sourceDate, targetDate, reason: 'beyond_ordering_horizon' });
       continue;
     }
-
-    // The clone route reads the school from the schoolSlug query (it has
-    // no school path segment). The call's idempotency key is not
-    // forwarded: it is per tools/call, and each clone is a distinct,
-    // naturally idempotent write.
-    const clone = await callPaxaverApi(env, ctx, {
-      method: 'POST',
-      path: '/api/menu/daily/clone',
-      query: { schoolSlug: slug },
-      body: {
-        sourceDate,
-        targetDates: [targetDate],
-        ...(restaurantId !== undefined ? { restaurantId } : {}),
-      },
-      correlationId,
+    jobs.push({
+      sourceDate,
+      targetDate,
+      // The call's idempotency key is per tools/call; each clone gets its
+      // own key derived from it and the source date, so a retry of the
+      // whole call reuses every per-date key.
+      key: idempotencyKey ? `${idempotencyKey}-${sourceDate}` : undefined,
     });
-    // Auth and missing-school failures repeat on every call — stop.
-    if (!clone.ok && (clone.status === 401 || clone.status === 403 || clone.status === 404)) {
-      return clone;
+  }
+
+  // Clones run in small parallel groups; a month is at most ~31 calls.
+  const GROUP_SIZE = 4;
+  for (let i = 0; i < jobs.length; i += GROUP_SIZE) {
+    const group = jobs.slice(i, i + GROUP_SIZE);
+    // The clone route reads the school from the schoolSlug query (it has
+    // no school path segment).
+    const clones = await Promise.all(
+      group.map((job) =>
+        callPaxaverApi(env, ctx, {
+          method: 'POST',
+          path: '/api/menu/daily/clone',
+          query: { schoolSlug: slug },
+          body: {
+            sourceDate: job.sourceDate,
+            targetDates: [job.targetDate],
+            ...(restaurantId !== undefined ? { restaurantId } : {}),
+          },
+          idempotencyKey: job.key,
+          correlationId,
+        }),
+      ),
+    );
+    for (let j = 0; j < group.length; j++) {
+      const job = group[j]!;
+      const clone = clones[j]!;
+      // Auth and missing-school failures repeat on every call — stop
+      // before the next group starts.
+      if (!clone.ok && (clone.status === 401 || clone.status === 403 || clone.status === 404)) {
+        return clone;
+      }
+      if (!clone.ok) {
+        failed.push({ sourceDate: job.sourceDate, targetDate: job.targetDate, status: clone.status });
+        continue;
+      }
+      const cloneData = ((clone.data as { data?: Record<string, unknown> })?.data ?? clone.data) as Record<
+        string,
+        unknown
+      >;
+      const created = typeof cloneData.created === 'number' ? cloneData.created : 0;
+      const cloneSkipped = typeof cloneData.skipped === 'number' ? cloneData.skipped : 0;
+      totalCreated += created;
+      totalSkipped += cloneSkipped;
+      results.push({ sourceDate: job.sourceDate, targetDate: job.targetDate, created, skipped: cloneSkipped });
     }
-    if (!clone.ok) {
-      failed.push({ sourceDate, targetDate, status: clone.status });
-      continue;
-    }
-    const cloneData = ((clone.data as { data?: Record<string, unknown> })?.data ?? clone.data) as Record<
-      string,
-      unknown
-    >;
-    const created = typeof cloneData.created === 'number' ? cloneData.created : 0;
-    const cloneSkipped = typeof cloneData.skipped === 'number' ? cloneData.skipped : 0;
-    totalCreated += created;
-    totalSkipped += cloneSkipped;
-    results.push({ sourceDate, targetDate, created, skipped: cloneSkipped });
   }
 
   return {
