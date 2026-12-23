@@ -23,6 +23,8 @@ export interface ElicitationContext {
   form: boolean;
   inputResponses?: unknown;
   requestState?: unknown;
+  /** Result of applyElicitedArgs: the call is a valid retry of a missing-args elicitation. */
+  merged?: boolean;
 }
 
 /** Key under which the elicited argument values arrive in inputResponses. */
