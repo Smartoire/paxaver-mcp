@@ -503,6 +503,7 @@ describe('paid event registration — the backend confirmation (#5869)', () => {
     const data = json.result?.structuredContent ?? {};
     expect(data.status).toBe('confirmation_required');
     expect(data.pendingId).toBe('pend-e-paid');
+    expect(data.summary).toBe('Confirm the registration: 25.00 CAD will be charged to your Paxaver wallet.');
     expect(data.approval).toBe('paxaver_app');
     expect(registered('e-paid')).toBe(1);
     expect(confirmCalls()).toBe(0);
@@ -520,6 +521,8 @@ describe('paid event registration — the backend confirmation (#5869)', () => {
     expect(json.result?.resultType).toBe('input_required');
     const req = json.result?.inputRequests?.confirm_pending;
     expect(req?.params.mode).toBe('form');
+    // The user must see what the wallet loses before accepting.
+    expect(req?.params.message).toBe('Confirm the registration: 25.00 CAD will be charged to your Paxaver wallet.');
     expect(req?.params.requestedSchema).toMatchObject({ required: ['confirm'] });
     expect(registered('e-paid')).toBe(1);
     expect(confirmCalls()).toBe(0);
@@ -575,8 +578,9 @@ describe('paid event registration — the backend confirmation (#5869)', () => {
       { _meta: ELICIT_META, requestState, inputResponses },
       ENV,
     );
-    const json = (await res.json()) as { result?: { resultType?: string } };
+    const json = (await res.json()) as InputRequired;
     expect(json.result?.resultType).toBe('input_required');
+    expect(json.result?.inputRequests?.confirm_pending?.params.message).toContain('25.00 CAD');
     expect(confirmCalls()).toBe(0);
     expect(cancelCalls()).toBe(0);
   });
@@ -765,6 +769,7 @@ describe('paid program registration — the backend confirmation (#5869)', () =>
     const data = json.result?.structuredContent ?? {};
     expect(data.status).toBe('confirmation_required');
     expect(data.pendingId).toBe('pend-p-paid');
+    expect(data.summary).toBe('Confirm the registration: 25.00 CAD will be charged to your Paxaver wallet.');
     expect(data.approval).toBe('paxaver_app');
     expect(posted()).toBe(1);
     expect(confirmCalls('pend-p-paid')).toBe(0);
@@ -776,6 +781,8 @@ describe('paid program registration — the backend confirmation (#5869)', () =>
     expect(json.result?.resultType).toBe('input_required');
     const req = json.result?.inputRequests?.confirm_pending;
     expect(req?.params.mode).toBe('form');
+    // The user must see what the wallet loses before accepting.
+    expect(req?.params.message).toBe('Confirm the registration: 25.00 CAD will be charged to your Paxaver wallet.');
     expect(req?.params.requestedSchema).toMatchObject({ required: ['confirm'] });
     expect(posted()).toBe(1);
     expect(confirmCalls('pend-p-paid')).toBe(0);
@@ -831,8 +838,9 @@ describe('paid program registration — the backend confirmation (#5869)', () =>
       { _meta: ELICIT_META, requestState, inputResponses },
       ENV,
     );
-    const json = (await res.json()) as { result?: { resultType?: string } };
+    const json = (await res.json()) as InputRequired;
     expect(json.result?.resultType).toBe('input_required');
+    expect(json.result?.inputRequests?.confirm_pending?.params.message).toContain('25.00 CAD');
     expect(confirmCalls('pend-p-paid')).toBe(0);
     expect(cancelCalls('pend-p-paid')).toBe(0);
   });

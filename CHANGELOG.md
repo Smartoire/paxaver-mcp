@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Paid `register_for_event` and `register_for_program` calls are confirmed
+  once, by the backend (#5869). The duplicate confirmation in this server is
+  gone. A client without form elicitation now gets a
+  `confirmation_required` result that the user approves in the Paxaver app,
+  not an error. The confirmation states the amount and the currency.
+
 ## [2.7.16] — 2026-12-22
 
 ### Added

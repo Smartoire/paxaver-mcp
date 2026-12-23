@@ -433,6 +433,28 @@ function confirmationCurrency(country: string | undefined): string {
   return REGION_CURRENCY[country ?? 'ca'] ?? 'CAD';
 }
 
+/** The confirmation fields of a backend 202 body, with or without the `data` envelope. */
+function confirmationPayload(data: unknown): Record<string, unknown> {
+  const envelope = data as { data?: unknown } | null;
+  const inner =
+    envelope && typeof envelope === 'object' && envelope.data && typeof envelope.data === 'object'
+      ? envelope.data
+      : data;
+  return (inner ?? {}) as Record<string, unknown>;
+}
+
+/**
+ * Summary text for a paid event or program registration 202 (#5869): the
+ * backend reports amountCents but no prose. Returns '' when the payload
+ * does not carry it — the generic confirmation message then applies.
+ */
+function registrationConfirmationSummary(data: unknown, ctx: AppVariables): string {
+  const { amountCents } = confirmationPayload(data);
+  if (typeof amountCents !== 'number') return '';
+  const total = `${(amountCents / 100).toFixed(2)} ${confirmationCurrency(ctx.country)}`;
+  return `Confirm the registration: ${total} will be charged to your Paxaver wallet.`;
+}
+
 /**
  * Summary text for a change_lunch_order 202: the backend reports the
  * signed delta as direction + amountCents + newTotalCents. Returns ''
@@ -440,12 +462,7 @@ function confirmationCurrency(country: string | undefined): string {
  * message then applies.
  */
 function orderChangeConfirmationSummary(data: unknown, ctx: AppVariables): string {
-  const envelope = data as { data?: unknown } | null;
-  const inner =
-    envelope && typeof envelope === 'object' && envelope.data && typeof envelope.data === 'object'
-      ? envelope.data
-      : data;
-  const p = (inner ?? {}) as Record<string, unknown>;
+  const p = confirmationPayload(data);
   const amount =
     typeof p.amountCents === 'number'
       ? p.amountCents
@@ -512,8 +529,8 @@ async function relayBackendConfirmation(
 }
 
 /**
- * Paid-donation gate (#5105): the same server-side charge confirmation as
- * the paid registrations. The amount is caller-supplied, so the state
+ * Paid-donation gate (#5105): an MCP-side charge confirmation, because the
+ * donation route has no backend one. The amount is caller-supplied, so the state
  * binds campaign_id and amount_cents — the confirmation covers exactly
  * what the wallet would lose. The campaign name only decorates the
  * confirmation text and is resolved best-effort from the active campaign
@@ -646,6 +663,11 @@ export async function dispatchTool(
         // confirmation shows what the wallet will do (#5103).
         if (name === 'change_lunch_order' && !confirmation.summary) {
           confirmation.summary = orderChangeConfirmationSummary(result.data, ctx);
+        }
+        // The registration 202s carry the amount but no prose summary
+        // either: the user must see the total before confirming (#5869).
+        if ((name === 'register_for_event' || name === 'register_for_program') && !confirmation.summary) {
+          confirmation.summary = registrationConfirmationSummary(result.data, ctx);
         }
         return buildBackendConfirmation(id, confirmation, name, ctx, env, elicitation);
       }
