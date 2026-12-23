@@ -265,8 +265,9 @@ export const IDEMPOTENCY_BUCKET_MS = 10 * 60 * 1000;
  * the same bucket is one operation and a later one is new. A verified paid
  * state (#5876) replaces both: it is the signed identity of the confirmed
  * charge, so every replay of the same accepted state is one operation no
- * matter where the bucket boundary falls. The key is ASCII only, so it is
- * always a valid header value.
+ * matter where the bucket boundary falls. The renewal of a dead confirmation
+ * (#5869) uses the same slot with the previous key and the dead id. The key
+ * is ASCII only, so it is always a valid header value.
  */
 export async function makeIdempotencyKey(
   toolName: string,
@@ -482,6 +483,42 @@ function orderChangeConfirmationSummary(data: unknown, ctx: AppVariables): strin
   return `Confirm the order change: ${money(amount)} will ${verb} your Paxaver wallet.${total}`;
 }
 
+/** Dead confirmations one call replaces before it returns what it has. */
+const MAX_CONFIRMATION_RENEWALS = 5;
+
+/**
+ * The id of a replayed confirmation that can no longer be confirmed (#5869),
+ * or null. The backend caches its 202 under the idempotency key, so an
+ * identical call gets the same id back after the user declined it or it
+ * expired. A confirmed id is not dead: its replay stops a second purchase.
+ * An expired row can already be swept and read as 404. That counts as dead
+ * only for a bucket key: the backend keeps a confirmed outcome readable for
+ * longer than the bucket, but an explicit request_id can outlive it. Any
+ * other unreadable status keeps the replay.
+ */
+async function deadConfirmationId(
+  result: ApiCallResult,
+  args: Record<string, unknown>,
+  ctx: AppVariables,
+  env: Env,
+  correlationId?: string,
+): Promise<string | null> {
+  const confirmation = result.status === 202 ? parseBackendConfirmation(result.data) : null;
+  if (!confirmation) return null;
+  const { pendingId, expiresAt } = confirmation;
+  const read = await callPaxaverApi(env, ctx, {
+    method: 'GET',
+    path: `/api/confirmations/${encodeURIComponent(pendingId)}`,
+    correlationId,
+  });
+  if (read.ok) {
+    const { status } = confirmationPayload(read.data);
+    return status === 'cancelled' || status === 'expired' ? pendingId : null;
+  }
+  const expired = expiresAt !== null && Date.parse(expiresAt) <= Date.now();
+  return read.status === 404 && expired && !args.request_id ? pendingId : null;
+}
+
 /**
  * Relay a backend-confirmation retry (#5086). 'confirm' calls the
  * backend confirm endpoint, which executes the parked operation
@@ -631,11 +668,11 @@ export async function dispatchTool(
     const paidOutcome = name === 'donate_to_campaign' ? await gatePaidDonation(id, args, ctx, env, elicitation) : null;
     if (paidOutcome instanceof Response) return paidOutcome;
 
-    const idempotencyKey = policy?.mutates
+    let idempotencyKey = policy?.mutates
       ? await makeIdempotencyKey(name, args, ctx, Date.now(), paidOutcome?.verifiedState)
       : undefined;
 
-    const result: ApiCallResult | undefined = await handleTool({
+    let result: ApiCallResult | undefined = await handleTool({
       env,
       ctx,
       name,
@@ -643,6 +680,15 @@ export async function dispatchTool(
       idempotencyKey,
       correlationId,
     });
+
+    // Replace a dead replayed confirmation (#5869). The next key derives
+    // from the dead id, so retries of the renewed call stay one operation.
+    for (let i = 0; result && idempotencyKey && i < MAX_CONFIRMATION_RENEWALS; i++) {
+      const deadId = await deadConfirmationId(result, args, ctx, env, correlationId);
+      if (!deadId) break;
+      idempotencyKey = await makeIdempotencyKey(name, args, ctx, Date.now(), `${idempotencyKey}:${deadId}`);
+      result = await handleTool({ env, ctx, name, args, idempotencyKey, correlationId });
+    }
 
     if (result === undefined) {
       return toolError(id, -32601, `Unknown tool: ${name}`);
