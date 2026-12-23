@@ -92,10 +92,10 @@ describe('Safety', () => {
     expect(res.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
   });
 
-  it('health endpoint reports the v2.7.15 release version', async () => {
+  it('health endpoint reports the v2.7.16 release version', async () => {
     const res = await request(app, 'https://mcp.paxaver.test/health', {}, TEST_ENV);
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ status: 'ok', version: '2.7.15' });
+    expect(await res.json()).toMatchObject({ status: 'ok', version: '2.7.16' });
   });
 
   it('security headers are present', async () => {

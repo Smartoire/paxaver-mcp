@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.16] — 2026-12-22
+
 ### Added
 
 - School menu publish tools (#5099): `publish_school_menu` runs the
@@ -52,6 +54,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   route for other roles. `draft_announcement` requires the
   `school.comms:write` scope; `get_operation_status` stays ungated until
   the backend publishes a token route for the GET.
+
+### Changed
+
+- `tools/list` and `initialize` now count a role the caller holds at any
+  approved school (#5730): a coordinator whose active school lacks the
+  role still sees the role-gated tools. A refused call now says when the
+  caller holds the required role at another school and names
+  `school_slug` (`org_slug` for club tools) to pass. Calls stay
+  authorized per target school.
+- Public information refresh (#5733): the `how_to_join` guides and
+  program notes the public tools serve are updated in every supported
+  language; content version `2026-12-22`.
+- `@paxaver/mcp` publishes to npm automatically on each `v*` tag through
+  npm trusted publishing (OIDC — no stored token) (#5686). A manual
+  workflow dispatch runs every release step except `npm publish`, so it
+  doubles as the release dry run.
+- Dependency updates (#5575, #5578, #5652, #5666, #5674): `jose`
+  6.2.19 → 6.3.1 and `hono` 4.13.7 → 5.0.3, the package manager moves to
+  pnpm 12, and security overrides pin `vite` 8.3.7, `ws` 8.23.0 and
+  `semver` ^7.8.6. The Worker runtime is not changed.
 
 ## [2.7.15] — 2026-12-18
 

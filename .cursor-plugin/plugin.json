@@ -1,7 +1,7 @@
 {
   "name": "paxaver",
   "displayName": "Paxaver",
-  "version": "2.7.15",
+  "version": "2.7.16",
   "description": "MCP adapter for the Paxaver school community platform. Streamable HTTP, OAuth 2.1, capability auth.",
   "author": {
     "name": "Smartoire"
