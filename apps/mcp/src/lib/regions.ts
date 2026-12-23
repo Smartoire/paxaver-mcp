@@ -34,11 +34,6 @@ export function issuersFor(env: Env): { region: McpCountry; issuer: string }[] {
   });
 }
 
-/** Auth issuer of a region in this environment, or null when the region has none. */
-export function issuerForRegion(env: Env, region: McpCountry): string | null {
-  return issuersFor(env).find((i) => i.region === region)?.issuer ?? null;
-}
-
 /** Split a `<region>.<value>` tag. Returns null when the value has no region tag. */
 export function regionFromTag(value: string): { region: McpCountry; rest: string } | null {
   const match = /^(ca|us|mx)\.(.+)$/s.exec(value);
