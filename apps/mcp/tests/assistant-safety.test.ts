@@ -13,7 +13,7 @@
  *   the client declared form elicitation, and the usual -32602 otherwise.
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import app from '../src/index.js';
 import { request } from './request.js';
 import { CHILD_TOKEN, FULL_TOKEN, TEST_ENV, backendCalls, mockBackend } from './jwt-auth.js';
@@ -566,6 +566,43 @@ describe('paid event registration — the backend confirmation (#5869)', () => {
     expect(confirmCalls()).toBe(0);
   });
 
+  it('a retried accepted confirmation keeps the same idempotency key across a bucket rollover (#5876)', async () => {
+    const keys: (string | null)[] = [];
+    const recording = {
+      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+        const req = typeof request === 'string' ? new Request(request, init) : request;
+        if (req.method === 'POST' && new URL(req.url).pathname === '/api/confirmations/pend-e-paid/confirm') {
+          keys.push(req.headers.get('Idempotency-Key'));
+        }
+        return backend.fetch(req);
+      },
+    };
+    const env = { ...ENV, PAXAVER_API_CA: recording, PAXAVER_API_US: recording };
+    const args = { event_id: 'e-paid', quantity: 2 };
+    const requestState = await askConfirmation(args);
+    const accept = {
+      _meta: ELICIT_META,
+      requestState,
+      inputResponses: { confirm_pending: { action: 'accept', content: { confirm: true } } },
+    };
+    const first = await callTool('register_for_event', args, FULL_TOKEN, accept, env);
+    expect(first.status).toBe(200);
+
+    // 11 minutes on: past the 10-minute key bucket, still inside the
+    // 15-minute state — the relay key names the pending confirmation, so
+    // the replayed confirmation is the same operation.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + 11 * 60 * 1000);
+    try {
+      const second = await callTool('register_for_event', args, FULL_TOKEN, accept, env);
+      expect(second.status).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(registered('e-paid')).toBe(1);
+    expect(keys).toEqual(['mcp-confirm-pend-e-paid', 'mcp-confirm-pend-e-paid']);
+  });
+
   it.each([
     ['an accept without confirm: true', { confirm_pending: { action: 'accept', content: { confirm: false } } }],
     ['a retry with no response', undefined],
@@ -1015,6 +1052,57 @@ describe('paid campaign donation confirmation (#5105)', () => {
     const call = donationCalls.at(-1);
     expect(call?.body).toEqual({ school_slug: 'test-school', campaign_id: 'camp-1', amount_cents: 2500 });
     expect(call?.idempotencyKey).toMatch(/^mcp-donate_to_campaign-[0-9a-f]{64}$/);
+  });
+
+  it('a retried accepted confirmation keeps the same idempotency key across a bucket rollover (#5876)', async () => {
+    const requestState = await askConfirmation();
+    const accept = {
+      _meta: ELICIT_META,
+      requestState,
+      inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
+    };
+    const first = await callTool('donate_to_campaign', donationArgs, FULL_TOKEN, accept, ENV);
+    expect(first.status).toBe(200);
+    const firstKey = donationCalls.at(-1)?.idempotencyKey;
+    expect(firstKey).toMatch(/^mcp-donate_to_campaign-[0-9a-f]{64}$/);
+
+    // 11 minutes on: the 10-minute key bucket has rolled over but the
+    // 15-minute confirmation state is still valid — the same accepted
+    // state must produce the same key so the backend debits once.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + 11 * 60 * 1000);
+    try {
+      const second = await callTool('donate_to_campaign', donationArgs, FULL_TOKEN, accept, ENV);
+      expect(second.status).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(donated()).toBe(2);
+    expect(donationCalls.at(-1)?.idempotencyKey).toBe(firstKey);
+  });
+
+  it('a freshly confirmed charge is a new operation with a new idempotency key (#5876)', async () => {
+    const accept = (requestState: string) => ({
+      _meta: ELICIT_META,
+      requestState,
+      inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
+    });
+    const firstState = await askConfirmation();
+    await callTool('donate_to_campaign', donationArgs, FULL_TOKEN, accept(firstState), ENV);
+    const firstKey = donationCalls.at(-1)?.idempotencyKey;
+
+    // A second confirmation round-trip mints a new state — a new charge,
+    // never a replay of the first.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + 60 * 1000);
+    try {
+      const secondState = await askConfirmation();
+      await callTool('donate_to_campaign', donationArgs, FULL_TOKEN, accept(secondState), ENV);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(donated()).toBe(2);
+    expect(donationCalls.at(-1)?.idempotencyKey).not.toBe(firstKey);
   });
 
   it.each([

@@ -25,9 +25,6 @@ import type { McpCountry } from '../env.js';
 export const PUBLIC_LOCALES = ['en', 'fr', 'es', 'zh', 'ar', 'hi', 'pa', 'tl', 'ur'] as const;
 export type PublicLocale = (typeof PUBLIC_LOCALES)[number];
 
-/** Bump when the content set changes; recorded in reports for review. */
-export const PUBLIC_INFO_CONTENT_VERSION = '2026-12-22';
-
 /** An item is stale once its asOf date is more than ~6 months old. */
 export const PUBLIC_INFO_STALE_AFTER_DAYS = 183;
 
@@ -158,16 +155,6 @@ export interface PublicJoinStep {
   heading: string;
   text: string;
 }
-
-export interface PublicJoinGuide {
-  heading: string;
-  summary: string;
-  steps: readonly PublicJoinStep[];
-  /** ISO date (YYYY-MM-DD) the text was last verified. */
-  asOf: string;
-}
-
-export const PUBLIC_JOIN_TOPICS: readonly PublicJoinTopic[] = ['parent', 'pac'];
 
 export function isPublicJoinTopic(value: unknown): value is PublicJoinTopic {
   return value === 'parent' || value === 'pac';

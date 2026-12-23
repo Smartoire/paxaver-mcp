@@ -4,8 +4,9 @@
  * business logic — it is a thin adapter.
  *
  * Idempotency: mutating tools receive an idempotency key derived from the
- * user, the tool name and either the canonical arguments inside a 10-minute
- * bucket or an explicit `request_id` (see makeIdempotencyKey). The backend
+ * user, the tool name and the canonical arguments inside a 10-minute
+ * bucket, an explicit `request_id`, or a verified paid-confirmation state
+ * (see makeIdempotencyKey). The backend
  * is expected to honor the Idempotency-Key header for duplicate suppression.
  *
  * The tool → backend route mapping lives in `tools.ts` as a declarative
@@ -45,7 +46,7 @@ import {
   parseBackendConfirmation,
   pendingBackendConfirmation,
 } from './elicitation.js';
-import type { ElicitationContext, PendingBackendConfirmation } from './elicitation.js';
+import type { ElicitationContext, PaidGateOutcome, PendingBackendConfirmation } from './elicitation.js';
 
 export function toolResult(id: RpcId, name: string, data: unknown): Response {
   // Free-text fields another user wrote get invisible/bidi characters
@@ -261,20 +262,25 @@ export const IDEMPOTENCY_BUCKET_MS = 10 * 60 * 1000;
  * A non-empty string `request_id` argument names the operation explicitly and replaces
  * the bucket and arguments. Otherwise the key covers the user, the tool, the
  * canonical arguments and a 10-minute time bucket, so an identical call in
- * the same bucket is one operation and a later one is new. The key is ASCII
- * only, so it is always a valid header value.
+ * the same bucket is one operation and a later one is new. A verified paid
+ * state (#5876) replaces both: it is the signed identity of the confirmed
+ * charge, so every replay of the same accepted state is one operation no
+ * matter where the bucket boundary falls. The key is ASCII only, so it is
+ * always a valid header value.
  */
 export async function makeIdempotencyKey(
   toolName: string,
   args: Record<string, unknown>,
   ctx: Pick<AppVariables, 'userId'>,
   now: number = Date.now(),
+  verifiedState?: string,
 ): Promise<string> {
   const requestId = args.request_id;
   // An empty string names no operation: it must not turn every write of
   // this tool into one shared key.
-  const scope =
-    typeof requestId === 'string' && requestId.length > 0
+  const scope = verifiedState
+    ? ['state', verifiedState]
+    : typeof requestId === 'string' && requestId.length > 0
       ? ['request', requestId]
       : ['bucket', Math.floor(now / IDEMPOTENCY_BUCKET_MS), canonicalJson(args)];
   const material = JSON.stringify([ctx.userId, toolName, ...scope]);
@@ -543,7 +549,7 @@ async function gatePaidDonation(
   ctx: AppVariables,
   env: Env,
   elicitation: ElicitationContext,
-): Promise<Response | null> {
+): Promise<PaidGateOutcome> {
   const amount = args.amount_cents;
   if (typeof amount !== 'number' || !Number.isInteger(amount) || amount < 100) {
     throw new InvalidParamsError('amount_cents must be a whole number of at least 100 cents');
@@ -595,8 +601,6 @@ export async function dispatchTool(
       return await relayBackendConfirmation(id, name, args, ctx, env, pendingConfirmation, correlationId);
     }
 
-    const idempotencyKey = policy?.mutates ? await makeIdempotencyKey(name, args, ctx) : undefined;
-
     // Verify that user-supplied student_id and school_slug arguments are
     // owned by the authenticated user before dispatching to the backend.
     validateOwnership(args, ctx, (policy?.requiredRoles.length ?? 0) > 0);
@@ -620,11 +624,16 @@ export async function dispatchTool(
     // backend answers a tool-token wallet charge with 202
     // confirmation_required (#5085) and the relay below surfaces it
     // (#5086). Donations keep the MCP gate — that route has no backend
-    // confirmation.
-    if (name === 'donate_to_campaign') {
-      const gate = await gatePaidDonation(id, args, ctx, env, elicitation);
-      if (gate) return gate;
-    }
+    // confirmation. The gate runs before the key is derived: an accepted
+    // signed state becomes the idempotency scope, so a retry of the same
+    // confirmation after a bucket rollover stays one backend operation
+    // (#5876).
+    const paidOutcome = name === 'donate_to_campaign' ? await gatePaidDonation(id, args, ctx, env, elicitation) : null;
+    if (paidOutcome instanceof Response) return paidOutcome;
+
+    const idempotencyKey = policy?.mutates
+      ? await makeIdempotencyKey(name, args, ctx, Date.now(), paidOutcome?.verifiedState)
+      : undefined;
 
     const result: ApiCallResult | undefined = await handleTool({
       env,
