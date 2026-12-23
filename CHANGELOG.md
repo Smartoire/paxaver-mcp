@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `paxaver-mcp-dev`. It had the same name as the production Worker, so a
   `wrangler deploy` without `--env` would replace production with the
   development config (#5860).
+- The rate limiters use their own namespace ids (4001–4006), so they do not
+  share counters with other Workers (#5857).
 
 ## [2.7.16] — 2026-12-22
 
