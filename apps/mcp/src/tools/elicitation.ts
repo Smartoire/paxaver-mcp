@@ -258,6 +258,13 @@ export interface PaidRegistration {
 }
 
 /**
+ * What a paid gate hands back to the dispatcher: a Response to send
+ * instead of charging, the verified signed state to scope the
+ * idempotency key (#5876), or null to proceed with the bucket key.
+ */
+export type PaidGateOutcome = Response | { verifiedState: string } | null;
+
+/**
  * Server-side confirmation gate for a wallet charge (#3805 events,
  * #4634 programs, #5105 campaign donations). The requiresConfirmation
  * flag in tools/list is
@@ -266,12 +273,15 @@ export interface PaidRegistration {
  * wallet without the user. Before the charge, the user must accept a
  * form elicitation that states the total.
  *
- * Returns null when the call carries an accepted confirmation bound to
- * this user, tool, item, quantity and total. Returns an
- * InputRequiredResult when the client takes form elicitation and the
- * call has no confirmation yet. Throws InvalidParamsError (no charge)
- * when the user declined, the state is forged, expired or does not
- * match, or the client cannot show the form (fail closed).
+ * Returns { verifiedState } — the accepted signed state — when the
+ * call carries an accepted confirmation bound to this user, tool,
+ * item, quantity and total; the dispatcher derives the idempotency
+ * key from it so a retry after a bucket rollover is the same backend
+ * operation (#5876). Returns an InputRequiredResult when the client
+ * takes form elicitation and the call has no confirmation yet.
+ * Throws InvalidParamsError (no charge) when the user declined, the
+ * state is forged, expired or does not match, or the client cannot
+ * show the form (fail closed).
  */
 export async function confirmPaidRegistration(
   id: RpcId,
@@ -279,7 +289,7 @@ export async function confirmPaidRegistration(
   ctx: AppVariables,
   env: Env,
   elicitation: ElicitationContext,
-): Promise<Response | null> {
+): Promise<PaidGateOutcome> {
   // Paid states must be signed with the server-only secret — a key the
   // client controls would let it mint its own confirmation (#4737,
   // #5086). Without it there is no safe key, so fail closed.
@@ -317,7 +327,10 @@ export async function confirmPaidRegistration(
     const result = entry && typeof entry === 'object' ? (entry as Record<string, unknown>) : {};
     const content =
       result.content && typeof result.content === 'object' ? (result.content as Record<string, unknown>) : {};
-    if (result.action === 'accept' && content.confirm === true) return null;
+    if (result.action === 'accept' && content.confirm === true) {
+      // A verified state is a string — verifyState rejects anything else.
+      return { verifiedState: state as string };
+    }
     throw new InvalidParamsError('The user did not confirm the charge. Nothing was charged.');
   }
 
