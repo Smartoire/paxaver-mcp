@@ -70,6 +70,43 @@ function contextOverrideBackend(overrides: Record<string, unknown>) {
   };
 }
 
+// The whole GET /api/users/me/context response for a parent whose active school
+// is test-school, key for key as the backend route builds it. The backend does
+// not send schoolSlugs and studentSchools yet (#5868): a test of the two fields
+// adds them with `schoolLists`.
+function parentContextBackend(studentIds: string[], schoolLists: Record<string, unknown> = {}) {
+  return {
+    async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+      const req = typeof request === 'string' ? new Request(request, init) : request;
+      const response = await recordingBackend.fetch(req);
+      if (new URL(req.url).pathname !== '/api/users/me/context') return response;
+      return Response.json({
+        success: true,
+        data: {
+          userId: 'user-full',
+          email: 'test@paxaver.dev',
+          schoolSlug: 'test-school',
+          permissions: [],
+          schoolPermissions: {},
+          isPlatformAdmin: false,
+          studentIds,
+          childStudentId: null,
+          country: 'ca',
+          subscription: {
+            status: 'active',
+            toolLevel: 'full',
+            expiry: '2099-07-31T00:00:00Z',
+            isTrial: false,
+            trial: null,
+            source: 'paid',
+          },
+          ...schoolLists,
+        },
+      });
+    },
+  };
+}
+
 async function postTool(
   name: string,
   args: Record<string, unknown>,
@@ -448,17 +485,21 @@ describe('tool → backend contract', () => {
   });
 
   describe('multi-school parent', () => {
-    const multiSchool = contextOverrideBackend({
+    const schoolLists = {
       schoolSlugs: ['test-school', 'other-school'],
-      studentSchools: { 'student-1': 'test-school' },
-    });
+      studentSchools: { 'student-1': 'test-school', 'student-2': 'other-school' },
+    };
+    const multiSchool = parentContextBackend(['student-1', 'student-2'], schoolLists);
     const MULTI_ENV = { ...ENV, PAXAVER_API_CA: multiSchool, PAXAVER_API_US: multiSchool };
     // The caller's only student attends the second school.
-    const secondSchoolStudent = contextOverrideBackend({
+    const secondSchoolStudent = parentContextBackend(['student-1'], {
       schoolSlugs: ['test-school', 'other-school'],
       studentSchools: { 'student-1': 'other-school' },
     });
     const SECOND_ENV = { ...ENV, PAXAVER_API_CA: secondSchoolStudent, PAXAVER_API_US: secondSchoolStudent };
+    // The response the backend sends today: neither school list.
+    const noLists = parentContextBackend(['student-1', 'student-2']);
+    const NO_LISTS_ENV = { ...ENV, PAXAVER_API_CA: noLists, PAXAVER_API_US: noLists };
 
     it('get_lunch_menu reads a second school the user belongs to', async () => {
       const c = await callTool('get_lunch_menu', { school_slug: 'other-school' }, {}, MULTI_ENV);
@@ -531,8 +572,38 @@ describe('tool → backend contract', () => {
       expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
     });
 
+    it('get_quick_picks defaults the school to the chosen student school', async () => {
+      const c = await callTool('get_quick_picks', { student_id: 'student-2' }, {}, MULTI_ENV);
+      expect(c?.query.get('studentId')).toBe('student-2');
+      expect(c?.query.get('schoolSlug')).toBe('other-school');
+    });
+
+    it('without the school lists, the active school still works', async () => {
+      const c = await callTool('get_lunch_menu', { school_slug: 'test-school' }, {}, NO_LISTS_ENV);
+      expect(`${c?.method} ${c?.path}`).toBe('GET /api/schools/test-school/menu/daily');
+    });
+
+    it.each([
+      ['get_lunch_menu', { school_slug: 'other-school' }],
+      [
+        'create_lunch_order_draft',
+        { student_id: 'student-2', school_slug: 'other-school', menu_date: '2026-11-23', items: [draftItem] },
+      ],
+    ])('without the school lists, %s rejects a second school', async (name, args) => {
+      const res = await postTool(name, args, NO_LISTS_ENV);
+      expect(toolErrorOf(await res.json())).toEqual({
+        code: 'FORBIDDEN',
+        message: 'school_slug does not match the user school',
+        retryable: false,
+      });
+      expect(calls.filter((call) => call.path !== '/api/users/me/context')).toEqual([]);
+    });
+
     it('child credential cannot read a second school', async () => {
-      const res = await postTool('get_lunch_menu', { school_slug: 'other-school' }, MULTI_ENV, {
+      // The lists are added to the child's own narrowed context.
+      const childBackend = contextOverrideBackend(schoolLists);
+      const CHILD_ENV = { ...ENV, PAXAVER_API_CA: childBackend, PAXAVER_API_US: childBackend };
+      const res = await postTool('get_lunch_menu', { school_slug: 'other-school' }, CHILD_ENV, {
         token: CHILD_TOKEN,
       });
       const json = (await res.json()) as { error: { code: number; message: string } };
