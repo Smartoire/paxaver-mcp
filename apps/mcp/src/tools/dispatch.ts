@@ -37,7 +37,6 @@ import { cleanUntrusted } from '../lib/untrusted.js';
 import { handleTool, requiredArgsFor, REGION_CURRENCY } from './tools.js';
 import { compactState, reconcileConflict, type Reconciliation } from './reconcile.js';
 import {
-  applyElicitedArgs,
   backendConfirmationInputRequired,
   buildBackendConfirmation,
   buildInputRequired,
@@ -668,10 +667,6 @@ export async function dispatchTool(
   const policy = getToolPolicy(name);
 
   try {
-    // Guided flow (#3682): a retry carrying a valid requestState merges
-    // the accepted elicitation values before anything else reads args.
-    const elicited = await applyElicitedArgs(args, name, ctx, env, elicitation);
-
     // Backend confirmation (#5086): a retry that answers a
     // confirmation_required elicitation relays the user's decision to
     // the backend confirm/cancel endpoints instead of re-calling the
@@ -694,7 +689,7 @@ export async function dispatchTool(
     const required = requiredArgsFor(name);
     const missing = missingRequiredArgs(args, required);
     if (missing.length > 0) {
-      if (elicited) {
+      if (elicitation.merged) {
         return toolError(id, -32602, `Missing required parameter(s): ${missing.join(', ')}`);
       }
       const inputRequired = await buildInputRequired(id, name, missing, ctx, env, elicitation);

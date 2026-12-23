@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   development config (#5860).
 - The rate limiters use their own namespace ids (4001–4006), so they do not
   share counters with other Workers (#5857).
+- The role gate checks the final arguments of a `tools/call` (#5875). Values
+  that the user supplies through elicitation are merged before the gate, and
+  a role-gated call whose `org_slug` or `school_slug` is not a string is
+  refused.
 
 ## [2.7.16] — 2026-12-22
 

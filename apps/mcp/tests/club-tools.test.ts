@@ -702,3 +702,93 @@ describe('club tools', () => {
     expect(json.result?.structuredContent?.error?.code).toBe('FORBIDDEN');
   });
 });
+
+describe('role gate on elicited arguments (#5875)', () => {
+  // The caller is pac_cordinator at the active school and at club-one, and
+  // has no membership at any other organization.
+  const backend = {
+    async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
+      const req = typeof request === 'string' ? new Request(request, init) : request;
+      const url = new URL(req.url);
+      const school = url.searchParams.get('schoolSlug');
+      if (url.pathname === '/api/users/me/context' && school && !['test-school', 'club-one'].includes(school)) {
+        return Response.json({ error: 'forbidden' }, { status: 403 });
+      }
+      return clubBackend.fetch(req);
+    },
+  };
+  const GATE_ENV = {
+    ...ENV,
+    INTERNAL_SERVICE_SECRET: 'test-internal-secret',
+    PAXAVER_API_CA: backend,
+    PAXAVER_API_US: backend,
+    PAXAVER_API_MX: backend,
+  };
+
+  async function call(name: string, args: Record<string, unknown>, extra: Record<string, unknown> = {}) {
+    calls.length = 0;
+    const res = await request(
+      app,
+      'https://mcp.paxaver.test/mcp',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${FULL_TOKEN}` },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: {
+            name,
+            arguments: args,
+            _meta: { 'io.modelcontextprotocol/clientCapabilities': { elicitation: {} } },
+            ...extra,
+          },
+        }),
+      },
+      GATE_ENV,
+    );
+    return (await res.json()) as {
+      result?: {
+        resultType?: string;
+        requestState?: string;
+        isError?: boolean;
+        structuredContent?: { error?: { code?: string } };
+      };
+    };
+  }
+
+  /** First call omits org_slug; the retry supplies it through inputResponses. */
+  async function retryWithOrg(orgSlug: unknown) {
+    const args = { season_id: 'season-1', name: 'U14 Team' };
+    const first = await call('create_club_team', args);
+    expect(first.result?.resultType).toBe('input_required');
+    return call('create_club_team', args, {
+      requestState: first.result?.requestState,
+      inputResponses: { tool_args: { action: 'accept', content: { org_slug: orgSlug } } },
+    });
+  }
+
+  const writes = () => calls.filter((c) => c.method === 'POST' && c.path.startsWith('/api/'));
+
+  it.each([
+    ['a club', 'club-two', 'FORBIDDEN'],
+    ['a club sent as an array', ['club-two'], 'VALIDATION_ERROR'],
+  ])('refuses a retry that elicits %s where the caller has no role', async (_label, orgSlug, code) => {
+    const json = await retryWithOrg(orgSlug);
+    expect(json.result?.structuredContent?.error?.code).toBe(code);
+    expect(writes()).toEqual([]);
+  });
+
+  it('allows a retry that elicits a club where the caller holds the role', async () => {
+    const json = await retryWithOrg('club-one');
+    expect(json.result?.isError).toBeFalsy();
+    expect(json.result?.resultType).toBe('complete');
+    expect(writes().map((c) => c.path)).toEqual(['/api/orgs/club-one/seasons/season-1/teams']);
+  });
+
+  it('refuses a school_slug that is not a string', async () => {
+    const json = await call('create_campaign', { name: 'Drive', school_slug: ['other-school'] });
+    expect(json.result?.structuredContent?.error?.code).toBe('VALIDATION_ERROR');
+    expect(writes()).toEqual([]);
+  });
+});
