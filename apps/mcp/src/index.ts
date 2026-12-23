@@ -21,7 +21,7 @@ import { oauthAuthorize } from './oauth/authorize.js';
 import { oauthToken, oauthRevoke } from './oauth/token.js';
 import { oauthRegister } from './oauth/register.js';
 import { PUBLIC_TOOLS, resolveToolName } from './lib/policies.js';
-import { overRateLimit } from './lib/oauth-relay.js';
+import { MAX_BODY_BYTES, overRateLimit, readBodyCapped } from './lib/oauth-relay.js';
 import { mcpError } from './lib/errors.js';
 
 const ROBOTS_TXT = `User-agent: *
@@ -136,11 +136,18 @@ function publicDiscoveryKind(
   return null;
 }
 
-// Parse the POST /mcp body once; the transport reuses the result.
-async function parseBody(request: Request): Promise<ParsedBody> {
+// Parse the POST /mcp body once; the transport reuses the result. This runs
+// before authentication, so a body over the cap is refused with a 413 Response.
+async function parseBody(request: Request): Promise<ParsedBody | Response> {
   if (request.method !== 'POST') return { value: undefined };
   try {
-    return { value: await request.json() };
+    const raw = await readBodyCapped(request, MAX_BODY_BYTES);
+    if (!raw) {
+      return Response.json(mcpError(null, -32600, `Invalid Request: body exceeds ${MAX_BODY_BYTES} bytes`), {
+        status: 413,
+      });
+    }
+    return { value: JSON.parse(new TextDecoder().decode(raw)) };
   } catch {
     return null;
   }
@@ -258,6 +265,7 @@ async function mcpFetch(request: Request, env: Env, _executionCtx?: unknown): Pr
       // 'public' — the dispatcher reads no caller context — and are the
       // only anonymous surface subject to the per-IP limiter.
       const parsed = await parseBody(request);
+      if (parsed instanceof Response) return mergeHeaders(parsed, { ...cors, ...securityHeaders });
       const discovery = publicDiscoveryKind(parsed, env);
       const hasAuth = Boolean(request.headers.get('Authorization'));
       const anonymous = (discovery === 'anonymous' || discovery === 'public-method') && !hasAuth;

@@ -55,7 +55,8 @@ export interface Env {
 
   /**
    * Per-client-IP limits on POST /register and /oauth/register (fan-out to
-   * every region) and on POST /oauth/token. Declared per environment in
+   * every region) and on the token routes: POST /oauth/token, /oauth/revoke
+   * and /alexa/token share TOKEN_RATE_LIMITER. Declared per environment in
    * wrangler.jsonc; unset means no limit (local runs and tests).
    */
   REGISTER_RATE_LIMITER?: RateLimit;

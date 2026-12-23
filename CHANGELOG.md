@@ -15,6 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `confirmation_required` result that the user approves in the Paxaver app,
   not an error. The confirmation states the amount and the currency.
 
+### Security
+
+- Request bodies have a size limit that applies before authentication
+  (#5870): 256 KiB on `/mcp` and `/alexa`, 8 KiB on the OAuth and Alexa token
+  routes. A larger body gets 413, and the server stops reading at the limit.
+- `/oauth/revoke` and `/alexa/token` now have the same per-IP rate limit as
+  `/oauth/token`, and answer 429 above it (#5870).
+
 ### Fixed
 
 - The top-level (development) Wrangler config is now named
@@ -23,6 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   development config (#5860).
 - The rate limiters use their own namespace ids (4001–4006), so they do not
   share counters with other Workers (#5857).
+- The role gate checks the final arguments of a `tools/call` (#5875). Values
+  that the user supplies through elicitation are merged before the gate, and
+  a role-gated call whose `org_slug` or `school_slug` is not a string is
+  refused.
 
 ## [2.7.16] — 2026-12-22
 

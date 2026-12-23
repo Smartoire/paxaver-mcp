@@ -19,6 +19,7 @@ import {
 import { ALL_TOOLS, ALL_PROMPTS } from '../schemas.js';
 import { FAMILY_BENEFITS_TOOLS } from '../content/family-benefits.js';
 import { dispatchTool } from '../tools/dispatch.js';
+import { applyElicitedArgs, type ElicitationContext } from '../tools/elicitation.js';
 import { dispatchPublicTool } from '../tools/public.js';
 import { permissionsForSchool, targetSchoolFor } from '../auth/school-roles.js';
 import { mcpError, toolErrorResult, toolRefusal, type PublicToolErrorCode } from '../lib/errors.js';
@@ -390,10 +391,26 @@ async function handleJsonRpcRequest(
       );
     }
 
+    // Guided flow (#3682): a retry carrying a valid requestState merges the
+    // accepted elicitation values into toolArgs. This runs before the role
+    // gate, so the gate checks the arguments the call uses (#5875).
+    const elicitation: ElicitationContext = {
+      form: clientSupportsElicitationForm(params?._meta),
+      inputResponses: params?.inputResponses,
+      requestState: params?.requestState,
+    };
+    elicitation.merged = await applyElicitedArgs(toolArgs, toolName, c.var, c.env, elicitation);
+
     // A role-gated tool is checked against the school it acts on (#4128):
     // the active-school permissions cannot decide for another school.
     let roleCtx = c.var;
     if (TOOL_POLICIES[toolName].requiredRoles.length > 0 && !c.var.isPlatformAdmin) {
+      // The handlers convert the slug to a string, so another type would name
+      // a school that the gate does not check.
+      const named = toolArgs.org_slug ?? toolArgs.school_slug ?? '';
+      if (typeof named !== 'string') {
+        return toolRefused(id, 'VALIDATION_ERROR', 'school_slug and org_slug must be strings.');
+      }
       const school = targetSchoolFor(toolArgs, c.var);
       if (!school) {
         return toolRefused(
@@ -403,11 +420,20 @@ async function handleJsonRpcRequest(
         );
       }
       if (school !== c.var.schoolSlug) {
-        const scoped = await permissionsForSchool(c.env, c.var, school);
-        if (!scoped.ok) {
-          return toolRefused(id, 'UPSTREAM_UNAVAILABLE', 'The request could not be completed. Please try again later.');
+        const known = c.var.schoolPermissions;
+        if (known !== undefined) {
+          roleCtx = { ...c.var, permissions: Object.hasOwn(known, school) ? known[school] : [] };
+        } else {
+          const scoped = await permissionsForSchool(c.env, c.var, school);
+          if (!scoped.ok) {
+            return toolRefused(
+              id,
+              'UPSTREAM_UNAVAILABLE',
+              'The request could not be completed. Please try again later.',
+            );
+          }
+          roleCtx = { ...c.var, permissions: scoped.permissions };
         }
-        roleCtx = { ...c.var, permissions: scoped.permissions };
       }
     }
 
@@ -458,18 +484,7 @@ async function handleJsonRpcRequest(
       );
     }
 
-    return dispatchTool(
-      c,
-      toolName,
-      toolArgs,
-      id,
-      {
-        form: clientSupportsElicitationForm(params?._meta),
-        inputResponses: params?.inputResponses,
-        requestState: params?.requestState,
-      },
-      callId,
-    );
+    return dispatchTool(c, toolName, toolArgs, id, elicitation, callId);
   }
 
   if (method === 'resources/read') {

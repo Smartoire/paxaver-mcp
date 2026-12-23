@@ -17,7 +17,16 @@
 import type { Env, McpCountry } from '../env.js';
 import { forwardToRegion } from '../api/client.js';
 import { REGIONS, regionFromTag } from '../lib/regions.js';
-import { isInvalidGrant, isTransient, oauthError, relay, type RegionResult } from '../lib/oauth-relay.js';
+import {
+  MAX_OAUTH_BODY_BYTES,
+  isInvalidGrant,
+  isTransient,
+  oauthError,
+  overRateLimit,
+  readBodyCapped,
+  relay,
+  type RegionResult,
+} from '../lib/oauth-relay.js';
 
 const TOKEN_PATH = '/api/assistant/alexa/token';
 
@@ -37,12 +46,17 @@ export async function alexaToken(request: Request, env: Env): Promise<Response> 
   if (request.method !== 'POST') {
     return new Response('Method not allowed', { status: 405, headers: { Allow: 'POST' } });
   }
+  if (await overRateLimit(env.TOKEN_RATE_LIMITER, request)) {
+    return oauthError('temporarily_unavailable', 429);
+  }
   const contentType = (request.headers.get('Content-Type') ?? '').toLowerCase();
   if (!contentType.startsWith('application/x-www-form-urlencoded')) {
     return oauthError('invalid_request');
   }
 
-  const raw = await request.text();
+  const bytes = await readBodyCapped(request, MAX_OAUTH_BODY_BYTES);
+  if (!bytes) return oauthError('invalid_request', 413);
+  const raw = new TextDecoder().decode(bytes);
   const params = new URLSearchParams(raw);
   const grantType = params.get('grant_type');
 
