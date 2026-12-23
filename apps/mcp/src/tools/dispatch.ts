@@ -322,104 +322,6 @@ function validateOwnership(args: Record<string, unknown>, ctx: AppVariables, rol
 }
 
 /**
- * Paid-registration gate (#3805): read the event's ticket price from the
- * detail route and, for a paid event, require the user's confirmation of
- * the total before the charging POST. Free events pass straight through.
- * An unreadable price counts as paid. Returns a Response to send instead
- * of registering, or null to go on with the registration.
- */
-async function gatePaidRegistration(
-  id: RpcId,
-  args: Record<string, unknown>,
-  ctx: AppVariables,
-  env: Env,
-  elicitation: ElicitationContext,
-): Promise<Response | null> {
-  const quantity = args.quantity ?? 1;
-  if (typeof quantity !== 'number' || !Number.isInteger(quantity) || quantity < 1 || quantity > 20) {
-    throw new InvalidParamsError('quantity must be a whole number from 1 to 20');
-  }
-  const detail = await handleTool({ env, ctx, name: 'get_school_event', args });
-  if (!detail?.ok) return backendFailure(id, detail);
-  const event = ((detail.data as { data?: unknown })?.data ?? detail.data) as Record<string, unknown> | null;
-  const price = event?.ticketPriceCents;
-  if (price === 0) return null;
-  if (typeof price !== 'number' || !Number.isInteger(price) || price < 0) {
-    throw new ToolRefusedError(
-      'UPSTREAM_UNAVAILABLE',
-      'The ticket price of this event could not be read, so the charge cannot be confirmed. Register in the Paxaver app.',
-    );
-  }
-  return confirmPaidRegistration(
-    id,
-    {
-      tool: 'register_for_event',
-      itemId: String(args.event_id),
-      itemName: typeof event?.name === 'string' ? event.name : 'this event',
-      unit: 'ticket',
-      quantity,
-      totalCents: quantity * price,
-    },
-    ctx,
-    env,
-    elicitation,
-  );
-}
-
-/**
- * Paid-program gate (#4634): the same server-side charge confirmation as
- * register_for_event (#3805). A priced program paid from the wallet —
- * the backend default when payment_method is unset — needs the user's
- * confirmed fee before the charging POST. 'card' opens a checkout link
- * instead of debiting the wallet, and free programs pass through. The
- * fee comes from the school program list (the same active set the
- * registration route accepts); a program whose fee cannot be read
- * fails closed. Returns a Response to send instead of registering, or
- * null to go on with the registration.
- */
-async function gatePaidProgramRegistration(
-  id: RpcId,
-  args: Record<string, unknown>,
-  ctx: AppVariables,
-  env: Env,
-  elicitation: ElicitationContext,
-): Promise<Response | null> {
-  if (args.payment_method === 'card') return null;
-  const list = await handleTool({ env, ctx, name: 'list_school_programs', args });
-  if (!list?.ok) return backendFailure(id, list);
-  const data = (list.data as { data?: unknown })?.data ?? list.data;
-  const inner = Array.isArray(data) ? data : (data as { programs?: unknown })?.programs;
-  const rows = Array.isArray(inner) ? inner : [];
-  const program = rows.find(
-    (row): row is Record<string, unknown> =>
-      typeof row === 'object' && row !== null && (row as Record<string, unknown>).id === args.program_id,
-  );
-  const price = program?.priceCents;
-  if (price === 0) return null;
-  if (typeof price !== 'number' || !Number.isInteger(price) || price < 0) {
-    throw new ToolRefusedError(
-      'UPSTREAM_UNAVAILABLE',
-      'The program fee could not be read, so the charge cannot be confirmed. Register in the Paxaver app.',
-    );
-  }
-  return confirmPaidRegistration(
-    id,
-    {
-      tool: 'register_for_program',
-      itemId: String(args.program_id),
-      itemName: typeof program?.name === 'string' ? program.name : 'this program',
-      unit: 'registration',
-      quantity: 1,
-      totalCents: price,
-      studentId: args.student_id === undefined ? undefined : String(args.student_id),
-    },
-    ctx,
-    env,
-    elicitation,
-  );
-}
-
-/**
  * Map a failed backend call to the MCP error response: the consent and
  * validation messages keep their user-safe text, everything else gets
  * the generic sanitized mapping.
@@ -702,14 +604,11 @@ export async function dispatchTool(
       return toolError(id, -32602, `Missing required parameter(s): ${missing.join(', ')}`);
     }
 
-    if (name === 'register_for_event') {
-      const gate = await gatePaidRegistration(id, args, ctx, env, elicitation);
-      if (gate) return gate;
-    }
-    if (name === 'register_for_program') {
-      const gate = await gatePaidProgramRegistration(id, args, ctx, env, elicitation);
-      if (gate) return gate;
-    }
+    // Paid event and program registrations carry no MCP-side gate: the
+    // backend answers a tool-token wallet charge with 202
+    // confirmation_required (#5085) and the relay below surfaces it
+    // (#5086). Donations keep the MCP gate — that route has no backend
+    // confirmation.
     if (name === 'donate_to_campaign') {
       const gate = await gatePaidDonation(id, args, ctx, env, elicitation);
       if (gate) return gate;
