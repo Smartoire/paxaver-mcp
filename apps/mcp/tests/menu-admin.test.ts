@@ -26,12 +26,16 @@ interface BackendCall {
   path: string;
   query: URLSearchParams;
   body: Record<string, unknown> | undefined;
+  idempotencyKey: string | null;
 }
 
 const calls: BackendCall[] = [];
 
 /** Calendar payload the stub serves for the menu calendar route. */
 let calendarPayload: Record<string, unknown> = {};
+
+/** sourceDate -> HTTP status the clone stub answers with (default 200). */
+let cloneFailures: Record<string, number> = {};
 
 const menuBackend = {
   async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
@@ -43,7 +47,13 @@ const menuBackend = {
     } catch {
       body = undefined;
     }
-    calls.push({ method: req.method, path: url.pathname, query: url.searchParams, body });
+    calls.push({
+      method: req.method,
+      path: url.pathname,
+      query: url.searchParams,
+      body,
+      idempotencyKey: req.headers.get('Idempotency-Key'),
+    });
 
     if (url.pathname === '/api/users/me/context') return mockBackend.fetch(req);
 
@@ -59,6 +69,10 @@ const menuBackend = {
     }
 
     if (url.pathname === '/api/menu/daily/clone') {
+      const failure = cloneFailures[String(body?.sourceDate)];
+      if (failure !== undefined) {
+        return Response.json({ error: 'clone failed' }, { status: failure });
+      }
       return Response.json({
         data: {
           sourceDate: body?.sourceDate,
@@ -140,6 +154,7 @@ const backendCallsTo = (fragment: string) => calls.filter((c) => `${c.method} ${
 beforeEach(() => {
   calls.length = 0;
   calendarPayload = {};
+  cloneFailures = {};
 });
 
 describe('copy_menu_month', () => {
@@ -233,6 +248,68 @@ describe('copy_menu_month', () => {
     const res = await mcpPost('copy_menu_month', { source_month: '2026-11', target_month: '2026-12' });
     expect((await rpcError(res)).code).toBe(-32602);
     expect(backendCallsTo('/api/menu/daily/clone')).toHaveLength(0);
+  });
+
+  // Six cloneable days — enough to span two parallel groups of four.
+  const sixDayCalendar = {
+    calendar: {
+      '2026-11-02': { restaurantId: 'r1', items: [{}] },
+      '2026-11-03': { restaurantId: 'r1', items: [{}] },
+      '2026-11-04': { restaurantId: 'r1', items: [{}] },
+      '2026-11-09': { restaurantId: 'r1', items: [{}] },
+      '2026-11-10': { restaurantId: 'r1', items: [{}] },
+      '2026-11-11': { restaurantId: 'r1', items: [{}] },
+    },
+    closedDays: {},
+    orderingWindow: { maxDate: '2026-12-31' },
+  };
+
+  it('sends a per-source-date Idempotency-Key on every clone', async () => {
+    calendarPayload = novemberCalendar;
+    await mcpPost('copy_menu_month', { source_month: '2026-11', target_month: '2026-12' });
+    const clones = backendCallsTo('/api/menu/daily/clone');
+    expect(clones).toHaveLength(2);
+    for (const clone of clones) {
+      const sourceDate = String(clone.body?.sourceDate);
+      expect(clone.idempotencyKey).toMatch(new RegExp(`^mcp-copy_menu_month-[0-9a-f]{64}-${sourceDate}$`));
+    }
+    expect(clones[0]?.idempotencyKey).not.toBe(clones[1]?.idempotencyKey);
+  });
+
+  it('reuses the same per-date keys on an identical retry', async () => {
+    calendarPayload = novemberCalendar;
+    await mcpPost('copy_menu_month', { source_month: '2026-11', target_month: '2026-12' });
+    await mcpPost('copy_menu_month', { source_month: '2026-11', target_month: '2026-12' });
+    const clones = backendCallsTo('/api/menu/daily/clone');
+    expect(clones).toHaveLength(4);
+    // Same 10-minute bucket, same arguments: the retry's keys equal the
+    // first call's keys per source date.
+    expect(clones[2]?.idempotencyKey).toBe(clones[0]?.idempotencyKey);
+    expect(clones[3]?.idempotencyKey).toBe(clones[1]?.idempotencyKey);
+  });
+
+  it('keeps source-date order across parallel groups', async () => {
+    calendarPayload = sixDayCalendar;
+    const res = await mcpPost('copy_menu_month', { source_month: '2026-11', target_month: '2026-12' });
+    expect(res.status).toBe(200);
+    const out = await toolData(res);
+    expect(backendCallsTo('/api/menu/daily/clone')).toHaveLength(6);
+    expect((out.results as Array<{ sourceDate: string }>).map((r) => r.sourceDate)).toEqual([
+      '2026-11-02',
+      '2026-11-03',
+      '2026-11-04',
+      '2026-11-09',
+      '2026-11-10',
+      '2026-11-11',
+    ]);
+  });
+
+  it('stops before the next parallel group on an auth failure', async () => {
+    calendarPayload = sixDayCalendar;
+    cloneFailures = { '2026-11-02': 401 };
+    await mcpPost('copy_menu_month', { source_month: '2026-11', target_month: '2026-12' });
+    // The first group of four still ran; the second group never started.
+    expect(backendCallsTo('/api/menu/daily/clone')).toHaveLength(4);
   });
 });
 

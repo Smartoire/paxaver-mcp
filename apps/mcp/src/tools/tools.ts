@@ -1874,7 +1874,7 @@ export async function handleTool({
   if (name === 'sign_out') return signOut(env, ctx);
   // copy_menu_month fans out to one calendar read plus one clone call per
   // menu day — too much orchestration for the spec table.
-  if (name === 'copy_menu_month') return copyMenuMonth(env, ctx, args, correlationId);
+  if (name === 'copy_menu_month') return copyMenuMonth(env, ctx, args, correlationId, idempotencyKey);
   if (FAMILY_BENEFITS_TOOLS.has(name)) return familyBenefitsResult(name, args, ctx.country);
   const spec = TOOL_SPECS[name];
   if (!spec) return undefined;
