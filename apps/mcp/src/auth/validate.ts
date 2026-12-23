@@ -120,6 +120,19 @@ function getJwks(issuer: string): ReturnType<typeof createRemoteJWKSet> {
   return jwks;
 }
 
+// Approved roles at every school the caller belongs to (#5730). Older
+// backends omit the field (undefined -> tools/list falls back to the
+// active-school permissions); a present field keeps only string-array
+// values so a malformed payload cannot widen visibility.
+function normalizeSchoolPermissions(value: unknown): Record<string, string[]> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const out: Record<string, string[]> = {};
+  for (const [slug, perms] of Object.entries(value)) {
+    if (Array.isArray(perms)) out[slug] = perms.filter((p): p is string => typeof p === 'string');
+  }
+  return out;
+}
+
 export async function authenticateRequest(
   env: Env,
   authHeader: string | undefined,
@@ -252,6 +265,7 @@ export async function authenticateRequest(
         // Older backends omit the school lists: fall back to the active school.
         ctx.schoolSlugs = Array.isArray(ctx.schoolSlugs) ? ctx.schoolSlugs : ctx.schoolSlug ? [ctx.schoolSlug] : [];
         ctx.studentSchools = ctx.studentSchools ?? {};
+        ctx.schoolPermissions = normalizeSchoolPermissions(ctx.schoolPermissions);
         // Child assistant credential (#3680): /me/context narrows
         // studentIds/permissions and reports childStudentId; the JWT
         // student_link claim is the same signal one hop earlier. Either
