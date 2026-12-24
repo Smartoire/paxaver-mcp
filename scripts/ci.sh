@@ -44,6 +44,11 @@ if [ ! -w "$probe" ]; then
   export HOME="$(mktemp -d "${TMPDIR:-/tmp}/ci-home.XXXXXX")"
 fi
 
+# Secret scan (#6040): gitleaks over the committed tree, before every other
+# check — a credential in a doc is still a credential. The gate image carries
+# no gitleaks; secret-scan.sh fetches the pinned release and fails closed.
+sh scripts/secret-scan.sh
+
 # --- release manifest versions ------------------------------------------------
 # The registry publish job requires the tag and every version-bearing release
 # manifest to agree on the package version — catch drift before the tag.
@@ -112,7 +117,7 @@ if [[ "$SCOPE" == pr && -n "${DEVFORGE_CHANGED_FILES:-}" && -s "${DEVFORGE_CHANG
     [[ -n "$path" ]] || continue
     case "$path" in
       *.md | docs/* | LICENSE | .gitignore | .gitattributes | .editorconfig | \
-      .prettierignore | .markdownlint.jsonc)
+      .prettierignore | .markdownlint.jsonc | .gitleaks.toml)
         ;; # documentation or editor metadata only
       *)
         DOCS_ONLY=0
