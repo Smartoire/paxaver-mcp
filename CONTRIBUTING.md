@@ -92,10 +92,10 @@ PR checks do not run in GitHub Actions. The DevForge pull gate runs
 status. The gate also runs the full suite on a schedule; the script's scope
 decides which checks run:
 
-| Run                                          | When                                                  | Runs                                                                                                              |
-| -------------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| DevForge `devforge/gate` (`scope=pr`)        | Each pull request to `main` (same-repo branches only) | Release manifest version check, `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `pnpm build`     |
-| DevForge `devforge/gate-full` (`scope=full`) | Every 6 hours on `main`, and on demand                | The same steps as the PR gate, plus `pnpm wrangler:check`, then `pnpm test:api` against a local `pnpm dev` server |
+| Run                                          | When                                                  | Runs                                                                                                                                                            |
+| -------------------------------------------- | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| DevForge `devforge/gate` (`scope=pr`)        | Each pull request to `main` (same-repo branches only) | Secret scan (`scripts/secret-scan.sh`, gitleaks), release manifest version check, `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `pnpm build` |
+| DevForge `devforge/gate-full` (`scope=full`) | Every 6 hours on `main`, and on demand                | The same steps as the PR gate, plus `pnpm wrangler:check`, then `pnpm test:api` against a local `pnpm dev` server                                               |
 
 The PR check finishes in about a minute. Merge a pull request when
 `devforge/gate` is green.
