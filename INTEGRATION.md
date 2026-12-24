@@ -102,7 +102,8 @@ distinct.
   confirmation form for clients that support MCP elicitation. A client without elicitation
   gets a pending result with instructions to approve in the Paxaver app. Poll
   `get_confirmation_status` for the outcome — pass the pending id as
-  `confirmation_id`. (`get_operation_status` is unrelated: it polls
+  `confirmation_id`, and the result's `schoolSlug`, when present, as
+  `school_slug`. (`get_operation_status` is unrelated: it polls
   announcement drafts and is staff-role-gated.)
 
 ## Errors and privacy

@@ -74,8 +74,8 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     requiresConfirmation: false,
   },
 
-  // Read of the caller's own pending money confirmation — the same
-  // wallet-scoped data the confirmation itself guards.
+  // Read of the caller's own pending confirmation: a wallet charge or a
+  // high-risk admin write that the backend parked (#5877).
   get_confirmation_status: {
     capability: 'view_balance',
     requiresEntitlement: false,

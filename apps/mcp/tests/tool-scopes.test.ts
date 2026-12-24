@@ -50,7 +50,7 @@ describe('generated tool scope table', () => {
 
   it('names only scopes from the vocabulary', () => {
     for (const [tool, scopes] of Object.entries(TOOL_REQUIRED_SCOPES)) {
-      for (const scope of scopes ?? []) {
+      for (const scope of (scopes ?? []).flat()) {
         expect(TOOL_SCOPE_VOCABULARY, `${tool} -> ${scope}`).toContain(scope);
       }
     }
@@ -61,6 +61,13 @@ describe('generated tool scope table', () => {
     expect(missingToolScopes('pay_lunch_order_draft', ['tools', 'lunch:write'])).toEqual(['wallet:pay']);
     expect(missingToolScopes('change_lunch_order', ['tools', 'lunch:write'])).toEqual(['wallet:pay']);
     expect(missingToolScopes('get_lunch_menu', ['tools', 'lunch:read'])).toEqual([]);
+  });
+
+  it('accepts any scope of an any-of group and asks for the first one only (#5877)', () => {
+    for (const scope of ['wallet:read', 'events:write', 'programs:write', 'school.menu:write', 'clubs:write']) {
+      expect(missingToolScopes('get_confirmation_status', ['tools', scope]), scope).toEqual([]);
+    }
+    expect(missingToolScopes('get_confirmation_status', ['tools', 'lunch:read'])).toEqual(['wallet:read']);
   });
 
   it('does not block a tool with no backend route; the backend refuses it', () => {

@@ -25,11 +25,12 @@ export const TOOL_SCOPE_VOCABULARY = [
 ] as const;
 
 /**
- * The scopes a token must hold to call each tool. null: the backend publishes
+ * The scopes a token must hold to call each tool. A nested list is an any-of
+ * group: the token needs one of its scopes. null: the backend publishes
  * no route for the tool, so the grant does not block it and the backend refuses
  * it. A tool missing here is refused (fail closed).
  */
-export const TOOL_REQUIRED_SCOPES: Readonly<Record<string, readonly string[] | null>> = {
+export const TOOL_REQUIRED_SCOPES: Readonly<Record<string, readonly (string | readonly string[])[] | null>> = {
   admit_program_registration: ['programs:write'],
   archive_restaurant_menu_item: ['school.menu:write'],
   cancel_my_contribution: ['events:write'],
@@ -63,7 +64,9 @@ export const TOOL_REQUIRED_SCOPES: Readonly<Record<string, readonly string[] | n
   get_club_race: ['clubs:read'],
   get_club_race_results: ['clubs:read'],
   get_club_team: ['clubs:read'],
-  get_confirmation_status: ['wallet:read'],
+  get_confirmation_status: [
+    ['wallet:read', 'lunch:write', 'programs:write', 'events:write', 'school.menu:write', 'clubs:write'],
+  ],
   get_family_benefit_info: [],
   get_lunch_menu: ['lunch:read'],
   get_meal_counts: ['lunch:read'],

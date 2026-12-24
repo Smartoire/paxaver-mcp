@@ -507,6 +507,7 @@ async function deadConfirmationId(
   const read = await callPaxaverApi(env, ctx, {
     method: 'GET',
     path: `/api/confirmations/${encodeURIComponent(pendingId)}`,
+    query: { schoolSlug: result.schoolSlug },
     correlationId,
   });
   if (!read.ok) return null;
@@ -531,7 +532,7 @@ async function relayBackendConfirmation(
   correlationId?: string,
 ): Promise<Response> {
   if (pending.action === 'pending') {
-    const again = await backendConfirmationInputRequired(id, pending.pendingId, pending.summary, name, ctx, env);
+    const again = await backendConfirmationInputRequired(id, pending, name, ctx, env);
     if (again) return again;
     return toolError(
       id,
@@ -540,6 +541,9 @@ async function relayBackendConfirmation(
     );
   }
   const pendingId = validatePathId(pending.pendingId, 'confirmationId');
+  // The backend consumes the row before it compares the school, so a relay
+  // without the parked school loses the confirmation (#5877).
+  const query = { schoolSlug: pending.schoolSlug };
   // The confirmation row is single-use, so a stable key per pending id
   // dedupes backend retries of this relay (#5371).
   if (pending.action === 'decline') {
@@ -549,6 +553,7 @@ async function relayBackendConfirmation(
     const result = await callPaxaverApi(env, ctx, {
       method: 'POST',
       path: `/api/confirmations/${pendingId}/cancel`,
+      query,
       idempotencyKey: `mcp-cancel-${pendingId}`,
       correlationId,
     });
@@ -558,6 +563,7 @@ async function relayBackendConfirmation(
   const result = await callPaxaverApi(env, ctx, {
     method: 'POST',
     path: `/api/confirmations/${pendingId}/confirm`,
+    query,
     idempotencyKey: `mcp-confirm-${pendingId}`,
     correlationId,
   });
@@ -703,6 +709,7 @@ export async function dispatchTool(
     if (result.status === 202) {
       const confirmation = parseBackendConfirmation(result.data);
       if (confirmation) {
+        confirmation.schoolSlug = result.schoolSlug;
         // The order-change 202 carries the priced delta but no prose
         // summary; state the direction and amounts so the in-chat
         // confirmation shows what the wallet will do (#5103).

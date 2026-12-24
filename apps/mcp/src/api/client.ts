@@ -31,6 +31,8 @@ export interface ApiCallResult {
   ok: boolean;
   status: number;
   data: unknown;
+  /** The school the request named. The backend binds a parked confirmation to it (#5877). */
+  schoolSlug?: string;
 }
 
 /**

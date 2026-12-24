@@ -26,6 +26,8 @@ export function effectiveToolScopes(granted: readonly string[]): ReadonlySet<str
 
 /**
  * The scopes the token lacks for a tool. [] means the grant does not block it.
+ * A nested list is an any-of group: one held scope satisfies it, and a token
+ * with none of them is asked for the first one only.
  * null means the tool is not in the generated table: refuse it (fail closed).
  * A tool the backend publishes no route for is not blocked here; the backend
  * refuses those calls itself.
@@ -35,5 +37,8 @@ export function missingToolScopes(tool: string, granted: readonly string[] | und
   if (required === undefined) return null;
   if (required === null) return [];
   const held = effectiveToolScopes(granted ?? []);
-  return required.filter((scope) => !held.has(scope));
+  return required.flatMap((entry) => {
+    const anyOf = typeof entry === 'string' ? [entry] : entry;
+    return anyOf.some((scope) => held.has(scope)) ? [] : anyOf.slice(0, 1);
+  });
 }

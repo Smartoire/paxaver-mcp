@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   10-minute window got the old one, which could not be confirmed. A confirmed
   call is still not repeated: to buy the same thing again in that window, send
   a new `request_id`.
+- `get_confirmation_status` covers every action that waits for the user's
+  approval, not only wallet charges (#5877). A token can call it with
+  `wallet:read` or with a write scope that can park an action. It accepts an
+  optional `school_slug`: pass the `schoolSlug` of the
+  `confirmation_required` result.
 
 ### Security
 
@@ -30,6 +35,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A confirmation for an action at a school that is not the active one, or at a
+  club, can now be confirmed, cancelled and polled (#5877). Before, the server
+  did not send that school with the user's answer, so the backend refused it
+  and the confirmation was lost. This affected `delete_club_team` always.
 - The top-level (development) Wrangler config is now named
   `paxaver-mcp-dev`. It had the same name as the production Worker, so a
   `wrangler deploy` without `--env` would replace production with the
