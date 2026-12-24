@@ -2,8 +2,8 @@
  * Issue #5341: get_confirmation_status — the read side of the backend
  * confirmation route (GET /api/confirmations/:id, #5363). A known id
  * returns its status; an unknown, used or foreign id reads as not found;
- * a token whose grant lacks the mapped wallet:read scope is refused before
- * the call reaches the backend.
+ * a token whose grant has none of the mapped scopes is refused before the
+ * call reaches the backend.
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -40,8 +40,8 @@ const ENV = {
   PAXAVER_API_US: statusBackend,
 };
 
-// A narrow grant that covers lunch reads but not wallet:read — the scope
-// the backend maps to GET /api/confirmations/:id.
+// A narrow grant that covers lunch reads but none of the scopes the backend
+// accepts for GET /api/confirmations/:id.
 const NO_WALLET_READ_TOKEN = await makeToken('user-full', undefined, { scope: 'openid tools lunch:read' });
 
 function mcpPost(method: string, params: unknown, token: string, env: Record<string, unknown> = ENV) {
@@ -95,7 +95,7 @@ describe('get_confirmation_status (#5341)', () => {
     expect(toolErrorOf(json).code).toBe('NOT_FOUND');
   });
 
-  it('a token without the mapped wallet:read scope is refused before the backend', async () => {
+  it('a token with none of the mapped scopes is refused before the backend', async () => {
     const res = await callTool('get_confirmation_status', { confirmation_id: 'pend-1' }, NO_WALLET_READ_TOKEN);
     expect(res.status).toBe(403);
     expect(res.headers.get('WWW-Authenticate')).toContain('error="insufficient_scope"');

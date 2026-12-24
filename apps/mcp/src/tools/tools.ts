@@ -776,6 +776,7 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
     method: 'GET',
     path: '/api/confirmations/:confirmation_id',
     required: ['confirmation_id'],
+    query: (args) => ({ schoolSlug: args.school_slug as string | undefined }),
   },
 
   // Order
@@ -1894,5 +1895,5 @@ export async function handleTool({
     correlationId,
   });
   spec.after?.(result, args, ctx, env);
-  return result;
+  return { ...result, schoolSlug: query.schoolSlug };
 }

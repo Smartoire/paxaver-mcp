@@ -408,6 +408,8 @@ export interface BackendConfirmation {
   /** Backend-built summary (amount, item, audience) shown to the user. */
   summary: string;
   expiresAt: string | null;
+  /** The school the parked request named; the backend answers only for the same school. */
+  schoolSlug?: string;
 }
 
 const CONFIRMATION_MARKERS = new Set(['confirmation_required', 'CONFIRMATION_REQUIRED']);
@@ -490,21 +492,21 @@ function completeResult(id: RpcId, payload: Record<string, unknown>, untrustedPa
  */
 export async function backendConfirmationInputRequired(
   id: RpcId,
-  pendingId: string,
-  summary: string,
+  conf: Pick<BackendConfirmation, 'pendingId' | 'summary' | 'schoolSlug'>,
   toolName: string,
   ctx: AppVariables,
   env: Env,
 ): Promise<Response | null> {
   if (!env.INTERNAL_SERVICE_SECRET) return null;
-  const cleanSummary = cleanUntrustedText(summary);
+  const cleanSummary = cleanUntrustedText(conf.summary);
   const requestState = await signState(
     {
       v: 1,
       k: BACKEND_CONFIRM_KIND,
       u: ctx.userId,
       t: toolName,
-      p: pendingId,
+      p: conf.pendingId,
+      s: conf.schoolSlug,
       m: cleanSummary.slice(0, 500),
       exp: Date.now() + STATE_TTL_MS,
     },
@@ -558,7 +560,7 @@ export async function buildBackendConfirmation(
   elicitation: ElicitationContext,
 ): Promise<Response> {
   if (elicitation.form) {
-    const inputRequired = await backendConfirmationInputRequired(id, conf.pendingId, conf.summary, toolName, ctx, env);
+    const inputRequired = await backendConfirmationInputRequired(id, conf, toolName, ctx, env);
     if (inputRequired) return inputRequired;
   }
   // The backend summary can embed school-entered names — strip invisible
@@ -567,6 +569,7 @@ export async function buildBackendConfirmation(
   const payload: Record<string, unknown> = {
     status: 'confirmation_required',
     pendingId: conf.pendingId,
+    ...(conf.schoolSlug ? { schoolSlug: conf.schoolSlug } : {}),
     summary: summary || null,
     expiresAt: conf.expiresAt,
     approval: 'paxaver_app',
@@ -580,6 +583,7 @@ export async function buildBackendConfirmation(
 export interface PendingBackendConfirmation {
   pendingId: string;
   summary: string;
+  schoolSlug?: string;
   action: 'confirm' | 'decline' | 'pending';
 }
 
@@ -609,7 +613,11 @@ export async function pendingBackendConfirmation(
   ) {
     return null;
   }
-  const summary = typeof parsed.m === 'string' ? parsed.m : '';
+  const pending = {
+    pendingId: parsed.p,
+    summary: typeof parsed.m === 'string' ? parsed.m : '',
+    schoolSlug: typeof parsed.s === 'string' ? parsed.s : undefined,
+  };
   const responses = elicitation.inputResponses;
   const entry =
     responses && typeof responses === 'object'
@@ -619,10 +627,10 @@ export async function pendingBackendConfirmation(
   const content =
     result.content && typeof result.content === 'object' ? (result.content as Record<string, unknown>) : {};
   if (result.action === 'accept' && content.confirm === true) {
-    return { pendingId: parsed.p, summary, action: 'confirm' };
+    return { ...pending, action: 'confirm' };
   }
   if (result.action === 'decline' || result.action === 'cancel') {
-    return { pendingId: parsed.p, summary, action: 'decline' };
+    return { ...pending, action: 'decline' };
   }
-  return { pendingId: parsed.p, summary, action: 'pending' };
+  return { ...pending, action: 'pending' };
 }

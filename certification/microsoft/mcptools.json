@@ -484,13 +484,17 @@
   {
     "name": "get_confirmation_status",
     "title": "Get Confirmation Status",
-    "description": "Read-only lookup - never moves funds or has side effects. Returns the status of one of the caller's own pending confirmations: 'pending', 'confirmed', 'cancelled' or 'expired', with its expiry time. Use it to check whether a wallet charge the server asked the user to confirm (a confirmation_required result, or the pending id from an app approval) has already run - for example when the user approved or declined in the Paxaver app instead of answering the in-chat form. confirmation_id is the pending id from that confirmation_required result. An unknown, used, expired-past or foreign id reads as not found - ids cannot be probed.",
+    "description": "Read-only lookup - never moves funds or has side effects. Returns the status of one of the caller's own pending confirmations: 'pending', 'confirmed', 'cancelled' or 'expired', with its expiry time. Use it to check whether an action that waits for the user's approval (a confirmation_required result) has already run. That can be a wallet charge or an admin action such as an event cancellation, a menu publish or a club-team delete. confirmation_id is the pendingId from that confirmation_required result; when the result also has a schoolSlug, pass it as school_slug. An unknown, used, expired-past or foreign id reads as not found - ids cannot be probed.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "confirmation_id": {
           "type": "string",
           "description": "Pending confirmation ID from a confirmation_required result"
+        },
+        "school_slug": {
+          "type": "string",
+          "description": "schoolSlug from the same confirmation_required result (defaults to the active school)"
         }
       },
       "required": ["confirmation_id"],
