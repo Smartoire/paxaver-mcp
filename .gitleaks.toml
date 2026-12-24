@@ -1,0 +1,5 @@
+title = "paxaver-mcp"
+
+# Keep every default rule; this file only adds allowlists.
+[extend]
+useDefault = true
