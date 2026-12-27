@@ -90,6 +90,9 @@ jobs:
 
       # Idempotent: a version already on npm ends green and does nothing.
       # npm publish runs prepublishOnly (typecheck, lint, test, build) again.
+      # When the registry refuses the trusted-publisher exchange, npm prints only
+      # ENEEDAUTH and writes the reason to its debug log. On a failure, print the
+      # oidc lines of that log, with anything shaped like a token masked.
       - name: Publish to npm
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
         env:
@@ -99,4 +102,10 @@ jobs:
             echo "@paxaver/mcp@$VERSION is already on npm — nothing to do"
             exit 0
           fi
-          npm publish
+          LOGS="$RUNNER_TEMP/npm-publish-logs"
+          npm publish --logs-dir "$LOGS" || {
+            code=$?
+            echo "npm debug log, oidc lines (none: npm failed before the token exchange):"
+            grep -rhiF oidc "$LOGS" | sed -E 's/eyJ[A-Za-z0-9_.-]+/***/g; s/npm_[A-Za-z0-9]{20,}/***/g'
+            exit "$code"
+          }

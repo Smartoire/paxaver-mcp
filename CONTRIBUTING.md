@@ -85,6 +85,8 @@ Before the first npm publish, a maintainer must add a trusted publisher for
 this repository on npmjs.com: GitHub Actions, organization `Smartoire`,
 repository `paxaver-mcp`, workflow file `publish-npm.yml`, with `npm publish`
 allowed. Until then the publish step fails with an authentication error.
+When a publish fails, the step prints the `oidc` lines of the npm debug log.
+These lines give the reason that the registry refused the token exchange.
 
 PR checks do not run in GitHub Actions. The DevForge pull gate runs
 `scripts/ci.sh` on each pull request to `main` in the pinned
