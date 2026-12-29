@@ -7,15 +7,18 @@
 # resources/list) without a Bearer token; the conformance client cannot send
 # auth headers, so every method that requires a token fails at the 401 gate.
 #
-# Verified 2026-12-16 against spec version 2025-06-18: the 22 scenarios below
-# each fail with UNAUTHORIZED; the four that pass are server-initialize,
-# tools-list, resources-list and prompts-list. Remove an entry only when the
-# run gains authenticated coverage — a passing baselined scenario is a stale
-# entry and fails the run on purpose.
+# Verified 2026-12-28 against spec version 2025-06-18: the 23 scenarios below
+# each get UNAUTHORIZED (server-session-lifecycle reports it as a warning,
+# which the baseline check counts as a failure); the four that pass are
+# server-initialize, tools-list, resources-list and prompts-list. Remove
+# an entry only when the run gains authenticated coverage — a passing
+# baselined scenario is a stale entry and fails the run on purpose.
 server:
   # logging and ping are authenticated methods, not discovery.
   - logging-set-level
   - ping
+  # DELETE /mcp needs a Bearer token; the scenario sends only the session ID.
+  - server-session-lifecycle
   - completion-complete
   # Every tools/call scenario needs a Bearer token.
   - tools-call-simple-text
