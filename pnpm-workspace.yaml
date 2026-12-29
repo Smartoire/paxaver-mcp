@@ -19,7 +19,7 @@ overrides:
   semver: ^7.8.6
 
 catalog:
-  '@cloudflare/workers-types': 5.20261211.1
+  '@cloudflare/workers-types': 5.20261217.1
   '@eslint/js': ^10.0.1
   '@types/node': 26.6.12
   eslint: 10.17.0
@@ -27,8 +27,8 @@ catalog:
   hono: 5.0.3
   jose: 6.3.1
   prettier: 3.10.3
-  '@typescript/native': npm:typescript@^7.0.2
+  '@typescript/native': npm:typescript@^7.1.2
   typescript: npm:@typescript/typescript6@^6.0.2
-  typescript-eslint: 8.75.0
+  typescript-eslint: 8.76.0
   vitest: ^5.0.3
-  wrangler: 4.173.1
+  wrangler: 4.176.0
