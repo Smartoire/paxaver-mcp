@@ -1215,8 +1215,8 @@ const fixtureBackend = {
         },
       });
     }
-    // donate_to_campaign always debits, so it only completes after the
-    // confirmation round-trip its dedicated test performs (#5105).
+    // The donation result; the backend confirmation step (#6247) is covered
+    // in assistant-safety.test.ts.
     if (req.method === 'POST' && url.pathname === '/api/donations') {
       const body = (await req
         .clone()
@@ -1320,13 +1320,7 @@ vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
   return innerFetch(input, init);
 });
 
-async function rpc(
-  method: string,
-  params: Json | undefined,
-  id: number,
-  token = FULL_TOKEN,
-  env: Record<string, unknown> = ENV,
-): Promise<Json> {
+async function rpc(method: string, params: Json | undefined, id: number, token = FULL_TOKEN): Promise<Json> {
   const res = await request(
     app,
     'https://mcp.paxaver.test/mcp',
@@ -1335,7 +1329,7 @@ async function rpc(
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({ jsonrpc: '2.0', id, method, params }),
     },
-    env,
+    ENV,
   );
   expect(res.status).toBe(200);
   return (await res.json()) as Json;
@@ -1364,7 +1358,7 @@ function sampleValue(schema: Json): unknown {
   switch (type) {
     case 'integer':
     case 'number':
-      return 1;
+      return Math.max(1, Number(schema.minimum ?? 1));
     case 'boolean':
       return false;
     case 'array':
@@ -1388,12 +1382,7 @@ describe('tool outputSchema contract', () => {
     expect(tools.filter((t) => t.outputSchema).length).toBeGreaterThan(0);
   });
 
-  // donate_to_campaign always charges the wallet, so a single tools/call
-  // can never complete — it needs the confirmation round-trip covered by
-  // its dedicated test below.
-  const withOutput = tools.filter(
-    (t): t is ToolEntry & { outputSchema: Json } => t.outputSchema !== undefined && t.name !== 'donate_to_campaign',
-  );
+  const withOutput = tools.filter((t): t is ToolEntry & { outputSchema: Json } => t.outputSchema !== undefined);
 
   it.each(withOutput.map((t) => [t.name, t] as const))(
     '%s returns structuredContent that is an object matching its outputSchema',
@@ -1420,37 +1409,6 @@ describe('tool outputSchema contract', () => {
     const structured = (json.result as { structuredContent: Json }).structuredContent;
     expect(structured.balanceCents).toBe(1250);
     expect(structured.balanceFormatted).toBe('$12.50');
-  });
-
-  it('donate_to_campaign returns structuredContent matching its outputSchema after the confirmed call', async () => {
-    const tool = tools.find((t) => t.name === 'donate_to_campaign');
-    expect(tool?.outputSchema).toBeDefined();
-    const validate = ajv.compile(tool!.outputSchema!);
-    const env = { ...ENV, INTERNAL_SERVICE_SECRET: 'test-internal-secret' };
-    const meta = { _meta: { 'io.modelcontextprotocol/clientCapabilities': { elicitation: { form: {} } } } };
-    const args = { campaign_id: 'camp-1', amount_cents: 500 };
-
-    const first = await rpc('tools/call', { name: 'donate_to_campaign', arguments: args, ...meta }, 2, FULL_TOKEN, env);
-    const requestState = (first.result as { requestState?: string } | undefined)?.requestState;
-    expect(requestState).toBeTruthy();
-
-    const json = await rpc(
-      'tools/call',
-      {
-        name: 'donate_to_campaign',
-        arguments: args,
-        ...meta,
-        requestState,
-        inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
-      },
-      3,
-      FULL_TOKEN,
-      env,
-    );
-    expect(json.error, JSON.stringify(json.error)).toBeUndefined();
-    const structured = (json.result as { structuredContent?: unknown }).structuredContent;
-    expect(Array.isArray(structured)).toBe(false);
-    expect(validate(structured), JSON.stringify(validate.errors)).toBe(true);
   });
 
   it('list tools wrap their rows under the array property their schema declares', async () => {

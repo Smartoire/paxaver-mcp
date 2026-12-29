@@ -24,7 +24,7 @@ Call `get_my_context` first. This returns the user's active school, students, an
 - "Anything I missed?" → Call `list_my_notifications` (optionally with `limit`). It returns recent notifications; it does not yet mark them read or unread.
 - "Sports day results" → Call `list_sports_meets`, then `get_sports_results` with the meet ID. Student names may be masked — the backend shows a name only with the student's consent or for the caller's own child.
 - "How is the school fundraiser doing?" → Call `list_fundraising_campaigns`.
-- "Donate to the fundraiser" → Call `list_fundraising_campaigns` for the campaign ID, agree the amount with the user, then call `donate_to_campaign` — it debits the wallet only after the user accepts the confirmation form.
+- "Donate to the fundraiser" → Call `list_fundraising_campaigns` for the campaign ID, agree the amount with the user, then call `donate_to_campaign` — it debits the wallet only after the user confirms, in the form or in the Paxaver app.
 - "Did that payment go through?" → When a write returned a pending confirmation id, call `get_confirmation_status` with it — it reports `pending`, `confirmed`, `cancelled` or `expired` and never changes anything.
 - "What benefits can we get for the kids?" → Call `list_family_benefits_info` (optionally `locale: 'fr'`), then `get_family_benefit_info` with an item id. Always share the item's canada.ca link — the tools give general information only and never decide eligibility.
 - "Sign up to volunteer" → Call `sign_up_for_volunteer_shift` with the event ID and details.
