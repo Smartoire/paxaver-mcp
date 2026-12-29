@@ -5,8 +5,7 @@
  *
  * Idempotency: mutating tools receive an idempotency key derived from the
  * user, the tool name and the canonical arguments inside a 10-minute
- * bucket, an explicit `request_id`, or a verified paid-confirmation state
- * (see makeIdempotencyKey). The backend
+ * bucket, or an explicit `request_id` (see makeIdempotencyKey). The backend
  * is expected to honor the Idempotency-Key header for duplicate suppression.
  *
  * The tool → backend route mapping lives in `tools.ts` as a declarative
@@ -34,19 +33,18 @@ import type { DispatchContext, RpcId } from './shared.js';
 import { InvalidParamsError, ToolRefusedError, validatePathId } from './shared.js';
 import { coerceOutput } from './coerce.js';
 import { attachOperation } from './operation-results.js';
-import { cleanUntrusted } from '../lib/untrusted.js';
+import { cleanUntrusted, cleanUntrustedText } from '../lib/untrusted.js';
 import { handleTool, requiredArgsFor, REGION_CURRENCY } from './tools.js';
 import { compactState, reconcileConflict, type Reconciliation } from './reconcile.js';
 import {
   backendConfirmationInputRequired,
   buildBackendConfirmation,
   buildInputRequired,
-  confirmPaidRegistration,
   missingRequiredArgs,
   parseBackendConfirmation,
   pendingBackendConfirmation,
 } from './elicitation.js';
-import type { ElicitationContext, PaidGateOutcome, PendingBackendConfirmation } from './elicitation.js';
+import type { ElicitationContext, PendingBackendConfirmation } from './elicitation.js';
 
 export function toolResult(id: RpcId, name: string, data: unknown): Response {
   // Free-text fields another user wrote get invisible/bidi characters
@@ -262,25 +260,22 @@ export const IDEMPOTENCY_BUCKET_MS = 10 * 60 * 1000;
  * A non-empty string `request_id` argument names the operation explicitly and replaces
  * the bucket and arguments. Otherwise the key covers the user, the tool, the
  * canonical arguments and a 10-minute time bucket, so an identical call in
- * the same bucket is one operation and a later one is new. A verified paid
- * state (#5876) replaces both: it is the signed identity of the confirmed
- * charge, so every replay of the same accepted state is one operation no
- * matter where the bucket boundary falls. The renewal of a dead confirmation
- * (#5869) uses the same slot with the previous key and the dead id. The key
- * is ASCII only, so it is always a valid header value.
+ * the same bucket is one operation and a later one is new. The renewal of a
+ * dead confirmation (#5869) replaces both with the previous key and the dead
+ * id. The key is ASCII only, so it is always a valid header value.
  */
 export async function makeIdempotencyKey(
   toolName: string,
   args: Record<string, unknown>,
   ctx: Pick<AppVariables, 'userId'>,
   now: number = Date.now(),
-  verifiedState?: string,
+  renewalOf?: string,
 ): Promise<string> {
   const requestId = args.request_id;
   // An empty string names no operation: it must not turn every write of
   // this tool into one shared key.
-  const scope = verifiedState
-    ? ['state', verifiedState]
+  const scope = renewalOf
+    ? ['renewal', renewalOf]
     : typeof requestId === 'string' && requestId.length > 0
       ? ['request', requestId]
       : ['bucket', Math.floor(now / IDEMPOTENCY_BUCKET_MS), canonicalJson(args)];
@@ -572,49 +567,24 @@ async function relayBackendConfirmation(
 }
 
 /**
- * Paid-donation gate (#5105): an MCP-side charge confirmation, because the
- * donation route has no backend one. The amount is caller-supplied, so the state
- * binds campaign_id and amount_cents — the confirmation covers exactly
- * what the wallet would lose. The campaign name only decorates the
- * confirmation text and is resolved best-effort from the active campaign
- * list; an unreadable list still confirms against 'this campaign' and the
- * donation route itself rejects an unknown or closed campaign.
- * Returns a Response to send instead of donating, or null to go on.
+ * The donation 202 names only the school (#6271), so the campaign name is
+ * added for the user to see where the money goes. The amount stays the
+ * backend's. The name is school-entered text: cleaned, cut and quoted after
+ * the amount.
  */
-async function gatePaidDonation(
-  id: RpcId,
+async function donationConfirmationSummary(
+  summary: string,
   args: Record<string, unknown>,
   ctx: AppVariables,
   env: Env,
-  elicitation: ElicitationContext,
-): Promise<PaidGateOutcome> {
-  const amount = args.amount_cents;
-  if (typeof amount !== 'number' || !Number.isInteger(amount) || amount < 100) {
-    throw new InvalidParamsError('amount_cents must be a whole number of at least 100 cents');
-  }
-  let itemName = 'this campaign';
-  const list = await handleTool({ env, ctx, name: 'list_fundraising_campaigns', args: {} });
-  if (list?.ok) {
-    const data = (list.data as { data?: unknown })?.data ?? list.data;
-    const inner = Array.isArray(data) ? data : (data as { campaigns?: unknown })?.campaigns;
-    const rows = Array.isArray(inner) ? (inner as Record<string, unknown>[]) : [];
-    const campaign = rows.find((row) => row.id === args.campaign_id);
-    if (typeof campaign?.name === 'string' && campaign.name) itemName = campaign.name;
-  }
-  return confirmPaidRegistration(
-    id,
-    {
-      tool: 'donate_to_campaign',
-      itemId: String(args.campaign_id),
-      itemName,
-      unit: 'donation',
-      quantity: 1,
-      totalCents: amount,
-    },
-    ctx,
-    env,
-    elicitation,
-  );
+  correlationId?: string,
+): Promise<string> {
+  const list = await handleTool({ env, ctx, name: 'list_fundraising_campaigns', args: {}, correlationId });
+  const data = list?.ok ? (list.data as { data?: unknown } | null) : null;
+  const { campaigns } = (data?.data ?? data ?? {}) as { campaigns?: Record<string, unknown>[] };
+  const found = campaigns?.find((row) => row.id === args.campaign_id)?.name;
+  const name = typeof found === 'string' ? cleanUntrustedText(found).slice(0, 200) : '';
+  return `${summary} ${name ? `Campaign: "${name}".` : 'The campaign name could not be read.'}`.trim();
 }
 
 export async function dispatchTool(
@@ -658,20 +628,10 @@ export async function dispatchTool(
       return toolError(id, -32602, `Missing required parameter(s): ${missing.join(', ')}`);
     }
 
-    // Paid event and program registrations carry no MCP-side gate: the
-    // backend answers a tool-token wallet charge with 202
-    // confirmation_required (#5085) and the relay below surfaces it
-    // (#5086). Donations keep the MCP gate — that route has no backend
-    // confirmation. The gate runs before the key is derived: an accepted
-    // signed state becomes the idempotency scope, so a retry of the same
-    // confirmation after a bucket rollover stays one backend operation
-    // (#5876).
-    const paidOutcome = name === 'donate_to_campaign' ? await gatePaidDonation(id, args, ctx, env, elicitation) : null;
-    if (paidOutcome instanceof Response) return paidOutcome;
-
-    let idempotencyKey = policy?.mutates
-      ? await makeIdempotencyKey(name, args, ctx, Date.now(), paidOutcome?.verifiedState)
-      : undefined;
+    // Wallet charges carry no MCP-side gate: the backend answers a
+    // tool-token charge with 202 confirmation_required (#5085, donations
+    // #6247) and the relay below surfaces it (#5086).
+    let idempotencyKey = policy?.mutates ? await makeIdempotencyKey(name, args, ctx) : undefined;
 
     let result: ApiCallResult | undefined = await handleTool({
       env,
@@ -720,6 +680,9 @@ export async function dispatchTool(
         // either: the user must see the total before confirming (#5869).
         if ((name === 'register_for_event' || name === 'register_for_program') && !confirmation.summary) {
           confirmation.summary = registrationConfirmationSummary(result.data, ctx);
+        }
+        if (name === 'donate_to_campaign') {
+          confirmation.summary = await donationConfirmationSummary(confirmation.summary, args, ctx, env, correlationId);
         }
         return buildBackendConfirmation(id, confirmation, name, ctx, env, elicitation);
       }

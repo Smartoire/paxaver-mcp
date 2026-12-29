@@ -951,58 +951,82 @@ describe('paid program registration — the backend confirmation (#5869)', () =>
   });
 });
 
-describe('paid campaign donation confirmation (#5105)', () => {
-  interface DonationCall {
-    method: string;
-    path: string;
-    body: Record<string, unknown> | undefined;
-    idempotencyKey: string | null;
-  }
-  const donationCalls: DonationCall[] = [];
+describe('paid campaign donation — the backend confirmation (#6271)', () => {
+  // POST /api/donations answers a tool token with 202 confirmation_required
+  // (#6247) and the MCP relays it; the MCP keeps no gate of its own. Like the
+  // backend, the 202 is cached under the idempotency key, a pending id is
+  // claimed once, and a repeated confirm key replays the first result.
+  let debits: { campaignId: unknown; amountCents: unknown }[] = [];
+  let donationPosts: { body: Record<string, unknown>; idempotencyKey: string | null }[] = [];
+  let confirmKeys: (string | null)[] = [];
+  let pending = new Map<string, { body: Record<string, unknown>; status: string }>();
+  let parkedByKey = new Map<string, string>();
+  let confirmedByKey = new Map<string, unknown>();
+  let campaignName = 'Spring Gala';
+  let campaignListStatus = 200;
 
   beforeEach(() => {
-    donationCalls.length = 0;
+    debits = [];
+    donationPosts = [];
+    confirmKeys = [];
+    pending = new Map();
+    parkedByKey = new Map();
+    confirmedByKey = new Map();
+    campaignName = 'Spring Gala';
+    campaignListStatus = 200;
   });
 
-  // camp-1 is the active campaign; POST /api/donations answers the real
-  // 201 {success, data:{donationId, amountCents}} shape.
   const donationBackend = {
     async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
       const req = typeof request === 'string' ? new Request(request, init) : request;
       const url = new URL(req.url);
+      const key = req.headers.get('Idempotency-Key');
       if (req.method === 'GET' && url.pathname === '/api/fundraising') {
-        backendCalls.push(`${req.method} ${url.pathname}`);
-        return Response.json({
-          data: [
-            {
-              id: 'camp-1',
-              name: 'Spring Gala',
-              description: null,
-              goalCents: 50000,
-              raisedCents: 0,
-              startDate: null,
-              endDate: null,
-            },
-          ],
-        });
+        if (campaignListStatus !== 200) return Response.json({ success: false }, { status: campaignListStatus });
+        return Response.json({ success: true, data: [{ id: 'camp-1', name: campaignName }] });
       }
       if (req.method === 'POST' && url.pathname === '/api/donations') {
-        let body: Record<string, unknown> | undefined;
-        try {
-          body = (await req.clone().json()) as Record<string, unknown>;
-        } catch {
-          body = undefined;
-        }
-        donationCalls.push({
-          method: req.method,
-          path: url.pathname,
-          body,
-          idempotencyKey: req.headers.get('Idempotency-Key'),
-        });
+        const body = (await req.json()) as Record<string, unknown>;
+        donationPosts.push({ body, idempotencyKey: key });
+        const id = parkedByKey.get(key ?? '') ?? `pend-${pending.size + 1}`;
+        if (!pending.has(id)) pending.set(id, { body, status: 'pending' });
+        parkedByKey.set(key ?? '', id);
+        const amountCents = pending.get(id)?.body.amount_cents as number;
         return Response.json(
-          { success: true, data: { donationId: 'don-1', amountCents: body?.amount_cents ?? 0 } },
-          { status: 201 },
+          {
+            success: true,
+            data: {
+              status: 'confirmation_required',
+              amountCents,
+              confirmationId: id,
+              expiresAt: '2026-12-29T00:05:00Z',
+              summary: `Pay $${(amountCents / 100).toFixed(2)} from your Paxaver wallet: a donation to Test School.`,
+            },
+          },
+          { status: 202 },
         );
+      }
+      const match = /^\/api\/confirmations\/([^/]+)(?:\/(confirm|cancel))?$/.exec(url.pathname);
+      if (match) {
+        const row = pending.get(match[1] ?? '');
+        if (!match[2] && row) return Response.json({ success: true, data: { status: row.status } });
+        if (match[2] === 'confirm') {
+          confirmKeys.push(key);
+          const replay = confirmedByKey.get(key ?? '');
+          if (replay) return Response.json(replay, { status: 201 });
+        }
+        if (row?.status !== 'pending') {
+          return Response.json({ success: false, error: { code: 'NOT_FOUND', message: 'x' } }, { status: 404 });
+        }
+        if (match[2] === 'cancel') {
+          row.status = 'cancelled';
+          return Response.json({ success: true, data: { cancelled: true } });
+        }
+        row.status = 'confirmed';
+        debits.push({ campaignId: row.body.campaign_id, amountCents: row.body.amount_cents });
+        const done = { success: true, data: { donationId: 'don-1', amountCents: row.body.amount_cents } };
+        confirmedByKey.set(key ?? '', done);
+        return Response.json(done, { status: 201 });
       }
       return mockBackend.fetch(req);
     },
@@ -1015,213 +1039,163 @@ describe('paid campaign donation confirmation (#5105)', () => {
   };
   const NO_SECRET_ENV = { ...TEST_ENV, PAXAVER_API_CA: donationBackend, PAXAVER_API_US: donationBackend };
   const donationArgs = { campaign_id: 'camp-1', amount_cents: 2500 };
-  const donated = () => donationCalls.filter((c) => c.path === '/api/donations').length;
+  const SUMMARY = 'Pay $25.00 from your Paxaver wallet: a donation to Test School. Campaign: "Spring Gala".';
+  const ACCEPT = { action: 'accept', content: { confirm: true } };
 
-  type InputRequired = {
+  type ToolJson = {
     result?: {
       resultType?: string;
       requestState?: string;
+      structuredContent?: Record<string, unknown>;
       inputRequests?: Record<string, { params: { mode: string; message: string; requestedSchema: unknown } }>;
+      _meta?: Record<string, unknown>;
     };
   };
 
-  async function askConfirmation(
-    args: Record<string, unknown> = donationArgs,
-    env: Record<string, unknown> = ENV,
-  ): Promise<string> {
-    const res = await callTool('donate_to_campaign', args, FULL_TOKEN, { _meta: ELICIT_META }, env);
-    const json = (await res.json()) as InputRequired;
-    expect(json.result?.resultType).toBe('input_required');
-    return json.result?.requestState ?? '';
+  async function ask(args: Record<string, unknown> = donationArgs): Promise<NonNullable<ToolJson['result']>> {
+    const res = await callTool('donate_to_campaign', args, FULL_TOKEN, { _meta: ELICIT_META }, ENV);
+    const { result } = (await res.json()) as ToolJson;
+    expect(result?.resultType).toBe('input_required');
+    return result ?? {};
   }
 
-  it('an amount below the 100-cent floor is refused before any backend call', async () => {
-    for (const amount_cents of [0, 50, 99.5, '2500']) {
-      const res = await callTool('donate_to_campaign', { ...donationArgs, amount_cents }, FULL_TOKEN, {}, ENV);
-      expect((await rpcError(res)).code).toBe(-32602);
-    }
-    expect(backendCalls.some((c) => c.includes('/api/donations') || c.includes('/api/fundraising'))).toBe(false);
-    expect(donated()).toBe(0);
-  });
-
-  it('a donation without form elicitation fails closed, no debit', async () => {
-    const res = await callTool('donate_to_campaign', donationArgs, FULL_TOKEN, {}, ENV);
-    const err = await rpcError(res);
-    expect(err.code).toBe(-32602);
-    expect(err.message).toContain('Paxaver app');
-    expect(donated()).toBe(0);
-  });
-
-  it('a donation asks for confirmation of the amount and campaign, no debit yet', async () => {
-    const res = await callTool('donate_to_campaign', donationArgs, FULL_TOKEN, { _meta: ELICIT_META }, ENV);
-    const json = (await res.json()) as InputRequired;
-    expect(json.result?.resultType).toBe('input_required');
-    const req = json.result?.inputRequests?.confirm_charge;
-    expect(req?.params.mode).toBe('form');
-    expect(req?.params.message).toContain('25.00');
-    expect(req?.params.message).toContain('Spring Gala');
-    expect(req?.params.message).toContain('1 donation');
-    expect(req?.params.requestedSchema).toMatchObject({ properties: { confirm: { type: 'boolean' } } });
-    // Clients treat a required boolean differently (#6241).
-    expect(req?.params.requestedSchema).not.toHaveProperty('required');
-    expect(donated()).toBe(0);
-  });
-
-  it('an accepted confirmation donates once with the snake_case body and an idempotency key', async () => {
-    const requestState = await askConfirmation();
-    const res = await callTool(
+  function answer(requestState: string | undefined, confirmPending?: unknown) {
+    return callTool(
       'donate_to_campaign',
       donationArgs,
       FULL_TOKEN,
       {
         _meta: ELICIT_META,
         requestState,
-        inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
+        ...(confirmPending ? { inputResponses: { confirm_pending: confirmPending } } : {}),
       },
       ENV,
     );
-    expect(res.status).toBe(200);
-    const json = (await res.json()) as { result?: { resultType?: string; structuredContent?: unknown } };
-    expect(json.result?.resultType).toBe('complete');
-    expect(json.result?.structuredContent).toEqual({
+  }
+
+  it('an amount below the 100-cent floor is refused before any donation call', async () => {
+    for (const amount_cents of [0, 50, 100.5, '2500']) {
+      const res = await callTool('donate_to_campaign', { ...donationArgs, amount_cents }, FULL_TOKEN, {}, ENV);
+      expect((await rpcError(res)).code).toBe(-32602);
+    }
+    expect(donationPosts).toEqual([]);
+  });
+
+  it('one donation shows one form with the amount and the campaign, and accept debits once', async () => {
+    const form = await ask();
+    expect(Object.keys(form.inputRequests ?? {})).toEqual(['confirm_pending']);
+    const params = form.inputRequests?.confirm_pending?.params;
+    expect(params?.mode).toBe('form');
+    expect(params?.message).toBe(SUMMARY);
+    // Clients treat a required boolean differently (#6241).
+    expect(params?.requestedSchema).not.toHaveProperty('required');
+    expect(debits).toEqual([]);
+
+    const res = await answer(form.requestState, ACCEPT);
+    const { result } = (await res.json()) as ToolJson;
+    expect(result?.resultType).toBe('complete');
+    expect(result?.structuredContent).toEqual({
       donationId: 'don-1',
       amountCents: 2500,
       operation: { status: 'completed', confirmed: true },
     });
-    expect(donated()).toBe(1);
-    const call = donationCalls.at(-1);
-    expect(call?.body).toEqual({ school_slug: 'test-school', campaign_id: 'camp-1', amount_cents: 2500 });
-    expect(call?.idempotencyKey).toMatch(/^mcp-donate_to_campaign-[0-9a-f]{64}$/);
+    expect(debits).toEqual([{ campaignId: 'camp-1', amountCents: 2500 }]);
+    expect(donationPosts).toHaveLength(1);
+    expect(donationPosts[0]?.body).toEqual({ school_slug: 'test-school', campaign_id: 'camp-1', amount_cents: 2500 });
+    expect(donationPosts[0]?.idempotencyKey).toMatch(/^mcp-donate_to_campaign-[0-9a-f]{64}$/);
   });
 
-  it('a retried accepted confirmation keeps the same idempotency key across a bucket rollover (#5876)', async () => {
-    const requestState = await askConfirmation();
-    const accept = {
-      _meta: ELICIT_META,
-      requestState,
-      inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
-    };
-    const first = await callTool('donate_to_campaign', donationArgs, FULL_TOKEN, accept, ENV);
-    expect(first.status).toBe(200);
-    const firstKey = donationCalls.at(-1)?.idempotencyKey;
-    expect(firstKey).toMatch(/^mcp-donate_to_campaign-[0-9a-f]{64}$/);
-
-    // 11 minutes on: the 10-minute key bucket has rolled over but the
-    // 15-minute confirmation state is still valid — the same accepted
-    // state must produce the same key so the backend debits once.
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(Date.now() + 11 * 60 * 1000);
-    try {
-      const second = await callTool('donate_to_campaign', donationArgs, FULL_TOKEN, accept, ENV);
-      expect(second.status).toBe(200);
-    } finally {
-      vi.useRealTimers();
-    }
-    expect(donated()).toBe(2);
-    expect(donationCalls.at(-1)?.idempotencyKey).toBe(firstKey);
+  it('the campaign name is cleaned before it reaches the form', async () => {
+    campaignName = 'Spring\u200b \u202eGala';
+    expect((await ask()).inputRequests?.confirm_pending?.params.message).toBe(SUMMARY);
   });
 
-  it('a freshly confirmed charge is a new operation with a new idempotency key (#5876)', async () => {
-    const accept = (requestState: string) => ({
-      _meta: ELICIT_META,
-      requestState,
-      inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
-    });
-    const firstState = await askConfirmation();
-    await callTool('donate_to_campaign', donationArgs, FULL_TOKEN, accept(firstState), ENV);
-    const firstKey = donationCalls.at(-1)?.idempotencyKey;
-
-    // A second confirmation round-trip mints a new state — a new charge,
-    // never a replay of the first.
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(Date.now() + 60 * 1000);
-    try {
-      const secondState = await askConfirmation();
-      await callTool('donate_to_campaign', donationArgs, FULL_TOKEN, accept(secondState), ENV);
-    } finally {
-      vi.useRealTimers();
-    }
-    expect(donated()).toBe(2);
-    expect(donationCalls.at(-1)?.idempotencyKey).not.toBe(firstKey);
+  it('an unreadable campaign list still shows the amount and says the name is missing', async () => {
+    campaignListStatus = 500;
+    expect((await ask()).inputRequests?.confirm_pending?.params.message).toBe(
+      'Pay $25.00 from your Paxaver wallet: a donation to Test School. The campaign name could not be read.',
+    );
+    expect(debits).toEqual([]);
   });
 
   it.each([
-    ['a declined confirmation', { confirm_charge: { action: 'decline' } }],
-    ['an accept with confirm: false', { confirm_charge: { action: 'accept', content: { confirm: false } } }],
-    ['an accept with no confirm value', { confirm_charge: { action: 'accept', content: {} } }],
-    ['an accept with no content', { confirm_charge: { action: 'accept' } }],
-    ['a retry with no response', undefined],
-  ])('%s does not donate', async (_label, inputResponses) => {
-    const requestState = await askConfirmation();
-    const res = await callTool(
-      'donate_to_campaign',
-      donationArgs,
-      FULL_TOKEN,
-      { _meta: ELICIT_META, requestState, inputResponses },
-      ENV,
-    );
-    const err = await rpcError(res);
+    ['a decline', { action: 'decline' }],
+    ['a cancel', { action: 'cancel' }],
+    ['an accept with confirm: false', { action: 'accept', content: { confirm: false } }],
+    ['an accept with no confirm value', { action: 'accept', content: {} }],
+    ['an accept with no content', { action: 'accept' }],
+  ])('%s debits nothing and drops the pending donation', async (_label, response) => {
+    const { requestState } = await ask();
+    const err = await rpcError(await answer(requestState, response));
     expect(err.code).toBe(-32602);
-    expect(err.message).toContain('Nothing was charged');
-    expect(donated()).toBe(0);
+    expect(err.message).toContain('Nothing was changed or charged');
+    expect(debits).toEqual([]);
+    expect(pending.get('pend-1')?.status).toBe('cancelled');
   });
 
-  it('a confirmation for another amount does not donate', async () => {
-    const requestState = await askConfirmation();
-    const res = await callTool(
+  it.each([
+    ['a client without form elicitation', {}, ENV],
+    ['a server without INTERNAL_SERVICE_SECRET', { _meta: ELICIT_META }, NO_SECRET_ENV],
+  ])('%s gets the app-approval result, no debit', async (_label, extra, env) => {
+    const res = await callTool('donate_to_campaign', donationArgs, FULL_TOKEN, extra, env);
+    const { result } = (await res.json()) as ToolJson;
+    expect(result?.resultType).toBe('complete');
+    expect(result?.structuredContent).toMatchObject({
+      status: 'confirmation_required',
+      pendingId: 'pend-1',
+      summary: SUMMARY,
+      approval: 'paxaver_app',
+    });
+    expect(result?._meta).toEqual({ 'io.paxaver/untrustedFields': ['summary'] });
+    expect(confirmKeys).toEqual([]);
+    expect(debits).toEqual([]);
+  });
+
+  it('a retry of the same call and of the same confirmation donates once', async () => {
+    // Fixed inside one 10-minute key bucket, so the first retry cannot straddle it.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const bucket = 10 * 60 * 1000;
+      vi.setSystemTime(Math.floor(Date.now() / bucket) * bucket + 1000);
+      const first = await ask();
+      const again = await ask();
+      expect(donationPosts[1]?.idempotencyKey).toBe(donationPosts[0]?.idempotencyKey);
+      expect(pending.size).toBe(1);
+
+      expect((await answer(first.requestState, ACCEPT)).status).toBe(200);
+      expect((await answer(again.requestState, ACCEPT)).status).toBe(200);
+      // A replay past the key bucket, still inside the 15-minute state.
+      vi.setSystemTime(Date.now() + 11 * 60 * 1000);
+      expect((await answer(first.requestState, ACCEPT)).status).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(new Set(confirmKeys)).toEqual(new Set(['mcp-confirm-pend-1']));
+    expect(debits).toHaveLength(1);
+  });
+
+  it('accept donates what the form showed, not changed arguments on the retry', async () => {
+    const { requestState } = await ask();
+    await callTool(
       'donate_to_campaign',
-      { ...donationArgs, amount_cents: 3000 },
+      { campaign_id: 'camp-2', amount_cents: 9900 },
       FULL_TOKEN,
-      {
-        _meta: ELICIT_META,
-        requestState,
-        inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
-      },
+      { _meta: ELICIT_META, requestState, inputResponses: { confirm_pending: ACCEPT } },
       ENV,
     );
-    expect((await rpcError(res)).code).toBe(-32602);
-    expect(donated()).toBe(0);
+    expect(debits).toEqual([{ campaignId: 'camp-1', amountCents: 2500 }]);
   });
 
-  it('a confirmation for another campaign does not donate', async () => {
-    const requestState = await askConfirmation();
-    const res = await callTool(
-      'donate_to_campaign',
-      { ...donationArgs, campaign_id: 'camp-2' },
-      FULL_TOKEN,
-      {
-        _meta: ELICIT_META,
-        requestState,
-        inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
-      },
-      ENV,
-    );
-    expect((await rpcError(res)).code).toBe(-32602);
-    expect(donated()).toBe(0);
-  });
-
-  it('a forged confirmation state does not donate', async () => {
-    const res = await callTool(
-      'donate_to_campaign',
-      donationArgs,
-      FULL_TOKEN,
-      {
-        _meta: ELICIT_META,
-        requestState: 'forged.payload.signature',
-        inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
-      },
-      ENV,
-    );
-    expect((await rpcError(res)).code).toBe(-32602);
-    expect(donated()).toBe(0);
-  });
-
-  it('without INTERNAL_SERVICE_SECRET no confirmation is issued and nothing donates (#4737)', async () => {
-    const res = await callTool('donate_to_campaign', donationArgs, FULL_TOKEN, { _meta: ELICIT_META }, NO_SECRET_ENV);
-    const err = await rpcError(res);
-    expect(err.code).toBe(-32602);
-    expect(err.message).toContain('Paxaver app');
-    expect(donated()).toBe(0);
+  it.each([
+    ['no answer', undefined],
+    ['a forged state', 'forged.payload.signature'],
+  ])('a retry with %s shows the form again, no debit', async (_label, forged) => {
+    const { requestState } = await ask();
+    const res = await answer(forged ?? requestState, forged ? ACCEPT : undefined);
+    const { result } = (await res.json()) as ToolJson;
+    expect(result?.resultType).toBe('input_required');
+    expect(result?.inputRequests?.confirm_pending?.params.message).toBe(SUMMARY);
+    expect(debits).toEqual([]);
   });
 
   it('a child credential cannot donate', async () => {
@@ -1229,77 +1203,37 @@ describe('paid campaign donation confirmation (#5105)', () => {
     const err = await toolFailure(res);
     expect(err.code).toBe('FORBIDDEN');
     expect(err.message).toMatch(/read-only child assistant/i);
-    expect(donated()).toBe(0);
-    expect(backendCalls.some((c) => c.includes('/api/donations'))).toBe(false);
+    expect(donationPosts).toEqual([]);
   });
 
-  it('an insufficient balance maps to the regional top-up page', async () => {
-    const poorBackend = {
+  function refusingEnv(status: number, error: Record<string, unknown>) {
+    const refusing = {
       async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
         const req = typeof request === 'string' ? new Request(request, init) : request;
         if (new URL(req.url).pathname === '/api/donations') {
-          return Response.json(
-            { success: false, error: { code: 'INSUFFICIENT_BALANCE', message: 'Insufficient balance for donation' } },
-            { status: 409 },
-          );
+          return Response.json({ success: false, error }, { status });
         }
         return donationBackend.fetch(req);
       },
     };
-    const env = { ...ENV, PAXAVER_API_CA: poorBackend, PAXAVER_API_US: poorBackend };
-    const requestState = await askConfirmation(donationArgs, env);
-    const res = await callTool(
-      'donate_to_campaign',
-      donationArgs,
-      FULL_TOKEN,
-      {
-        _meta: ELICIT_META,
-        requestState,
-        inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
-      },
-      env,
-    );
-    const err = await toolFailure(res);
+    return { ...ENV, PAXAVER_API_CA: refusing, PAXAVER_API_US: refusing };
+  }
+
+  it('an insufficient balance maps to the regional top-up page', async () => {
+    const env = refusingEnv(409, { code: 'CONFLICT', message: 'Insufficient balance for donation' });
+    const err = await toolFailure(await callTool('donate_to_campaign', donationArgs, FULL_TOKEN, {}, env));
     expect(err.code).toBe('INSUFFICIENT_FUNDS');
     expect(err.message).toContain('Insufficient wallet balance');
     expect(err.message).toContain('/wallet/top-up');
   });
 
   it('ASSISTANT_PAYMENTS_DISABLED relays the backend message', async () => {
-    const disabledBackend = {
-      async fetch(request: Request | string, init?: RequestInit): Promise<Response> {
-        const req = typeof request === 'string' ? new Request(request, init) : request;
-        if (new URL(req.url).pathname === '/api/donations') {
-          return Response.json(
-            {
-              success: false,
-              error: {
-                code: 'ASSISTANT_PAYMENTS_DISABLED',
-                message:
-                  'Assistant wallet payments are turned off for this account. Turn them on in the account AI page.',
-                details: {},
-              },
-            },
-            { status: 403 },
-          );
-        }
-        return donationBackend.fetch(req);
-      },
-    };
-    const env = { ...ENV, PAXAVER_API_CA: disabledBackend, PAXAVER_API_US: disabledBackend };
-    const requestState = await askConfirmation(donationArgs, env);
-    const res = await callTool(
-      'donate_to_campaign',
-      donationArgs,
-      FULL_TOKEN,
-      {
-        _meta: ELICIT_META,
-        requestState,
-        inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
-      },
-      env,
-    );
-    const err = await toolFailure(res);
+    const env = refusingEnv(403, {
+      code: 'ASSISTANT_PAYMENTS_DISABLED',
+      message: 'Assistant wallet payments are turned off for this account. Turn them on in the account AI page.',
+      details: {},
+    });
+    const err = await toolFailure(await callTool('donate_to_campaign', donationArgs, FULL_TOKEN, {}, env));
     expect(err.code).toBe('ASSISTANT_PAYMENTS_DISABLED');
     expect(err.message).toContain('Assistant wallet payments are turned off');
   });

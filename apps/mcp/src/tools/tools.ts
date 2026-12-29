@@ -1393,11 +1393,17 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
     method: 'POST',
     path: '/api/donations',
     required: ['campaign_id', 'amount_cents'],
-    body: (args, ctx) => ({
-      school_slug: ctx.schoolSlug || undefined,
-      campaign_id: args.campaign_id,
-      amount_cents: args.amount_cents,
-    }),
+    body: (args, ctx) => {
+      const amount = args.amount_cents;
+      if (typeof amount !== 'number' || !Number.isInteger(amount) || amount < 100) {
+        throw new InvalidParamsError('amount_cents must be a whole number of at least 100 cents');
+      }
+      return {
+        school_slug: ctx.schoolSlug || undefined,
+        campaign_id: args.campaign_id,
+        amount_cents: amount,
+      };
+    },
   },
   // Campaign writes take the REST fields in camelCase (#5115: no markup).
   // The school goes in the query string as the list does — an explicit

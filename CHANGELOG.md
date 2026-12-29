@@ -30,6 +30,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without the tick, the server cancels the action and says that nothing was
   changed or charged. Before, it showed the same form again.
 
+- `donate_to_campaign` is confirmed once, by the backend (#6271). The second
+  confirmation form in this server is gone. The form shows the backend's
+  amount and the campaign name. A client without form elicitation now gets a
+  `confirmation_required` result that the user approves in the Paxaver app,
+  not an error.
+
 ### Security
 
 - Request bodies have a size limit that applies before authentication

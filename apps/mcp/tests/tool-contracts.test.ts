@@ -2852,54 +2852,12 @@ describe('tool → backend contract', () => {
     expect(serialized).not.toContain('createdAt');
   });
 
-  it('donate_to_campaign posts the snake_case body to /api/donations once confirmed', async () => {
-    const env = { ...ENV, INTERNAL_SERVICE_SECRET: 'test-internal-secret' };
-    const meta = { _meta: { 'io.modelcontextprotocol/clientCapabilities': { elicitation: { form: {} } } } };
-    const args = { campaign_id: 'camp-1', amount_cents: 2500 };
-    const first = await postTool('donate_to_campaign', args, env, { sessionId: 's-donate', extra: meta });
-    const firstJson = (await first.json()) as { result?: { requestState?: string } };
-    const requestState = firstJson.result?.requestState;
-    expect(requestState).toBeTruthy();
-
-    await postTool('donate_to_campaign', args, env, {
-      sessionId: 's-donate',
-      id: 9,
-      extra: {
-        ...meta,
-        requestState,
-        inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
-      },
-    });
+  it('donate_to_campaign posts the snake_case body to /api/donations', async () => {
+    await postTool('donate_to_campaign', { campaign_id: 'camp-1', amount_cents: 2500 }, ENV);
     const c = calls.filter((call) => call.path !== '/api/users/me/context').at(-1);
     expect(`${c?.method} ${c?.path}`).toBe('POST /api/donations');
     expect(c?.body).toEqual({ school_slug: 'test-school', campaign_id: 'camp-1', amount_cents: 2500 });
     expect(c?.idempotencyKey).toMatch(/^mcp-donate_to_campaign-[0-9a-f]{64}$/);
-  });
-
-  it('donate_to_campaign retry with the same session and id reuses the idempotency key', async () => {
-    const env = { ...ENV, INTERNAL_SERVICE_SECRET: 'test-internal-secret' };
-    const meta = { _meta: { 'io.modelcontextprotocol/clientCapabilities': { elicitation: { form: {} } } } };
-    const args = { campaign_id: 'camp-1', amount_cents: 2500 };
-    const first = await postTool('donate_to_campaign', args, env, { sessionId: 's-donate', extra: meta });
-    const requestState = ((await first.json()) as { result?: { requestState?: string } }).result?.requestState;
-    const accept = {
-      sessionId: 's-donate',
-      id: 9,
-      extra: {
-        ...meta,
-        requestState,
-        inputResponses: { confirm_charge: { action: 'accept', content: { confirm: true } } },
-      },
-    };
-    await postTool('donate_to_campaign', args, env, accept);
-    const keyA = calls.filter((call) => call.path === '/api/donations').at(-1)?.idempotencyKey;
-    // A client retry after a timeout resends the same request — same
-    // session, same JSON-RPC id, same arguments — so the backend sees the
-    // same key and replays instead of debiting twice.
-    await postTool('donate_to_campaign', args, env, accept);
-    const keyB = calls.filter((call) => call.path === '/api/donations').at(-1)?.idempotencyKey;
-    expect(keyA).toBeTruthy();
-    expect(keyB).toBe(keyA);
   });
 
   it('pac_cordinator-only program tools are forbidden for an event coordinator', async () => {
