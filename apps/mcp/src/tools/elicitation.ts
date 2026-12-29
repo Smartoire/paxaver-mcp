@@ -370,6 +370,7 @@ export async function confirmPaidRegistration(
           params: {
             mode: 'form',
             message: `Confirm payment: ${reg.quantity} ${unitWord} for "${name}". ${total} will be charged to your Paxaver wallet.`,
+            // No `required`: clients treat a required boolean differently (#6241).
             requestedSchema: {
               type: 'object',
               properties: {
@@ -379,7 +380,6 @@ export async function confirmPaidRegistration(
                   description: `Pay ${total} for ${reg.quantity} ${unitWord}.`,
                 },
               },
-              required: ['confirm'],
             },
           },
         },
@@ -524,6 +524,7 @@ export async function backendConfirmationInputRequired(
           params: {
             mode: 'form',
             message,
+            // No `required`: clients treat a required boolean differently (#6241).
             requestedSchema: {
               type: 'object',
               properties: {
@@ -533,7 +534,6 @@ export async function backendConfirmationInputRequired(
                   description: message,
                 },
               },
-              required: ['confirm'],
             },
           },
         },
@@ -629,7 +629,8 @@ export async function pendingBackendConfirmation(
   if (result.action === 'accept' && content.confirm === true) {
     return { ...pending, action: 'confirm' };
   }
-  if (result.action === 'decline' || result.action === 'cancel') {
+  // An accept without the tick is a no, the same as a decline (#6241).
+  if (result.action === 'accept' || result.action === 'decline' || result.action === 'cancel') {
     return { ...pending, action: 'decline' };
   }
   return { ...pending, action: 'pending' };

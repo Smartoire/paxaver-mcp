@@ -24,6 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `wallet:read` or with a write scope that can park an action. It accepts an
   optional `school_slug`: pass the `schoolSlug` of the
   `confirmation_required` result.
+- The confirmation forms no longer mark the `confirm` checkbox as required
+  (#6241), because clients treat a required boolean differently. Only
+  `confirm: true` confirms. When the user accepts a backend confirmation
+  without the tick, the server cancels the action and says that nothing was
+  changed or charged. Before, it showed the same form again.
 
 ### Security
 
