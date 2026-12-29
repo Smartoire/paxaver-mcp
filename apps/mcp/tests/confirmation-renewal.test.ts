@@ -105,7 +105,7 @@ async function call(tool: { name: string; arguments: Record<string, unknown> }, 
   };
 }
 
-/** The confirmation id a client without forms is told to approve. */
+/** The confirmation id a client without forms gets the not-completed result for. */
 const pendingId = async (tool = EVENT) => (await call(tool)).result?.structuredContent?.pendingId;
 
 const FORM = { _meta: { 'io.modelcontextprotocol/clientCapabilities': { elicitation: { form: {} } } } };

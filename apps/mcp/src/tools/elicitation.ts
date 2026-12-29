@@ -396,9 +396,9 @@ export async function backendConfirmationInputRequired(
  * Turn a backend 202 confirmation_required into the client response.
  * Form-elicitation clients get an in-chat confirmation bound to the
  * pending id; every other client — and a server without the signing
- * secret — gets a complete result that sends the user to approve in
- * the Paxaver app. Neither path completes the operation without the
- * user.
+ * secret — gets a complete result that says the action was not
+ * completed and that the user can do it directly in Paxaver. Neither
+ * path completes the operation without the user.
  */
 export async function buildBackendConfirmation(
   id: RpcId,
@@ -421,10 +421,10 @@ export async function buildBackendConfirmation(
     ...(conf.schoolSlug ? { schoolSlug: conf.schoolSlug } : {}),
     summary: summary || null,
     expiresAt: conf.expiresAt,
-    approval: 'paxaver_app',
+    approval: 'unavailable',
     message:
-      'This action is waiting for the user to approve it in the Paxaver app. ' +
-      'Ask the user to approve it there; the action completes only after that approval.',
+      'This action was not completed. Nothing was charged or changed. ' +
+      'This AI app cannot show the confirmation. The user can do it directly in Paxaver, on the website or in the app.',
   };
   return completeResult(id, payload, summary ? ['summary'] : []);
 }

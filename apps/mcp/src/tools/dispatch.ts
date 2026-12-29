@@ -532,7 +532,7 @@ async function relayBackendConfirmation(
     return toolError(
       id,
       -32602,
-      'The confirmation cannot be shown on this server. The user can approve the action in the Paxaver app.',
+      'The confirmation cannot be shown on this server. The action was not completed — nothing was charged or changed. The user can do it directly in Paxaver, on the website or in the app.',
     );
   }
   const pendingId = validatePathId(pending.pendingId, 'confirmationId');
@@ -664,8 +664,8 @@ export async function dispatchTool(
     }
 
     // A 202 confirmation_required (#5086) parks the operation
-    // server-side: the response is the elicitation or the app-approval
-    // result, never the operation result.
+    // server-side: the response is the elicitation or the
+    // confirmation-unavailable result, never the operation result.
     if (result.status === 202) {
       const confirmation = parseBackendConfirmation(result.data);
       if (confirmation) {

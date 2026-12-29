@@ -100,7 +100,9 @@ distinct.
 - When the backend parks an action for approval, it answers `202` with a
   `confirmation_required` result. The server shows the summary in a
   confirmation form for clients that support MCP elicitation. A client without elicitation
-  gets a pending result with instructions to approve in the Paxaver app. Poll
+  gets a pending result that says the action was not completed — nothing was
+  charged or changed — and that the user can do it directly in Paxaver, on the
+  website or in the app. Poll
   `get_confirmation_status` for the outcome — pass the pending id as
   `confirmation_id`, and the result's `schoolSlug`, when present, as
   `school_slug`. (`get_operation_status` is unrelated: it polls
