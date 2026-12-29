@@ -466,7 +466,7 @@ describe('paid event registration — the backend confirmation (#5869)', () => {
     PAXAVER_API_US: backend,
   };
   // The pre-#4737 posture: no signing secret — the 202 falls back to the
-  // app-approval result.
+  // confirmation-unavailable result.
   const NO_SECRET_ENV = { ...TEST_ENV, PAXAVER_API_CA: backend, PAXAVER_API_US: backend };
   const registered = (id: string) => backendCalls.filter((c) => c === `POST /api/events/${id}/register`).length;
   const confirmCalls = () => backendCalls.filter((c) => c === 'POST /api/confirmations/pend-e-paid/confirm').length;
@@ -494,7 +494,7 @@ describe('paid event registration — the backend confirmation (#5869)', () => {
     expect(registered('e-free')).toBe(1);
   });
 
-  it('a paid event without form elicitation gets the app-approval result, no confirm', async () => {
+  it('a paid event without form elicitation gets the confirmation-unavailable result, no confirm', async () => {
     const res = await callTool('register_for_event', { event_id: 'e-paid', quantity: 2 }, FULL_TOKEN, {}, ENV);
     const json = (await res.json()) as {
       result?: { resultType?: string; structuredContent?: Record<string, unknown> };
@@ -504,7 +504,7 @@ describe('paid event registration — the backend confirmation (#5869)', () => {
     expect(data.status).toBe('confirmation_required');
     expect(data.pendingId).toBe('pend-e-paid');
     expect(data.summary).toBe('Confirm the registration: 25.00 CAD will be charged to your Paxaver wallet.');
-    expect(data.approval).toBe('paxaver_app');
+    expect(data.approval).toBe('unavailable');
     expect(registered('e-paid')).toBe(1);
     expect(confirmCalls()).toBe(0);
   });
@@ -661,7 +661,7 @@ describe('paid event registration — the backend confirmation (#5869)', () => {
     expect(confirmCalls()).toBe(0);
   });
 
-  it('without INTERNAL_SERVICE_SECRET the 202 falls back to the app-approval result', async () => {
+  it('without INTERNAL_SERVICE_SECRET the 202 falls back to the confirmation-unavailable result', async () => {
     const res = await callTool(
       'register_for_event',
       { event_id: 'e-paid', quantity: 2 },
@@ -673,7 +673,7 @@ describe('paid event registration — the backend confirmation (#5869)', () => {
       result?: { resultType?: string; structuredContent?: Record<string, unknown> };
     };
     expect(json.result?.resultType).toBe('complete');
-    expect(json.result?.structuredContent?.approval).toBe('paxaver_app');
+    expect(json.result?.structuredContent?.approval).toBe('unavailable');
     expect(confirmCalls()).toBe(0);
   });
 
@@ -773,7 +773,7 @@ describe('paid program registration — the backend confirmation (#5869)', () =>
     PAXAVER_API_US: programBackend,
   };
   // The pre-#4737 posture: no signing secret — the 202 falls back to the
-  // app-approval result.
+  // confirmation-unavailable result.
   const NO_SECRET_ENV = { ...TEST_ENV, PAXAVER_API_CA: programBackend, PAXAVER_API_US: programBackend };
   const posted = () => backendCalls.filter((c) => c === 'POST /api/programs/registrations').length;
   const confirmCalls = (id: string) => backendCalls.filter((c) => c === `POST /api/confirmations/${id}/confirm`).length;
@@ -816,7 +816,7 @@ describe('paid program registration — the backend confirmation (#5869)', () =>
     expect(confirmCalls('pend-p-paid')).toBe(0);
   });
 
-  it('a priced program without form elicitation gets the app-approval result, no confirm', async () => {
+  it('a priced program without form elicitation gets the confirmation-unavailable result, no confirm', async () => {
     const res = await callTool('register_for_program', programArgs, FULL_TOKEN, {}, ENV);
     const json = (await res.json()) as {
       result?: { resultType?: string; structuredContent?: Record<string, unknown> };
@@ -826,7 +826,7 @@ describe('paid program registration — the backend confirmation (#5869)', () =>
     expect(data.status).toBe('confirmation_required');
     expect(data.pendingId).toBe('pend-p-paid');
     expect(data.summary).toBe('Confirm the registration: 25.00 CAD will be charged to your Paxaver wallet.');
-    expect(data.approval).toBe('paxaver_app');
+    expect(data.approval).toBe('unavailable');
     expect(posted()).toBe(1);
     expect(confirmCalls('pend-p-paid')).toBe(0);
   });
@@ -940,13 +940,13 @@ describe('paid program registration — the backend confirmation (#5869)', () =>
     expect(confirmCalls('pend-p-paid')).toBe(0);
   });
 
-  it('without INTERNAL_SERVICE_SECRET the 202 falls back to the app-approval result', async () => {
+  it('without INTERNAL_SERVICE_SECRET the 202 falls back to the confirmation-unavailable result', async () => {
     const res = await callTool('register_for_program', programArgs, FULL_TOKEN, { _meta: ELICIT_META }, NO_SECRET_ENV);
     const json = (await res.json()) as {
       result?: { resultType?: string; structuredContent?: Record<string, unknown> };
     };
     expect(json.result?.resultType).toBe('complete');
-    expect(json.result?.structuredContent?.approval).toBe('paxaver_app');
+    expect(json.result?.structuredContent?.approval).toBe('unavailable');
     expect(confirmCalls('pend-p-paid')).toBe(0);
   });
 });
@@ -1136,7 +1136,7 @@ describe('paid campaign donation — the backend confirmation (#6271)', () => {
   it.each([
     ['a client without form elicitation', {}, ENV],
     ['a server without INTERNAL_SERVICE_SECRET', { _meta: ELICIT_META }, NO_SECRET_ENV],
-  ])('%s gets the app-approval result, no debit', async (_label, extra, env) => {
+  ])('%s gets the confirmation-unavailable result, no debit', async (_label, extra, env) => {
     const res = await callTool('donate_to_campaign', donationArgs, FULL_TOKEN, extra, env);
     const { result } = (await res.json()) as ToolJson;
     expect(result?.resultType).toBe('complete');
@@ -1144,7 +1144,7 @@ describe('paid campaign donation — the backend confirmation (#6271)', () => {
       status: 'confirmation_required',
       pendingId: 'pend-1',
       summary: SUMMARY,
-      approval: 'paxaver_app',
+      approval: 'unavailable',
     });
     expect(result?._meta).toEqual({ 'io.paxaver/untrustedFields': ['summary'] });
     expect(confirmKeys).toEqual([]);

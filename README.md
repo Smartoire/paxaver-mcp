@@ -324,8 +324,9 @@ advertised; the retired `order_lunch` tool is removed. Financial and destructive
 tools are labeled for confirmation in `tools/list`. For a paid event,
 `register_for_event` does not charge the wallet until the user accepts a
 confirmation form (MCP elicitation) that shows the total. A client that cannot
-show the form gets a `confirmation_required` result, and the user approves the
-charge in the Paxaver app. A server deployed without `INTERNAL_SERVICE_SECRET`
+show the form gets a `confirmation_required` result that says the action was
+not completed — nothing was charged — and that the user can do it directly in
+Paxaver, on the website or in the app. A server deployed without `INTERNAL_SERVICE_SECRET`
 gives every client that result. Priced programs
 follow the same pattern: `register_for_program` takes `payment_method` —
 `wallet` (the default) debits the wallet only after the same confirmation
@@ -345,10 +346,11 @@ confirmation_required` response), the server shows the backend's summary in a
 confirmation form for clients that support MCP elicitation, and the action
 runs only after the user accepts — the server relays the decision to the
 backend and never confirms by itself. A client that cannot show the form gets
-a result with the pending id and instructions to approve the action in the
-Paxaver app. Without `INTERNAL_SERVICE_SECRET`
+a result with the pending id and a message that the action was not completed —
+nothing was charged or changed — and that the user can do it directly in
+Paxaver, on the website or in the app. Without `INTERNAL_SERVICE_SECRET`
 no in-chat confirmation state can be signed, so every client gets the
-app-approval result instead.
+confirmation-unavailable result instead.
 
 ### Privacy
 

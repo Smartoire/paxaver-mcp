@@ -1,7 +1,7 @@
 /**
  * Issue #5086: the backend-confirmation relay. A mutating call that the
  * backend answers with 202 confirmation_required becomes an in-chat
- * elicitation for form clients, or an app-approval result for every
+ * elicitation for form clients, or a not-completed result for every
  * other client. An accepted elicitation relays to
  * POST /api/confirmations/:id/confirm; a decline calls /cancel. The MCP
  * never confirms by itself — the pending id lives only in the signed
@@ -214,7 +214,7 @@ describe('backend confirmation relay (#5086)', () => {
     expect(cancelCalls()).toBe(0);
   });
 
-  it('a client without form elicitation gets the app-approval result', async () => {
+  it('a client without form elicitation gets the confirmation-unavailable result', async () => {
     const res = await callTool('pay_lunch_order_draft', { order_id: 'draft-1' });
     const json = (await res.json()) as {
       result?: { resultType?: string; structuredContent?: Record<string, unknown> };
@@ -223,8 +223,11 @@ describe('backend confirmation relay (#5086)', () => {
     const data = json.result?.structuredContent ?? {};
     expect(data.status).toBe('confirmation_required');
     expect(data.pendingId).toBe('pend-1');
-    expect(data.approval).toBe('paxaver_app');
-    expect(String(data.message)).toMatch(/Paxaver app/i);
+    expect(data.approval).toBe('unavailable');
+    expect(String(data.message)).toMatch(/not completed/i);
+    expect(String(data.message)).toMatch(/nothing was charged or changed/i);
+    expect(String(data.message)).toMatch(/Paxaver/);
+    expect(String(data.message)).not.toMatch(/approve it in the Paxaver app/i);
     expect(confirmCalls()).toBe(0);
   });
 
@@ -300,7 +303,7 @@ describe('backend confirmation relay (#5086)', () => {
     expect(calls.filter((c) => c === 'POST /api/lunch/orders/ord-1/change').length).toBe(1);
   });
 
-  it('change_lunch_order without form elicitation gets the app-approval result', async () => {
+  it('change_lunch_order without form elicitation gets the confirmation-unavailable result', async () => {
     const res = await mcpPost(
       'tools/call',
       { name: 'change_lunch_order', arguments: ORDER_CHANGE_ARGS },
@@ -314,7 +317,7 @@ describe('backend confirmation relay (#5086)', () => {
     const data = json.result?.structuredContent ?? {};
     expect(data.status).toBe('confirmation_required');
     expect(data.pendingId).toBe('pend-2');
-    expect(data.approval).toBe('paxaver_app');
+    expect(data.approval).toBe('unavailable');
     expect(String(data.summary)).toContain('4.50');
   });
 

@@ -12,8 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Paid `register_for_event` and `register_for_program` calls are confirmed
   once, by the backend (#5869). The duplicate confirmation in this server is
   gone. A client without form elicitation now gets a
-  `confirmation_required` result that the user approves in the Paxaver app,
-  not an error. The confirmation states the amount and the currency.
+  `confirmation_required` result that says the action was not completed —
+  nothing was charged or changed, and the user can do it directly in Paxaver,
+  on the website or in the app — not an error. The confirmation states the
+  amount and the currency.
 - A call that repeats after its backend confirmation was declined or expired
   gets a new confirmation (#5869). Before, an identical call in the same
   10-minute window got the old one, which could not be confirmed. A confirmed
@@ -29,12 +31,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `confirm: true` confirms. When the user accepts a backend confirmation
   without the tick, the server cancels the action and says that nothing was
   changed or charged. Before, it showed the same form again.
+- A client that cannot show the confirmation form no longer gets a result
+  that says to approve the action in the Paxaver app — no such approval
+  screen exists, so the confirmation used to expire untouched (#6277). The
+  result now says the action was not completed, that nothing was charged or
+  changed, and that the user can do it directly in Paxaver, on the website
+  or in the app; `approval` reports `unavailable` instead of `paxaver_app`.
+  Clients with form elicitation are unchanged.
 
 - `donate_to_campaign` is confirmed once, by the backend (#6271). The second
   confirmation form in this server is gone. The form shows the backend's
   amount and the campaign name. A client without form elicitation now gets a
-  `confirmation_required` result that the user approves in the Paxaver app,
-  not an error.
+  `confirmation_required` result that says the action was not completed —
+  nothing was charged or changed, and the user can do it directly in Paxaver,
+  on the website or in the app — not an error.
 
 ### Security
 
