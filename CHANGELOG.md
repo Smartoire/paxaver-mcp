@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.17] — 2026-12-29
+
 ### Changed
 
 - Paid `register_for_event` and `register_for_program` calls are confirmed
@@ -45,6 +47,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `confirmation_required` result that says the action was not completed —
   nothing was charged or changed, and the user can do it directly in Paxaver,
   on the website or in the app — not an error.
+- A role-gated call for a school that is not the active one takes the
+  caller's roles from the context that the server already loaded (#5872), so
+  it makes one backend request less.
+- `copy_menu_month` copies the days in small parallel groups, and sends an
+  idempotency key for each day (#5878).
+- Dependency updates (#6232): `@peculiar/asn1-schema` and
+  `@peculiar/asn1-x509` to 3.1.1.
 
 ### Security
 
