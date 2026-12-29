@@ -523,7 +523,9 @@ describe('paid event registration — the backend confirmation (#5869)', () => {
     expect(req?.params.mode).toBe('form');
     // The user must see what the wallet loses before accepting.
     expect(req?.params.message).toBe('Confirm the registration: 25.00 CAD will be charged to your Paxaver wallet.');
-    expect(req?.params.requestedSchema).toMatchObject({ required: ['confirm'] });
+    expect(req?.params.requestedSchema).toMatchObject({ properties: { confirm: { type: 'boolean' } } });
+    // Clients treat a required boolean differently (#6241).
+    expect(req?.params.requestedSchema).not.toHaveProperty('required');
     expect(registered('e-paid')).toBe(1);
     expect(confirmCalls()).toBe(0);
   });
@@ -604,15 +606,32 @@ describe('paid event registration — the backend confirmation (#5869)', () => {
   });
 
   it.each([
-    ['an accept without confirm: true', { confirm_pending: { action: 'accept', content: { confirm: false } } }],
-    ['a retry with no response', undefined],
-  ])('%s re-issues the elicitation', async (_label, inputResponses) => {
+    ['confirm: false', { action: 'accept', content: { confirm: false } }],
+    ['no confirm value', { action: 'accept', content: {} }],
+    ['no content', { action: 'accept' }],
+  ])('an accept with %s cancels the pending row and does not confirm (#6241)', async (_label, answer) => {
     const requestState = await askConfirmation({ event_id: 'e-paid', quantity: 2 });
     const res = await callTool(
       'register_for_event',
       { event_id: 'e-paid', quantity: 2 },
       FULL_TOKEN,
-      { _meta: ELICIT_META, requestState, inputResponses },
+      { _meta: ELICIT_META, requestState, inputResponses: { confirm_pending: answer } },
+      ENV,
+    );
+    const err = await rpcError(res);
+    expect(err.code).toBe(-32602);
+    expect(err.message).toContain('Nothing was changed or charged');
+    expect(cancelCalls()).toBe(1);
+    expect(confirmCalls()).toBe(0);
+  });
+
+  it('a retry with no response re-issues the elicitation', async () => {
+    const requestState = await askConfirmation({ event_id: 'e-paid', quantity: 2 });
+    const res = await callTool(
+      'register_for_event',
+      { event_id: 'e-paid', quantity: 2 },
+      FULL_TOKEN,
+      { _meta: ELICIT_META, requestState },
       ENV,
     );
     const json = (await res.json()) as InputRequired;
@@ -820,7 +839,9 @@ describe('paid program registration — the backend confirmation (#5869)', () =>
     expect(req?.params.mode).toBe('form');
     // The user must see what the wallet loses before accepting.
     expect(req?.params.message).toBe('Confirm the registration: 25.00 CAD will be charged to your Paxaver wallet.');
-    expect(req?.params.requestedSchema).toMatchObject({ required: ['confirm'] });
+    expect(req?.params.requestedSchema).toMatchObject({ properties: { confirm: { type: 'boolean' } } });
+    // Clients treat a required boolean differently (#6241).
+    expect(req?.params.requestedSchema).not.toHaveProperty('required');
     expect(posted()).toBe(1);
     expect(confirmCalls('pend-p-paid')).toBe(0);
   });
@@ -864,15 +885,32 @@ describe('paid program registration — the backend confirmation (#5869)', () =>
   });
 
   it.each([
-    ['an accept without confirm: true', { confirm_pending: { action: 'accept', content: { confirm: false } } }],
-    ['a retry with no response', undefined],
-  ])('%s re-issues the elicitation', async (_label, inputResponses) => {
+    ['confirm: false', { action: 'accept', content: { confirm: false } }],
+    ['no confirm value', { action: 'accept', content: {} }],
+    ['no content', { action: 'accept' }],
+  ])('an accept with %s cancels the pending row and does not confirm (#6241)', async (_label, answer) => {
     const requestState = await askConfirmation(programArgs);
     const res = await callTool(
       'register_for_program',
       programArgs,
       FULL_TOKEN,
-      { _meta: ELICIT_META, requestState, inputResponses },
+      { _meta: ELICIT_META, requestState, inputResponses: { confirm_pending: answer } },
+      ENV,
+    );
+    const err = await rpcError(res);
+    expect(err.code).toBe(-32602);
+    expect(err.message).toContain('Nothing was changed or charged');
+    expect(cancelCalls('pend-p-paid')).toBe(1);
+    expect(confirmCalls('pend-p-paid')).toBe(0);
+  });
+
+  it('a retry with no response re-issues the elicitation', async () => {
+    const requestState = await askConfirmation(programArgs);
+    const res = await callTool(
+      'register_for_program',
+      programArgs,
+      FULL_TOKEN,
+      { _meta: ELICIT_META, requestState },
       ENV,
     );
     const json = (await res.json()) as InputRequired;
@@ -1023,7 +1061,9 @@ describe('paid campaign donation confirmation (#5105)', () => {
     expect(req?.params.message).toContain('25.00');
     expect(req?.params.message).toContain('Spring Gala');
     expect(req?.params.message).toContain('1 donation');
-    expect(req?.params.requestedSchema).toMatchObject({ required: ['confirm'] });
+    expect(req?.params.requestedSchema).toMatchObject({ properties: { confirm: { type: 'boolean' } } });
+    // Clients treat a required boolean differently (#6241).
+    expect(req?.params.requestedSchema).not.toHaveProperty('required');
     expect(donated()).toBe(0);
   });
 
@@ -1107,7 +1147,9 @@ describe('paid campaign donation confirmation (#5105)', () => {
 
   it.each([
     ['a declined confirmation', { confirm_charge: { action: 'decline' } }],
-    ['an accept without confirm: true', { confirm_charge: { action: 'accept', content: { confirm: false } } }],
+    ['an accept with confirm: false', { confirm_charge: { action: 'accept', content: { confirm: false } } }],
+    ['an accept with no confirm value', { confirm_charge: { action: 'accept', content: {} } }],
+    ['an accept with no content', { confirm_charge: { action: 'accept' } }],
     ['a retry with no response', undefined],
   ])('%s does not donate', async (_label, inputResponses) => {
     const requestState = await askConfirmation();
@@ -1118,7 +1160,9 @@ describe('paid campaign donation confirmation (#5105)', () => {
       { _meta: ELICIT_META, requestState, inputResponses },
       ENV,
     );
-    expect((await rpcError(res)).code).toBe(-32602);
+    const err = await rpcError(res);
+    expect(err.code).toBe(-32602);
+    expect(err.message).toContain('Nothing was charged');
     expect(donated()).toBe(0);
   });
 

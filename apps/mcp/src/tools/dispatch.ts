@@ -558,7 +558,7 @@ async function relayBackendConfirmation(
       correlationId,
     });
     if (!result.ok) return mapBackendError(id, name, args, env, ctx, result);
-    throw new InvalidParamsError('The user did not confirm the pending action. Nothing was changed.');
+    throw new InvalidParamsError('The user did not confirm the pending action. Nothing was changed or charged.');
   }
   const result = await callPaxaverApi(env, ctx, {
     method: 'POST',
