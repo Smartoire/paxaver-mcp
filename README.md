@@ -314,7 +314,7 @@ drafts, one per day, at the current prices and with the same choices. It
 returns the total, the price changes, and each item that it did not copy with
 the reason (for example `closed_day`, `item_gone` or `cutoff_passed`). An item
 that the student already has on the target day is skipped, so a repeated call
-creates no second set of drafts, also with a new `request_id`.
+adds no second set of drafts while the first ones are there.
 `change_lunch_order` edits a finalized order before the ordering freeze:
 it takes the complete replacement item list, reprices it server-side, and
 settles the signed wallet difference — wallet-only, never a card payment,

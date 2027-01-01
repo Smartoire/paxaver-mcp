@@ -64,7 +64,14 @@ describe('generated tool scope table', () => {
   });
 
   it('accepts any scope of an any-of group and asks for the first one only (#5877)', () => {
-    for (const scope of ['wallet:read', 'events:write', 'programs:write', 'school.menu:write', 'clubs:write']) {
+    for (const scope of [
+      'wallet:read',
+      'wallet:pay',
+      'events:write',
+      'programs:write',
+      'school.menu:write',
+      'clubs:write',
+    ]) {
       expect(missingToolScopes('get_confirmation_status', ['tools', scope]), scope).toEqual([]);
     }
     expect(missingToolScopes('get_confirmation_status', ['tools', 'lunch:read'])).toEqual(['wallet:read']);

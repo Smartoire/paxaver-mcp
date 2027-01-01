@@ -11,8 +11,10 @@
  *
  * A repeated call creates no second set of drafts: an item that the student
  * already has on the target day is skipped. The Idempotency-Key covers the
- * target day's orders, so two calls at the same time share one draft, and a
- * copy after the user discarded a draft is a new one.
+ * target day's orders, so two calls at the same time share one draft. The
+ * backend answers a known key with its cached response, which can name a
+ * draft the user already discarded, so every draft is read back before it
+ * is reported; a missing one is written once more under a new key.
  */
 
 import { callPaxaverApi } from '../api/client.js';
@@ -269,16 +271,53 @@ export async function copyLunchOrders(
       })),
     };
     const dayState = ordersOn(targetDate).map((o) => [o.id, o.status]);
-    const draft = await callPaxaverApi(env, ctx, {
-      method: 'POST',
-      path: '/api/lunch/orders/draft',
-      body,
-      idempotencyKey: await draftKey([ctx.userId, body, dayState, args.request_id ?? null]),
-      correlationId,
-    }).catch(unreachable);
+    const keyParts = [ctx.userId, body, dayState, args.request_id ?? null];
+    const writeDraft = async (parts: unknown[]) =>
+      callPaxaverApi(env, ctx, {
+        method: 'POST',
+        path: '/api/lunch/orders/draft',
+        body,
+        idempotencyKey: await draftKey(parts),
+        correlationId,
+      }).catch(unreachable);
+    const draftPayload = (result: ApiCallResult) =>
+      payloadOf(result) as { orderId?: unknown; itemTotalCents?: unknown } | null;
+
+    // A cached answer can name a draft that a discard already deleted, so
+    // the day is read back before the draft is reported.
+    const confirmDraft = async (orderId: string): Promise<'present' | 'absent' | 'unknown'> => {
+      const dayOrders = await readOrders(read, studentId, targetDate, targetDate).catch(() => null);
+      if (!dayOrders || 'error' in dayOrders) return 'unknown';
+      return dayOrders.orders.some((o) => o.id === orderId && !isCancelled(o)) ? 'present' : 'absent';
+    };
+    const unconfirmed = () => {
+      failed.push({
+        targetDate,
+        items: lines.map(({ item, sourceOrderId }) => ({
+          sourceOrderId,
+          menuItemId: item.menuItemId,
+          menuItemName: item.menuItemName,
+        })),
+        status: 502,
+        message: 'The draft could not be confirmed',
+      });
+    };
+
+    let draft = await writeDraft(keyParts);
     if (!draft.ok) return fail(draft);
-    const { orderId, itemTotalCents } = (payloadOf(draft) ?? {}) as { orderId?: unknown; itemTotalCents?: unknown };
+    let { orderId, itemTotalCents } = draftPayload(draft) ?? {};
     if (typeof orderId !== 'string' || typeof itemTotalCents !== 'number') return fail(unreachable());
+    let state = await confirmDraft(orderId);
+    if (state === 'absent') {
+      // The cached answer belonged to a discarded draft: write once more
+      // under a key the cache does not hold.
+      draft = await writeDraft([...keyParts, 'retry', orderId]);
+      if (!draft.ok) return fail(draft);
+      ({ orderId, itemTotalCents } = draftPayload(draft) ?? {});
+      if (typeof orderId !== 'string' || typeof itemTotalCents !== 'number') return fail(unreachable());
+      state = await confirmDraft(orderId);
+    }
+    if (state !== 'present') return unconfirmed();
     created.push({ orderId, itemTotalCents, lines });
   }
 
@@ -294,14 +333,21 @@ export async function copyLunchOrders(
     const saved = await readOrders(read, studentId, targetStart, targetEnd).catch(() => null);
     const rows = saved && 'orders' in saved ? saved.orders : [];
     for (const { orderId, lines } of created) {
-      const items = rows.find((o) => o.id === orderId)?.items;
-      if (items?.length !== lines.length) {
+      const savedItems = rows.find((o) => o.id === orderId)?.items;
+      if (savedItems?.length !== lines.length) {
         priceChanges = null;
         break;
       }
-      lines.forEach(({ item, targetDate }, i) => {
+      const pool = [...savedItems];
+      let unpaired = false;
+      for (const { item, targetDate } of lines) {
+        const at = pool.findIndex((i) => i.menuItemId === item.menuItemId && i.quantity === item.quantity);
+        if (at < 0) {
+          unpaired = true;
+          break;
+        }
+        const now = pool.splice(at, 1)[0]?.unitPriceCents;
         const before = item.unitPriceCents;
-        const now = items[i]?.unitPriceCents;
         if (typeof before === 'number' && typeof now === 'number' && before !== now) {
           priceChanges?.push({
             orderId,
@@ -312,7 +358,11 @@ export async function copyLunchOrders(
             unitPriceCents: now,
           });
         }
-      });
+      }
+      if (unpaired) {
+        priceChanges = null;
+        break;
+      }
     }
   }
 

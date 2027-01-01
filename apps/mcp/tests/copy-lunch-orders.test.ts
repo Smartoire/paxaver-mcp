@@ -29,8 +29,12 @@ let menus: Record<string, Json[]> = {};
 let keys = new Map<string, Json>();
 let rejectDraft: Record<string, () => Response> = {};
 let pageSize = 200;
-/** Reads answer with the orders as they were before any draft was made. */
+/** Range reads answer with the orders as they were before any draft was made. */
 let staleReads = false;
+/** Order reads never show drafts, so a written draft cannot be confirmed. */
+let hideDrafts = false;
+/** Order reads return each order's items in reverse order. */
+let reverseItems = false;
 let seeded: Json[] = [];
 
 const line = (id: string, unitPriceCents: number, extra: Json = {}) => ({
@@ -69,9 +73,12 @@ const backend = {
       const start = url.searchParams.get('start') ?? '';
       const end = url.searchParams.get('end') ?? '';
       const from = Number(url.searchParams.get('cursor') ?? 0);
-      const rows = (staleReads ? seeded : orders).filter(
-        (o) => String(o.menuDate) >= start && String(o.menuDate) <= end,
-      );
+      // A stale range snapshot still lags; the single-day read that confirms
+      // a draft is current, as the backend's reads are.
+      const rows = (staleReads && start !== end ? seeded : orders)
+        .filter((o) => String(o.menuDate) >= start && String(o.menuDate) <= end)
+        .filter((o) => !hideDrafts || o.status !== 'draft')
+        .map((o) => (reverseItems && Array.isArray(o.items) ? { ...o, items: [...o.items].reverse() } : o));
       const hasMore = rows.length > from + pageSize;
       return Response.json({
         data: rows.slice(from, from + pageSize),
@@ -150,6 +157,8 @@ beforeEach(() => {
   rejectDraft = {};
   pageSize = 200;
   staleReads = false;
+  hideDrafts = false;
+  reverseItems = false;
 });
 
 afterEach(() => vi.useRealTimers());
@@ -211,6 +220,26 @@ describe('copy_lunch_orders', () => {
     serve('2026-11-09', [{ menuItemId: 'pizza', priceCents: 575 }]);
     const out = await copied();
     expect(out.totals.itemTotalCents).toBe(575);
+    expect(out.priceChanges).toEqual([
+      {
+        orderId: 'draft-1',
+        targetDate: '2026-11-09',
+        menuItemId: 'pizza',
+        menuItemName: 'Item pizza',
+        previousUnitPriceCents: 500,
+        unitPriceCents: 575,
+      },
+    ]);
+  });
+
+  it('pairs the saved prices with the right items however they are ordered', async () => {
+    orders = [order('o1', '2026-11-02', [line('pizza', 500), line('milk', 150)])];
+    serve('2026-11-09', [
+      { menuItemId: 'pizza', priceCents: 575 },
+      { menuItemId: 'milk', priceCents: 150 },
+    ]);
+    reverseItems = true;
+    const out = await copied();
     expect(out.priceChanges).toEqual([
       {
         orderId: 'draft-1',
@@ -362,6 +391,30 @@ describe('copy_lunch_orders', () => {
       orders = orders.map((o) => (o.status === 'draft' ? { ...o, status: 'cancelled' } : o));
       const again = await copied();
       expect(again.created).toHaveLength(1);
+      expect(draftCalls()[1]?.key).not.toBe(draftCalls()[0]?.key);
+    });
+
+    it('writes a real draft when the repeat replays a discarded one', async () => {
+      await copied();
+      // A discard deletes the row; the key keeps its cached answer.
+      orders = orders.filter((o) => o.status !== 'draft');
+      const again = await copied();
+      expect(again.created).toHaveLength(1);
+      const real = orders.filter((o) => o.status === 'draft');
+      expect(real).toHaveLength(1);
+      expect(again.created[0]?.orderId).toBe(real[0]?.id);
+      expect(draftCalls()).toHaveLength(3);
+      expect(draftCalls()[2]?.key).not.toBe(draftCalls()[1]?.key);
+    });
+
+    it('reports the day as failed when no draft can be confirmed', async () => {
+      hideDrafts = true;
+      const out = await copied();
+      expect(out.created).toEqual([]);
+      expect(out.failed).toMatchObject([
+        { targetDate: '2026-11-09', status: 502, message: 'The draft could not be confirmed' },
+      ]);
+      expect(draftCalls()).toHaveLength(2);
       expect(draftCalls()[1]?.key).not.toBe(draftCalls()[0]?.key);
     });
   });
