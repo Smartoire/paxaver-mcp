@@ -48,6 +48,15 @@ describe('generated tool scope table', () => {
     }
   });
 
+  it('has a backend route for every tool the server advertises (#6406)', () => {
+    const unrouted = ALL_TOOLS.map((tool) => tool.name).filter((name) => TOOL_REQUIRED_SCOPES[name] === null);
+    expect(unrouted).toEqual([]);
+  });
+
+  it('requires volunteer:write to decide a volunteer request (#6406)', () => {
+    expect(TOOL_REQUIRED_SCOPES.decide_volunteer_request).toEqual(['volunteer:write']);
+  });
+
   it('names only scopes from the vocabulary', () => {
     for (const [tool, scopes] of Object.entries(TOOL_REQUIRED_SCOPES)) {
       for (const scope of (scopes ?? []).flat()) {
