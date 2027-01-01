@@ -45,11 +45,19 @@ const NO_BACKEND_ROUTE = new Set([
 
 // Tools whose handler is custom code, not a TOOL_SPECS entry, so their backend
 // routes are listed here. copy_menu_month (apps/mcp/src/tools/menu-setup.ts)
-// reads the menu calendar and then clones each day.
+// reads the menu calendar and then clones each day. copy_lunch_orders
+// (apps/mcp/src/tools/copy-lunch-orders.ts) reads the orders and the menu and
+// then creates a draft for each day.
 const CUSTOM_TOOL_ROUTES = {
   copy_menu_month: [
     ['GET', '/api/schools/:slug/menu/daily/calendar'],
     ['POST', '/api/menu/daily/clone'],
+  ],
+  copy_lunch_orders: [
+    ['GET', '/api/lunch/orders'],
+    ['GET', '/api/schools/:slug/menu/daily/calendar'],
+    ['GET', '/api/schools/:slug/menu/daily'],
+    ['POST', '/api/lunch/orders/draft'],
   ],
 };
 

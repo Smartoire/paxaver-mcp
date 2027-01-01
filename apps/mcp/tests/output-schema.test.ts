@@ -1345,6 +1345,8 @@ function sampleArgs(tool: ToolEntry): Json {
     // the two must differ.
     else if (name === 'source_month') args[name] = '2026-11';
     else if (name === 'target_month') args[name] = '2026-12';
+    // copy_lunch_orders copies to days after the source range.
+    else if (name === 'target_start') args[name] = '2026-01-12';
     else args[name] = sampleValue(tool.inputSchema.properties[name] ?? {});
   }
   return args;

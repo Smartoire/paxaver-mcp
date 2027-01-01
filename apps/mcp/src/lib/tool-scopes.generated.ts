@@ -42,6 +42,7 @@ export const TOOL_REQUIRED_SCOPES: Readonly<Record<string, readonly (string | re
   change_lunch_order: ['lunch:write', 'wallet:pay'],
   check_in_event_ticket: ['school.events:write'],
   check_in_volunteer: ['volunteer:write'],
+  copy_lunch_orders: ['lunch:read', 'lunch:write'],
   copy_menu_month: ['lunch:read', 'school.menu:write'],
   create_campaign: ['events:write'],
   create_club_fixture: ['clubs:write'],
@@ -65,7 +66,7 @@ export const TOOL_REQUIRED_SCOPES: Readonly<Record<string, readonly (string | re
   get_club_race_results: ['clubs:read'],
   get_club_team: ['clubs:read'],
   get_confirmation_status: [
-    ['wallet:read', 'lunch:write', 'programs:write', 'events:write', 'school.menu:write', 'clubs:write'],
+    ['wallet:read', 'wallet:pay', 'lunch:write', 'programs:write', 'events:write', 'school.menu:write', 'clubs:write'],
   ],
   get_family_benefit_info: [],
   get_lunch_menu: ['lunch:read'],

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `copy_lunch_orders` repeats a student's past lunch orders on later days as
+  unpaid drafts (#6378). It uses the current prices and options, and returns
+  the total, the price changes, and each item that it did not copy with the
+  reason. A repeated call creates no second set of drafts. Payment stays the
+  separate `pay_lunch_order_draft` step.
+
 ## [2.7.17] — 2026-12-29
 
 ### Changed

@@ -244,6 +244,7 @@ describe('tool → backend contract', () => {
       get_quick_picks: true,
       get_lunch_menu: true,
       create_lunch_order_draft: false,
+      copy_lunch_orders: true,
       pay_lunch_order_draft: false,
       change_lunch_order: true,
       update_lunch_order_draft: true,
