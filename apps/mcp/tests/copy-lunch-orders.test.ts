@@ -29,6 +29,10 @@ let menus: Record<string, Json[]> = {};
 let keys = new Map<string, Json>();
 let rejectDraft: Record<string, () => Response> = {};
 let pageSize = 200;
+/** Draft ids are never used again, also after a discard. */
+let draftCount = 0;
+/** The read that confirms a draft fails. */
+let confirmReadFails = false;
 /** Range reads answer with the orders as they were before any draft was made. */
 let staleReads = false;
 /** Order reads never show drafts, so a written draft cannot be confirmed. */
@@ -72,6 +76,7 @@ const backend = {
     if (url.pathname === '/api/lunch/orders') {
       const start = url.searchParams.get('start') ?? '';
       const end = url.searchParams.get('end') ?? '';
+      if (confirmReadFails && start === end) return Response.json({ error: 'down' }, { status: 503 });
       const from = Number(url.searchParams.get('cursor') ?? 0);
       // A stale range snapshot still lags; the single-day read that confirms
       // a draft is current, as the backend's reads are.
@@ -100,7 +105,7 @@ const backend = {
         unitPriceCents: menus[day]?.find((m) => m.menuItemId === i.menuItemId)?.priceCents,
       }));
       const itemTotalCents = items.reduce((sum, i) => sum + Number(i.unitPriceCents) * Number((i as Json).quantity), 0);
-      const orderId = `draft-${orders.length}`;
+      const orderId = `draft-${++draftCount}`;
       orders.push(order(orderId, day, items, 'draft'));
       keys.set(String(key), { orderId, itemTotalCents });
       return Response.json({ data: { orderId, itemTotalCents } }, { status: 201 });
@@ -156,6 +161,8 @@ beforeEach(() => {
   keys = new Map();
   rejectDraft = {};
   pageSize = 200;
+  draftCount = 0;
+  confirmReadFails = false;
   staleReads = false;
   hideDrafts = false;
   reverseItems = false;
@@ -175,8 +182,8 @@ describe('copy_lunch_orders', () => {
 
     const out = await copied();
     expect(out.created).toMatchObject([
-      { orderId: 'draft-3', sourceDate: '2026-11-02', targetDate: '2026-11-09', itemTotalCents: 1150 },
-      { orderId: 'draft-4', sourceDate: '2026-11-04', targetDate: '2026-11-11', itemTotalCents: 500 },
+      { orderId: 'draft-1', sourceDate: '2026-11-02', targetDate: '2026-11-09', itemTotalCents: 1150 },
+      { orderId: 'draft-2', sourceDate: '2026-11-04', targetDate: '2026-11-11', itemTotalCents: 500 },
     ]);
     expect(out.skipped).toEqual([]);
     expect(out.priceChanges).toEqual([]);
@@ -394,28 +401,49 @@ describe('copy_lunch_orders', () => {
       expect(draftCalls()[1]?.key).not.toBe(draftCalls()[0]?.key);
     });
 
-    it('writes a real draft when the repeat replays a discarded one', async () => {
+    // A discard deletes the row; the key keeps its cached answer.
+    const discard = () => (orders = orders.filter((o) => o.status !== 'draft'));
+    const drafts = () => orders.filter((o) => o.status === 'draft').map((o) => o.id);
+
+    it('writes a real draft after every discard, not only the first', async () => {
       await copied();
-      // A discard deletes the row; the key keeps its cached answer.
-      orders = orders.filter((o) => o.status !== 'draft');
-      const again = await copied();
-      expect(again.created).toHaveLength(1);
-      const real = orders.filter((o) => o.status === 'draft');
-      expect(real).toHaveLength(1);
-      expect(again.created[0]?.orderId).toBe(real[0]?.id);
-      expect(draftCalls()).toHaveLength(3);
-      expect(draftCalls()[2]?.key).not.toBe(draftCalls()[1]?.key);
+      for (const id of ['draft-2', 'draft-3', 'draft-4']) {
+        discard();
+        const again = await copied();
+        expect(again.failed).toEqual([]);
+        expect(again.created.map((d) => d.orderId)).toEqual([id]);
+        expect(drafts()).toEqual([id]);
+      }
+    });
+
+    it('shares one draft between two calls after a discard', async () => {
+      await copied();
+      discard();
+      staleReads = true;
+      const second = await copied();
+      const third = await copied();
+      expect(third.created).toEqual(second.created);
+      expect(drafts()).toEqual(['draft-2']);
     });
 
     it('reports the day as failed when no draft can be confirmed', async () => {
       hideDrafts = true;
       const out = await copied();
       expect(out.created).toEqual([]);
-      expect(out.failed).toMatchObject([
-        { targetDate: '2026-11-09', status: 502, message: 'The draft could not be confirmed' },
-      ]);
-      expect(draftCalls()).toHaveLength(2);
-      expect(draftCalls()[1]?.key).not.toBe(draftCalls()[0]?.key);
+      expect(out.failed).toMatchObject([{ targetDate: '2026-11-09', status: 502 }]);
+      expect(draftCalls()).toHaveLength(6);
+    });
+
+    it('says the draft may exist when the confirming read fails, and does not write again', async () => {
+      confirmReadFails = true;
+      const out = await copied();
+      expect(out.created).toEqual([]);
+      expect(out.failed).toMatchObject([{ status: 502, message: expect.stringContaining('may exist') }]);
+      expect(draftCalls()).toHaveLength(1);
+      confirmReadFails = false;
+      const again = await copied();
+      expect(again.skipped).toMatchObject([{ reason: 'already_ordered' }]);
+      expect(drafts()).toEqual(['draft-1']);
     });
   });
 

@@ -14,7 +14,8 @@
  * target day's orders, so two calls at the same time share one draft. The
  * backend answers a known key with its cached response, which can name a
  * draft the user already discarded, so every draft is read back before it
- * is reported; a missing one is written once more under a new key.
+ * is reported. The id of a missing draft derives the next key, so calls at the
+ * same time still share one draft, however often the user discarded it.
  */
 
 import { callPaxaverApi } from '../api/client.js';
@@ -28,6 +29,8 @@ type Args = Record<string, unknown>;
 /** One month of lunches: one menu read and one draft per target day. */
 const MAX_RANGE_DAYS = 31;
 const GROUP_SIZE = 4;
+/** Discarded drafts one call steps over before it reports the day as failed. */
+const MAX_DISCARDED_DRAFTS = 5;
 
 interface OrderItem {
   menuItemId: string;
@@ -228,9 +231,11 @@ export async function copyLunchOrders(
 
   async function copyDay(targetDate: string, candidates: Line[]): Promise<void> {
     let lines = candidates;
-    const fail = (result: ApiCallResult) => {
+    const fail = (
+      result: ApiCallResult,
+      message = backendToolError(result.status, result.data, { trustBackendMessage: true }).message,
+    ) => {
       if (result.status === 401) unauthorized = result;
-      const { message } = backendToolError(result.status, result.data, { trustBackendMessage: true });
       failed.push({
         targetDate,
         items: lines.map(({ item, sourceOrderId }) => ({
@@ -272,53 +277,33 @@ export async function copyLunchOrders(
     };
     const dayState = ordersOn(targetDate).map((o) => [o.id, o.status]);
     const keyParts = [ctx.userId, body, dayState, args.request_id ?? null];
-    const writeDraft = async (parts: unknown[]) =>
-      callPaxaverApi(env, ctx, {
+    let discardedId: string | undefined;
+    for (let i = 0; i <= MAX_DISCARDED_DRAFTS; i++) {
+      const draft = await callPaxaverApi(env, ctx, {
         method: 'POST',
         path: '/api/lunch/orders/draft',
         body,
-        idempotencyKey: await draftKey(parts),
+        idempotencyKey: await draftKey(discardedId ? [...keyParts, 'retry', discardedId] : keyParts),
         correlationId,
       }).catch(unreachable);
-    const draftPayload = (result: ApiCallResult) =>
-      payloadOf(result) as { orderId?: unknown; itemTotalCents?: unknown } | null;
-
-    // A cached answer can name a draft that a discard already deleted, so
-    // the day is read back before the draft is reported.
-    const confirmDraft = async (orderId: string): Promise<'present' | 'absent' | 'unknown'> => {
-      const dayOrders = await readOrders(read, studentId, targetDate, targetDate).catch(() => null);
-      if (!dayOrders || 'error' in dayOrders) return 'unknown';
-      return dayOrders.orders.some((o) => o.id === orderId && !isCancelled(o)) ? 'present' : 'absent';
-    };
-    const unconfirmed = () => {
-      failed.push({
-        targetDate,
-        items: lines.map(({ item, sourceOrderId }) => ({
-          sourceOrderId,
-          menuItemId: item.menuItemId,
-          menuItemName: item.menuItemName,
-        })),
-        status: 502,
-        message: 'The draft could not be confirmed',
-      });
-    };
-
-    let draft = await writeDraft(keyParts);
-    if (!draft.ok) return fail(draft);
-    let { orderId, itemTotalCents } = draftPayload(draft) ?? {};
-    if (typeof orderId !== 'string' || typeof itemTotalCents !== 'number') return fail(unreachable());
-    let state = await confirmDraft(orderId);
-    if (state === 'absent') {
-      // The cached answer belonged to a discarded draft: write once more
-      // under a key the cache does not hold.
-      draft = await writeDraft([...keyParts, 'retry', orderId]);
       if (!draft.ok) return fail(draft);
-      ({ orderId, itemTotalCents } = draftPayload(draft) ?? {});
+      const { orderId, itemTotalCents } = (payloadOf(draft) ?? {}) as { orderId?: unknown; itemTotalCents?: unknown };
       if (typeof orderId !== 'string' || typeof itemTotalCents !== 'number') return fail(unreachable());
-      state = await confirmDraft(orderId);
+
+      // A cached answer can name a draft that a discard already deleted, so
+      // the day is read back before the draft is reported.
+      const saved = await readOrders(read, studentId, targetDate, targetDate).catch(() => null);
+      if (!saved || 'error' in saved) break;
+      if (saved.orders.some((o) => o.id === orderId && !isCancelled(o))) {
+        created.push({ orderId, itemTotalCents, lines });
+        return;
+      }
+      discardedId = orderId;
     }
-    if (state !== 'present') return unconfirmed();
-    created.push({ orderId, itemTotalCents, lines });
+    fail(
+      unreachable(),
+      'The draft could not be confirmed and may exist. Check the orders of this day. A repeated call skips items that are already there.',
+    );
   }
 
   const days = [...byDay];
