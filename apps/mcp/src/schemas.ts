@@ -3486,7 +3486,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
     name: 'register_for_program',
     title: 'Register for Program',
     description:
-      "Registers one of the caller's own students for a school program (before/after-school care, enrichment, camp). Returns status 'registered' when a seat is available or 'waitlist' when the program is at capacity - the backend enforces the capacity check atomically. Priced programs charge at enrolment: payment_method 'wallet' (the default) debits the caller's Paxaver wallet and fails on insufficient balance; 'card' returns a paymentUrl Stripe Checkout link to share with the user - paymentStatus stays 'pending' until the payment settles. Free programs return paymentStatus 'not_required'. program_id comes from list_school_programs (which also reports priceCents), student_id from get_my_context. FINANCIAL for priced programs: a wallet charge is confirmed by the backend - a client with form elicitation gets the confirmation in chat, and any other client gets a confirmation_required result that says the action was not completed - nothing was charged or changed, and the user can do it directly in Paxaver on the website or in the app; the wallet is debited only after the user confirms. 'card' opens the checkout link without a wallet charge.",
+      "Registers one of the caller's own students for a school program (before/after-school care, enrichment, camp). Returns status 'registered' when a seat is available or 'waitlist' when the program is at capacity - the backend enforces the capacity check atomically. Priced programs charge the caller's Paxaver wallet at enrolment and fail on insufficient balance. Free programs return paymentStatus 'not_required'. program_id comes from list_school_programs (which also reports priceCents), student_id from get_my_context. FINANCIAL for priced programs: a wallet charge is confirmed by the backend - a client with form elicitation gets the confirmation in chat, and any other client gets a confirmation_required result that says the action was not completed - nothing was charged or changed, and the user can do it directly in Paxaver on the website or in the app; the wallet is debited only after the user confirms.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -3497,12 +3497,6 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         },
         school_slug: { type: 'string', description: 'School slug (defaults to the active school)' },
         notes: { type: 'string', description: 'Optional note to staff attached to the registration' },
-        payment_method: {
-          type: 'string',
-          enum: ['wallet', 'card'],
-          description:
-            "Payment for a priced program: 'wallet' debits the caller's Paxaver wallet (default), 'card' returns a paymentUrl checkout link. Ignored for free programs.",
-        },
       },
       required: ['program_id', 'student_id'],
       additionalProperties: false,
@@ -3519,21 +3513,15 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
         amountCents: { type: 'integer', description: 'Program fee recorded on the registration, in cents' },
         paymentStatus: {
           type: 'string',
-          description:
-            "Payment status: 'paid' (wallet debit settled), 'pending' (card checkout open - share paymentUrl), 'not_required' (free program)",
+          description: "Payment status: 'paid' (wallet debit settled), 'not_required' (free program)",
         },
         paymentMethod: {
           type: ['string', 'null'],
-          description: "Payment method charged ('wallet' or 'card'); null for a free program",
-        },
-        paymentUrl: {
-          type: ['string', 'null'],
-          description:
-            'Stripe Checkout URL for a card payment - present it to the user to complete payment; absent for wallet and free registrations',
+          description: "Payment method charged ('wallet'); null for a free program",
         },
       },
-      // The backend always sends these; paymentMethod is 'wallet' unless the
-      // caller chose 'card', and null for a free program.
+      // The backend always sends these; paymentMethod is 'wallet', and null
+      // for a free program.
       required: ['id', 'programId', 'status', 'amountCents', 'paymentStatus', 'paymentMethod'],
     },
     annotations: {

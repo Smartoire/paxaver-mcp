@@ -2675,19 +2675,20 @@ describe('tool → backend contract', () => {
     expect(c?.idempotencyKey).toMatch(/^mcp-register_for_program-[0-9a-f]{64}$/);
   });
 
-  it('register_for_program maps payment_method to the camelCase paymentMethod', async () => {
+  it('register_for_program never sends a card payment method, even when asked', async () => {
     const c = await callTool('register_for_program', {
       program_id: 'p1',
       student_id: 'student-1',
       payment_method: 'card',
     });
-    expect(c?.body).toEqual({ programId: 'p1', studentId: 'student-1', paymentMethod: 'card' });
-  });
-
-  it('register_for_program omits paymentMethod when payment_method is unset', async () => {
-    const c = await callTool('register_for_program', { program_id: 'p1', student_id: 'student-1' });
     expect(c?.body).toEqual({ programId: 'p1', studentId: 'student-1' });
     expect(c?.body).not.toHaveProperty('paymentMethod');
+  });
+
+  it('register_for_program input schema offers no payment_method or card option', () => {
+    const tool = ALL_TOOLS.find((t) => t.name === 'register_for_program');
+    expect(tool?.inputSchema.properties).not.toHaveProperty('payment_method');
+    expect(tool?.description).not.toMatch(/card|paymentUrl|checkout link/i);
   });
 
   it('register_for_program is annotated destructive: a priced program can charge the wallet (#4634)', () => {
