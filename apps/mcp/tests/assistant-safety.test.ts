@@ -705,21 +705,7 @@ describe('paid program registration — the backend confirmation (#5869)', () =>
         }
         const programId = body.programId;
         const price = programId === 'p-paid' ? 2500 : programId === 'p-paid-2' ? 4000 : 0;
-        // The backend refuses a card checkout to an assistant token before
-        // any seat or charge (#4631).
-        if (price > 0 && body.paymentMethod === 'card') {
-          return Response.json(
-            {
-              success: false,
-              error: {
-                code: 'VALIDATION',
-                message: 'Assistant requests pay from the wallet only; card checkout is not available',
-              },
-            },
-            { status: 400 },
-          );
-        }
-        if (price > 0 && body.paymentMethod !== 'card') {
+        if (price > 0) {
           return Response.json(
             {
               success: true,
@@ -742,7 +728,7 @@ describe('paid program registration — the backend confirmation (#5869)', () =>
               status: 'registered',
               amountCents: price,
               paymentStatus: price > 0 ? 'pending' : 'not_required',
-              paymentMethod: price > 0 ? body.paymentMethod : null,
+              paymentMethod: price > 0 ? 'wallet' : null,
             },
           },
           { status: 201 },
@@ -809,10 +795,11 @@ describe('paid program registration — the backend confirmation (#5869)', () =>
     expect(posted()).toBe(1);
   });
 
-  it('a card payment is refused by the backend for an assistant token', async () => {
+  it('a card payment_method is dropped: a priced program still takes the wallet confirmation path', async () => {
     const res = await callTool('register_for_program', { ...programArgs, payment_method: 'card' }, FULL_TOKEN, {}, ENV);
-    const err = await toolFailure(res);
-    expect(err.code).toBe('VALIDATION_ERROR');
+    const json = (await res.json()) as { result?: { structuredContent?: Record<string, unknown> } };
+    expect(json.result?.structuredContent?.status).toBe('confirmation_required');
+    expect(json.result?.structuredContent?.pendingId).toBe('pend-p-paid');
     expect(confirmCalls('pend-p-paid')).toBe(0);
   });
 

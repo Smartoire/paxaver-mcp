@@ -330,10 +330,8 @@ show the form gets a `confirmation_required` result that says the action was
 not completed — nothing was charged — and that the user can do it directly in
 Paxaver, on the website or in the app. A server deployed without `INTERNAL_SERVICE_SECRET`
 gives every client that result. Priced programs
-follow the same pattern: `register_for_program` takes `payment_method` —
-`wallet` (the default) debits the wallet only after the same confirmation
-form, while `card` returns a `paymentUrl` Stripe Checkout link and its
-`paymentStatus` stays `pending` until the payment settles.
+follow the same pattern: `register_for_program` debits the wallet only after
+the same confirmation form. It is wallet-only; no card payment is offered.
 `list_program_registrations` rows report `paymentStatus`, `paymentMethod` and
 `paidAt`. `donate_to_campaign` debits the wallet for a fundraising campaign
 after the same confirmation form — it is wallet-only and needs no card.

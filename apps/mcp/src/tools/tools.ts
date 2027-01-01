@@ -1310,8 +1310,8 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
   },
   // programRegistrationSchema is camelCase; the backend resolves the school
   // from the schoolSlug query (or the caller's active school profile).
-  // paymentMethod is omitted when unset — the backend defaults a priced
-  // program to 'wallet'.
+  // Wallet-only: no paymentMethod is sent, so the backend debits the wallet
+  // of a priced program. A card checkout is never offered through MCP.
   register_for_program: {
     method: 'POST',
     path: '/api/programs/registrations',
@@ -1321,7 +1321,6 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
       programId: args.program_id,
       studentId: args.student_id,
       notes: args.notes,
-      paymentMethod: args.payment_method,
     }),
   },
   list_program_registrations: {
