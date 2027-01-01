@@ -79,12 +79,14 @@ to run the sign-in flow again with the missing scopes added.
 
 ## Subscription and role gating
 
-Every tool and prompt call — `sign_out` is the only exception — requires an
-active Paxaver subscription (Parent AI or PAC AI). Role-gated school write
-tools additionally need the PAC AI `full` tool level; the role-gated staff
-read tools need only an active subscription. An unsigned or unsubscribed
-connection gets a subscription error, not a scope error; the two are
-distinct.
+Every tool and prompt call requires an active Paxaver subscription (Parent AI
+or PAC AI), with two exceptions. `sign_out` needs a signed-in session but no
+subscription. The five public tools (`find_school`, `school_profile`,
+`public_school_events`, `school_food_programs`, `how_to_join`) need no token,
+subscription or scope. Role-gated school write tools additionally need the PAC
+AI `full` tool level; the role-gated staff read tools need only an active
+subscription. An unsigned or unsubscribed connection gets a subscription
+error, not a scope error; the two are distinct.
 
 ## Tool contract for clients
 
