@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.18] — 2027-01-01
+
 ### Added
 
 - `copy_lunch_orders` repeats a student's past lunch orders on later days as
@@ -17,9 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `decide_volunteer_request` requires the `volunteer:write` scope (#6406). A
-  token without it gets the step-up response, and the tool is not listed for
-  that token.
+- PAC coordinators can approve or decline volunteer requests with
+  `decide_volunteer_request` (#6406). Before, the backend refused these calls.
+  The tool now requires the `volunteer:write` scope. A token without it gets
+  the step-up response, and the tool is not listed for that token.
+- A token with only the `wallet:pay` scope can call `get_confirmation_status`
+  (#6406), so it can check the payment that it started.
 
 ### Removed
 
@@ -28,6 +33,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so the `paymentUrl` output is gone too. A priced program is paid from the
   wallet only, after the same confirmation as before. Registration output
   reports `paymentMethod: 'wallet'`.
+
+### Security
+
+- Update the development dependency `ws` to 8.23.4, which fixes
+  GHSA-25qv-j4h4-x525 (#6356).
 
 ## [2.7.17] — 2026-12-29
 
