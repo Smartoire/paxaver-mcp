@@ -16,6 +16,7 @@ Call `get_my_context` first. This returns the user's active school, students, an
 - "What's for lunch today?" → Call `get_lunch_menu` with today's date.
 - "Order lunch for Emma" → Call `get_my_context`, ask which student and date if needed, then build the draft flow: `get_lunch_menu`, `create_lunch_order_draft`, confirm the total, then `pay_lunch_order_draft`.
 - "What does Emma usually order?" → Call `get_quick_picks`. It only suggests usual items and remembered choices; it does not create or copy an order.
+- "Order the same as last week for Emma" → Confirm the student, the past days and the new days, then call `copy_lunch_orders` (use the same weekday for `source_start` and `target_start`). Show the drafts, the total, the price changes and every skipped or failed item with its reason. After the user confirms, call `pay_lunch_order_draft` for each draft.
 - "Check wallet balance" → Call `get_my_wallet_balance`.
 - "Show my orders" → Call `list_my_lunch_orders` (filter by `month` or `menu_date` if needed).
 - "Change Emma's lunch order" → Call `list_my_lunch_orders` for the order ID and its current items, build the COMPLETE replacement `items` list (copy unchanged lines exactly, use `get_lunch_menu` for the order's menu date for new items), confirm the change and the price difference with the user, then call `change_lunch_order`. Only before the ordering freeze; drafts use `update_lunch_order_draft`.

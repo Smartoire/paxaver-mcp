@@ -1084,6 +1084,249 @@
     }
   },
   {
+    "name": "copy_lunch_orders",
+    "title": "Copy Lunch Orders",
+    "description": "Repeats a student's past lunch orders on later days (\"order the same as last week\") as unpaid drafts, one per day. Nothing is charged: show the user the drafts, the total, the price changes and every item that was not copied, then pay each draft with pay_lunch_order_draft after they confirm. Each order date moves by the days between source_start and target_start, so use the same weekday for both to keep weekdays. Items are ordered at the current menu price with the same choices and toppings; an item that cannot be ordered is skipped with the reason. An item the student already has on the target day is skipped, so a repeated call creates no second set of drafts. WRITE - confirm the student and both date ranges before calling. Collect each required input one at a time and confirm the details with the user before calling.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "student_id": {
+          "type": "string",
+          "description": "Student ID (must be your own student; from get_my_context); required when the user has more than one student, defaults to their only student"
+        },
+        "school_slug": {
+          "type": "string",
+          "description": "School slug (from get_my_context); defaults to the school of student_id, else the active school"
+        },
+        "source_start": {
+          "type": "string",
+          "format": "date",
+          "description": "First day of the past range to copy, YYYY-MM-DD"
+        },
+        "source_end": {
+          "type": "string",
+          "format": "date",
+          "description": "Last day of the past range to copy, YYYY-MM-DD; at most 31 days in the range"
+        },
+        "target_start": {
+          "type": "string",
+          "format": "date",
+          "description": "Day that source_start moves to, YYYY-MM-DD; must be after source_end"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional. Names this write. Reuse the same value when retrying the same operation so it is not performed twice; use a new value for a deliberate new operation."
+        }
+      },
+      "required": ["source_start", "source_end", "target_start"],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "studentId": {
+          "type": "string"
+        },
+        "schoolSlug": {
+          "type": "string"
+        },
+        "created": {
+          "type": "array",
+          "description": "One unpaid draft per copied day",
+          "items": {
+            "type": "object",
+            "properties": {
+              "orderId": {
+                "type": "string",
+                "description": "Draft order ID - pass to pay_lunch_order_draft as order_id"
+              },
+              "sourceDate": {
+                "type": "string",
+                "description": "Past order date, YYYY-MM-DD"
+              },
+              "targetDate": {
+                "type": "string",
+                "description": "Date the lunch is served, YYYY-MM-DD"
+              },
+              "itemTotalCents": {
+                "type": "integer",
+                "description": "Draft total in cents at the current prices"
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "sourceOrderId": {
+                      "type": "string",
+                      "description": "The past order the item comes from"
+                    },
+                    "menuItemId": {
+                      "type": "string"
+                    },
+                    "menuItemName": {
+                      "type": ["string", "null"]
+                    },
+                    "quantity": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            },
+            "required": ["orderId", "sourceDate", "targetDate", "itemTotalCents", "items"]
+          }
+        },
+        "skipped": {
+          "type": "array",
+          "description": "Items that were not copied, with the reason",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sourceOrderId": {
+                "type": "string"
+              },
+              "sourceDate": {
+                "type": "string"
+              },
+              "targetDate": {
+                "type": "string"
+              },
+              "menuItemId": {
+                "type": ["string", "null"]
+              },
+              "menuItemName": {
+                "type": ["string", "null"]
+              },
+              "reason": {
+                "type": "string",
+                "description": "closed_day, item_gone (not on the menu that day), cutoff_passed, beyond_ordering_horizon, ordering_paused, sold_out, not_orderable, choices_changed (a past choice or topping is gone, or a new one is required), choices_unknown (the past order does not say which choices were made), already_ordered, source_cancelled or source_not_paid"
+              }
+            },
+            "required": ["targetDate", "menuItemId", "reason"]
+          }
+        },
+        "failed": {
+          "type": "array",
+          "description": "Days whose draft could not be created; a repeated call copies only what is missing",
+          "items": {
+            "type": "object",
+            "properties": {
+              "targetDate": {
+                "type": "string"
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "sourceOrderId": {
+                      "type": "string",
+                      "description": "The past order the item comes from"
+                    },
+                    "menuItemId": {
+                      "type": "string"
+                    },
+                    "menuItemName": {
+                      "type": ["string", "null"]
+                    }
+                  }
+                }
+              },
+              "status": {
+                "type": "integer",
+                "description": "Backend HTTP status"
+              },
+              "message": {
+                "type": "string",
+                "description": "Why the day failed"
+              }
+            },
+            "required": ["targetDate", "items", "status", "message"]
+          }
+        },
+        "priceChanges": {
+          "type": ["array", "null"],
+          "description": "Copied items whose unit price, with choices and toppings, differs from the past order; null when the prices could not be compared",
+          "items": {
+            "type": "object",
+            "properties": {
+              "orderId": {
+                "type": "string",
+                "description": "The new draft"
+              },
+              "targetDate": {
+                "type": "string"
+              },
+              "menuItemId": {
+                "type": "string"
+              },
+              "menuItemName": {
+                "type": ["string", "null"]
+              },
+              "previousUnitPriceCents": {
+                "type": "integer"
+              },
+              "unitPriceCents": {
+                "type": "integer",
+                "description": "Current price, used in the draft"
+              }
+            }
+          }
+        },
+        "totals": {
+          "type": "object",
+          "properties": {
+            "drafts": {
+              "type": "integer"
+            },
+            "itemTotalCents": {
+              "type": "integer",
+              "description": "Total of all created drafts in cents"
+            },
+            "skippedItems": {
+              "type": "integer"
+            },
+            "failedDays": {
+              "type": "integer"
+            }
+          },
+          "required": ["drafts", "itemTotalCents", "skippedItems", "failedDays"]
+        },
+        "operation": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Backend operation ID when the write started a tracked operation - pass it to the matching status tool (for example get_publish_status)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "completed", "failed", "awaiting_confirmation"],
+              "description": "pending while the operation continues in the background, completed or failed once the server confirmed the outcome, awaiting_confirmation while a charge waits for approval"
+            },
+            "confirmed": {
+              "type": "boolean",
+              "description": "True when the server confirmed a final state (completed or failed); false while the outcome is still open"
+            }
+          },
+          "required": ["status", "confirmed"],
+          "description": "Confirmed state of this write, reported by the server"
+        }
+      },
+      "required": ["created", "skipped", "failed", "priceChanges", "totals", "operation"]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "title": "Copy Lunch Orders"
+    }
+  },
+  {
     "name": "pay_lunch_order_draft",
     "title": "Pay Lunch Order Draft",
     "description": "Commits a draft order from create_lunch_order_draft and charges the wallet for the item total plus optional tip_cents (donated to the school's PAC). Wallet-only: if the balance cannot cover the full total, the call fails with an error directing the user to open the Paxaver panel and top up the wallet balance, then retry - no card payment is offered through this tool. Not for new orders - use create_lunch_order_draft first. FINANCIAL - confirm the total before calling. Collect each required input one at a time and confirm the details with the user before calling.",

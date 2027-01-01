@@ -56,6 +56,13 @@ export const UNTRUSTED_FIELDS: Record<string, readonly string[]> = {
     'orders[].ingredients[]',
     'orders[].dietaryTags[]',
   ],
+  copy_lunch_orders: [
+    'created[].items[].menuItemName',
+    'skipped[].menuItemName',
+    'failed[].items[].menuItemName',
+    'failed[].message',
+    'priceChanges[].menuItemName',
+  ],
   get_lunch_menu: [
     'items[].name',
     'items[].description',

@@ -118,6 +118,14 @@ export const TOOL_POLICIES: Record<string, ToolPolicy> = {
     mutates: true,
     requiresConfirmation: true,
   },
+  copy_lunch_orders: {
+    capability: 'ai_write',
+    requiresEntitlement: true,
+    classifications: ['WRITE'],
+    requiredRoles: [],
+    mutates: true,
+    requiresConfirmation: true,
+  },
   pay_lunch_order_draft: {
     capability: 'ai_write',
     requiresEntitlement: true,

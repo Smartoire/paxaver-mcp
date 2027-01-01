@@ -14,9 +14,19 @@ import type { AppVariables, Env } from '../env.js';
 import { getToolPolicy } from '../lib/policies.js';
 import { regionBaseUrl } from '../lib/regions.js';
 import type { ToolHandlerArgs } from './shared.js';
-import { requireArgs, validatePathId, InvalidParamsError, ToolRefusedError } from './shared.js';
+import {
+  addDays,
+  defaultStudentId,
+  isoDay,
+  lunchOrderTarget,
+  requireArgs,
+  validatePathId,
+  InvalidParamsError,
+  ToolRefusedError,
+} from './shared.js';
 import { signOut } from './sign-out.js';
 import { copyMenuMonth } from './menu-setup.js';
+import { copyLunchOrders } from './copy-lunch-orders.js';
 import { FAMILY_BENEFITS_TOOLS } from '../content/family-benefits.js';
 import { familyBenefitsResult } from './family-benefits.js';
 import { mapOperationStatus } from './operation-results.js';
@@ -89,12 +99,6 @@ function mapChangeItems(items: unknown): unknown {
   });
 }
 
-// student_id defaults to the user's only student; with several it must be
-// explicit.
-function defaultStudentId(args: Args, ctx: AppVariables): unknown {
-  return (args.student_id as string | undefined) ?? (ctx.studentIds?.length === 1 ? ctx.studentIds[0] : undefined);
-}
-
 // Last calendar day of a YYYY-MM month (day 0 of the next month, in UTC).
 // Malformed input yields undefined, so no end bound is sent.
 function lastDayOfMonth(month: string): string | undefined {
@@ -105,23 +109,9 @@ function lastDayOfMonth(month: string): string | undefined {
   return `${month}-${String(day).padStart(2, '0')}`;
 }
 
-// YYYY-MM-DD that is a real calendar day (rejects 2026-02-30).
-function isoDay(value: unknown, name: string): string {
-  const text = typeof value === 'string' ? value : '';
-  const time = Date.parse(text);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || Number.isNaN(time) || new Date(time).toISOString().slice(0, 10) !== text) {
-    throw new InvalidParamsError(`${name} must be a date as YYYY-MM-DD`);
-  }
-  return text;
-}
-
 // Optional date: undefined and null pass through unchanged (null clears).
 function optionalIsoDay(value: unknown, name: string): unknown {
   return value === undefined || value === null ? value : isoDay(value, name);
-}
-
-function addDays(day: string, days: number): string {
-  return new Date(Date.parse(day) + days * 86_400_000).toISOString().slice(0, 10);
 }
 
 // Interpolate `:arg` placeholders in a path template with validated values.
@@ -834,23 +824,8 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
     path: '/api/lunch/orders/draft',
     required: ['menu_date', 'items'],
     body: (args, ctx) => {
-      const studentId = defaultStudentId(args, ctx);
-      const studentSchool = studentId !== undefined ? ctx.studentSchools?.[String(studentId)] : undefined;
-      // student_id may be defaulted here, after validateOwnership checked
-      // only the raw args — apply the same student↔school check to the
-      // resolved pair so an omitted student_id cannot forward a student
-      // enrolled at another school under this school_slug.
-      if (
-        !ctx.isPlatformAdmin &&
-        args.school_slug !== undefined &&
-        studentSchool &&
-        studentSchool !== String(args.school_slug)
-      ) {
-        throw new ToolRefusedError('FORBIDDEN', 'student does not belong to school_slug');
-      }
       return {
-        studentId,
-        schoolSlug: (args.school_slug as string | undefined) ?? studentSchool ?? ctx.schoolSlug,
+        ...lunchOrderTarget(args, ctx),
         menuDate: args.menu_date,
         items: mapDraftItems(args.items),
       };
@@ -1859,6 +1834,7 @@ const TOOL_SPECS: Record<string, ToolSpec> = {
 /** Required MCP argument names for tools without a ToolSpec entry. */
 const CUSTOM_REQUIRED_ARGS: Record<string, string[]> = {
   copy_menu_month: ['source_month', 'target_month'],
+  copy_lunch_orders: ['source_start', 'source_end', 'target_start'],
 };
 
 /** Required MCP argument names for a canonical tool ([] when none). */
@@ -1881,6 +1857,8 @@ export async function handleTool({
   // copy_menu_month fans out to one calendar read plus one clone call per
   // menu day — too much orchestration for the spec table.
   if (name === 'copy_menu_month') return copyMenuMonth(env, ctx, args, correlationId, idempotencyKey);
+  // copy_lunch_orders fans out the same way and derives a key per draft.
+  if (name === 'copy_lunch_orders') return copyLunchOrders(env, ctx, args, correlationId);
   if (FAMILY_BENEFITS_TOOLS.has(name)) return familyBenefitsResult(name, args, ctx.country);
   const spec = TOOL_SPECS[name];
   if (!spec) return undefined;

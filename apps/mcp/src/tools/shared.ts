@@ -71,3 +71,46 @@ export function validatePathId(value: unknown, paramName: string): string {
   }
   return s;
 }
+
+// YYYY-MM-DD that is a real calendar day (rejects 2026-02-30).
+export function isoDay(value: unknown, name: string): string {
+  const text = typeof value === 'string' ? value : '';
+  const time = Date.parse(text);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || Number.isNaN(time) || new Date(time).toISOString().slice(0, 10) !== text) {
+    throw new InvalidParamsError(`${name} must be a date as YYYY-MM-DD`);
+  }
+  return text;
+}
+
+export function addDays(day: string, days: number): string {
+  return new Date(Date.parse(day) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+// student_id defaults to the user's only student; with several it must be
+// explicit.
+export function defaultStudentId(args: Record<string, unknown>, ctx: AppVariables): unknown {
+  return (args.student_id as string | undefined) ?? (ctx.studentIds?.length === 1 ? ctx.studentIds[0] : undefined);
+}
+
+/**
+ * The student and school a lunch order is for. student_id may be defaulted
+ * here, after validateOwnership checked only the raw args, so the same
+ * student↔school check applies to the resolved pair: an omitted student_id
+ * cannot forward a student enrolled at another school under this school_slug.
+ */
+export function lunchOrderTarget(
+  args: Record<string, unknown>,
+  ctx: AppVariables,
+): { studentId: unknown; schoolSlug: string | undefined } {
+  const studentId = defaultStudentId(args, ctx);
+  const studentSchool = studentId !== undefined ? ctx.studentSchools?.[String(studentId)] : undefined;
+  if (
+    !ctx.isPlatformAdmin &&
+    args.school_slug !== undefined &&
+    studentSchool &&
+    studentSchool !== String(args.school_slug)
+  ) {
+    throw new ToolRefusedError('FORBIDDEN', 'student does not belong to school_slug');
+  }
+  return { studentId, schoolSlug: (args.school_slug as string | undefined) ?? studentSchool ?? ctx.schoolSlug };
+}
