@@ -181,9 +181,11 @@ describe('copy_lunch_orders', () => {
     serve('2026-11-11', [{ menuItemId: 'pizza' }]);
 
     const out = await copied();
+    // The days are written in parallel, so either one can get the first id.
+    const draftOn = (day: string) => orders.find((o) => o.status === 'draft' && o.menuDate === day)?.id;
     expect(out.created).toMatchObject([
-      { orderId: 'draft-1', sourceDate: '2026-11-02', targetDate: '2026-11-09', itemTotalCents: 1150 },
-      { orderId: 'draft-2', sourceDate: '2026-11-04', targetDate: '2026-11-11', itemTotalCents: 500 },
+      { orderId: draftOn('2026-11-09'), sourceDate: '2026-11-02', targetDate: '2026-11-09', itemTotalCents: 1150 },
+      { orderId: draftOn('2026-11-11'), sourceDate: '2026-11-04', targetDate: '2026-11-11', itemTotalCents: 500 },
     ]);
     expect(out.skipped).toEqual([]);
     expect(out.priceChanges).toEqual([]);
@@ -430,7 +432,9 @@ describe('copy_lunch_orders', () => {
       hideDrafts = true;
       const out = await copied();
       expect(out.created).toEqual([]);
-      expect(out.failed).toMatchObject([{ targetDate: '2026-11-09', status: 502 }]);
+      expect(out.failed).toMatchObject([
+        { targetDate: '2026-11-09', status: 502, message: expect.stringContaining('not saved') },
+      ]);
       expect(draftCalls()).toHaveLength(6);
     });
 

@@ -293,17 +293,19 @@ export async function copyLunchOrders(
       // A cached answer can name a draft that a discard already deleted, so
       // the day is read back before the draft is reported.
       const saved = await readOrders(read, studentId, targetDate, targetDate).catch(() => null);
-      if (!saved || 'error' in saved) break;
+      if (!saved || 'error' in saved) {
+        return fail(
+          unreachable(),
+          'The draft could not be confirmed and may exist. Check the orders of this day. A repeated call skips items that are already there.',
+        );
+      }
       if (saved.orders.some((o) => o.id === orderId && !isCancelled(o))) {
         created.push({ orderId, itemTotalCents, lines });
         return;
       }
       discardedId = orderId;
     }
-    fail(
-      unreachable(),
-      'The draft could not be confirmed and may exist. Check the orders of this day. A repeated call skips items that are already there.',
-    );
+    fail(unreachable(), 'The draft was not saved after several tries. Try again with a new request_id.');
   }
 
   const days = [...byDay];
