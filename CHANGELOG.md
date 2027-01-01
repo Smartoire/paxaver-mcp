@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- `register_for_program` no longer takes `payment_method` and no longer
+  offers a card payment. The backend refuses card checkout for MCP tokens,
+  so the `paymentUrl` output is gone too. A priced program is paid from the
+  wallet only, after the same confirmation as before. Registration output
+  reports `paymentMethod: 'wallet'`.
+
 ## [2.7.17] — 2026-12-29
 
 ### Changed
